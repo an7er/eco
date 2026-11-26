@@ -59,7 +59,7 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Bank:** `.deposit amt|all` `.withdraw amt` `.tax %` (admin)
 
-**Shop:** `.shop` `.buy name` `.sell material amt` `.sellall` `.inventory` `.buyrole @role` `.open`
+**Shop:** `.shop` `.buy name|number` `.sell material amt` `.sellall` `.inventory` `.buyrole @role` `.open`
 
 **Gear:** `.equip axe|rod|sword #` `.repair #` `.combine # #` `.upgrade axe|rod|sword #` `.enchant axe|rod|sword # #`
 

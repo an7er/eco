@@ -31,7 +31,7 @@ commands.help = async (msg) => {
     `**Earn:** \`.beg\` \`.fish\` \`.mine\` \`.crime\` \`.rob @user\` \`.quest\` \`.streak flag|box\` \`.voice\`\n` +
     `**Gamble:** \`.coinflip amt\` \`.gamble amt\` \`.duel @user amt\` \`.lottery buy|draw\`\n` +
     `**Bank:** \`.deposit amt|all\` \`.withdraw amt\` \`.tax %\` (admin)\n` +
-    `**Shop:** \`.shop\` \`.buy name\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
+    `**Shop:** \`.shop\` \`.buy name|#\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
     `**Gear:** \`.equip axe|rod|sword #\` \`.repair #\` \`.combine # #\` \`.upgrade axe|rod|sword #\` \`.enchant kind # #\` \`.open\`\n` +
     `**Passive:** \`.collect\` \`.title text\` \`.nickname text\` \`.gift @user amt\`\n` +
     `**Dungeon:** \`.dungeon\` (solo) \`.dungeon team\`\n` +
@@ -366,24 +366,41 @@ commands.tax = async (msg, args) => {
 
 commands.shop = async (msg) => {
   const items = db.getShop();
-  const text = items.map(i => `• **${i.name}** — ${money(i.price)} (${i.type})`).join('\n');
-  replies.embed(msg, baseEmbed('🛒 Bot Store', text, 0x5865f2));
+  const text = items.map((i, n) => `**${n + 1}.** ${i.name} — ${money(i.price)} (${i.type})`).join('\n');
+  replies.embed(msg, baseEmbed('🛒 Bot Store', text + '\n\nBuy by name or number: `.buy 2`', 0x5865f2));
 };
 
 commands.buy = async (msg, args) => {
-  const name = args.join(' ').toLowerCase();
-  const item = db.getShop().find(i => i.name.toLowerCase() === name || i.name.toLowerCase().startsWith(name));
+  const items = db.getShop();
+  const raw = args.join(' ').trim();
+  let item;
+  if (/^\d+$/.test(raw)) {
+    item = items[parseInt(raw, 10) - 1];
+    if (!item) return replies.err(msg, 'Invalid shop number. Use `.shop`.');
+  } else {
+    const name = raw.toLowerCase();
+    item = items.find(i => i.name.toLowerCase() === name || i.name.toLowerCase().startsWith(name));
+  }
   if (!item) return replies.err(msg, 'Item not found. Use `.shop`.');
   if (eco.get(msg.author.id).cash < item.price) return replies.err(msg, `Need ${money(item.price)}.`);
   eco.takeCash(msg.author.id, item.price, 'shop', item.name);
   const u = eco.get(msg.author.id);
   const d = item.data || {};
+  let autoEquipped = '';
+  const addGear = (kind, gearItem) => {
+    u.inventory[kind + 's'].push(gearItem);
+    const current = u.inventory[kind + 's'].find(x => x.id === u.gear[kind]);
+    if (!current) {
+      u.gear[kind] = gearItem.id;
+      autoEquipped = ` Auto-equipped your ${kind}.`;
+    }
+  };
   if (item.type === 'lootbox') u.inventory.items.push('lootbox');
   if (item.type === 'potion') u.inventory.items.push('potion');
   if (item.type === 'key') u.inventory.items.push('key');
-  if (item.type === 'axe_rent') u.inventory.axes.push(gear.newAxe(d.tier, true));
-  if (item.type === 'axe_buy') u.inventory.axes.push(gear.newAxe(d.tier, false));
-  if (item.type === 'rod_buy') u.inventory.rods.push(gear.newRod(d.tier));
+  if (item.type === 'axe_rent') addGear('axe', gear.newAxe(d.tier, true));
+  if (item.type === 'axe_buy') addGear('axe', gear.newAxe(d.tier, false));
+  if (item.type === 'rod_buy') addGear('rod', gear.newRod(d.tier));
   if (item.type === 'book') u.inventory.books.push(gear.newBook(d.type));
   if (item.type === 'insurance') u.insuranceUntil = Date.now() + 60 * 60 * 1000;
   if (item.type === 'bail') u.jailUntil = 0;
@@ -392,7 +409,7 @@ commands.buy = async (msg, args) => {
   if (item.type === 'house') u.house = { name: item.name, rate: d.rate, last: Date.now() };
   if (item.type === 'farm') u.farm = { name: item.name, rate: d.rate, last: Date.now() };
   eco.save(u);
-  replies.ok(msg, `🛒 You bought **${item.name}** for **${money(item.price)}**!`);
+  replies.ok(msg, `🛒 You bought **${item.name}** for **${money(item.price)}**!${autoEquipped}`);
 };
 
 commands.sell = async (msg, args) => {

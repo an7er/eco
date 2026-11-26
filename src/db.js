@@ -142,8 +142,37 @@ function allUsers() {
   return db.prepare('SELECT id FROM users').all().map(r => r.id);
 }
 
+const SHOP_ITEMS = [
+  ['Loot Box', 750, 'lootbox', {}],
+  ['Copper Axe (rent)', 100, 'axe_rent', { tier: 'copper' }],
+  ['Copper Axe', 900, 'axe_buy', { tier: 'copper' }],
+  ['Iron Axe (rent)', 250, 'axe_rent', { tier: 'iron' }],
+  ['Iron Axe', 2200, 'axe_buy', { tier: 'iron' }],
+  ['Diamond Axe', 6000, 'axe_buy', { tier: 'diamond' }],
+  ['Netherite Axe', 15000, 'axe_buy', { tier: 'netherite' }],
+  ['Wood Rod', 500, 'rod_buy', { tier: 'wood' }],
+  ['Iron Rod', 1800, 'rod_buy', { tier: 'iron' }],
+  ['Diamond Rod', 5000, 'rod_buy', { tier: 'diamond' }],
+  ['Netherite Rod', 12000, 'rod_buy', { tier: 'netherite' }],
+  ['Potion', 200, 'potion', { heal: 20 }],
+  ['Loot Box Key', 300, 'key', {}],
+  ['Enchant Book: Luck', 1200, 'book', { type: 'luck' }],
+  ['Enchant Book: Durability', 1200, 'book', { type: 'durability' }],
+  ['Enchant Book: Power', 1500, 'book', { type: 'power' }],
+  ['Enchant Book: Critical', 1500, 'book', { type: 'critical' }],
+  ['Insurance (1h)', 900, 'insurance', {}],
+  ['Bail Card', 700, 'bail', {}],
+  ['Business: Lemon Stand', 5000, 'business', { rate: 60 }],
+  ['Pet: Wolf', 3500, 'pet', { rate: 40 }],
+  ['House: Cottage', 8000, 'house', { rate: 90 }],
+  ['Farm Plot', 4500, 'farm', { rate: 75 }]
+];
+
 function getShop() {
-  return db.prepare('SELECT * FROM shop_items').all().map(r => ({ ...r, data: parse(r.data) }));
+  const order = new Map(SHOP_ITEMS.map((i, n) => [i[0], n]));
+  return db.prepare('SELECT * FROM shop_items').all()
+    .map(r => ({ ...r, data: parse(r.data) }))
+    .sort((a, b) => (order.get(a.name) ?? 999) - (order.get(b.name) ?? 999));
 }
 
 function setShopItem(name, price, type, data) {
@@ -153,33 +182,8 @@ function setShopItem(name, price, type, data) {
 }
 
 function seedShop() {
-  const items = [
-    ['Loot Box', 750, 'lootbox', {}],
-    ['Potion', 200, 'potion', { heal: 20 }],
-    ['Loot Box Key', 300, 'key', {}],
-    ['Copper Axe (rent)', 100, 'axe_rent', { tier: 'copper' }],
-    ['Iron Axe (rent)', 250, 'axe_rent', { tier: 'iron' }],
-    ['Copper Axe', 900, 'axe_buy', { tier: 'copper' }],
-    ['Iron Axe', 2200, 'axe_buy', { tier: 'iron' }],
-    ['Diamond Axe', 6000, 'axe_buy', { tier: 'diamond' }],
-    ['Netherite Axe', 15000, 'axe_buy', { tier: 'netherite' }],
-    ['Wood Rod', 500, 'rod_buy', { tier: 'wood' }],
-    ['Iron Rod', 1800, 'rod_buy', { tier: 'iron' }],
-    ['Diamond Rod', 5000, 'rod_buy', { tier: 'diamond' }],
-    ['Netherite Rod', 12000, 'rod_buy', { tier: 'netherite' }],
-    ['Enchant Book: Luck', 1200, 'book', { type: 'luck' }],
-    ['Enchant Book: Durability', 1200, 'book', { type: 'durability' }],
-    ['Enchant Book: Power', 1500, 'book', { type: 'power' }],
-    ['Enchant Book: Critical', 1500, 'book', { type: 'critical' }],
-    ['Insurance (1h)', 900, 'insurance', {}],
-    ['Bail Card', 700, 'bail', {}],
-    ['Business: Lemon Stand', 5000, 'business', { rate: 60 }],
-    ['Pet: Wolf', 3500, 'pet', { rate: 40 }],
-    ['House: Cottage', 8000, 'house', { rate: 90 }],
-    ['Farm Plot', 4500, 'farm', { rate: 75 }]
-  ];
   const stmt = db.prepare(`INSERT OR IGNORE INTO shop_items (name,price,type,data) VALUES (?,?,?,?)`);
-  items.forEach(i => stmt.run(i[0], i[1], i[2], JSON.stringify(i[3])));
+  SHOP_ITEMS.forEach(i => stmt.run(i[0], i[1], i[2], JSON.stringify(i[3])));
 }
 
 seedShop();

@@ -2,11 +2,12 @@ const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder
 } = require('discord.js');
 
-const WIDTH = 20;
-const SWEET_START = 8;
-const SWEET_END = 12;
-const STEP_MS = 160;
+const WIDTH = 16;
+const SWEET_START = 6;
+const SWEET_END = 9;
+const STEP_MS = 200;
 const DURATION_MS = 3800;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function renderBar(pos) {
   let out = '';
@@ -21,6 +22,7 @@ function renderBar(pos) {
 async function runTiming(interaction, { title, description, color = 0xf0b232, onResult }) {
   let pos = 0;
   let dir = 1;
+  let stopped = false;
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
@@ -29,22 +31,30 @@ async function runTiming(interaction, { title, description, color = 0xf0b232, on
       .setStyle(ButtonStyle.Success)
   );
 
+  const prompt = marker =>
+    `${description}\n\n${renderBar(marker)}\n\nPress the button when the 🔴 marker is in the 🟩 sweet spot!`;
+
   const embed = new EmbedBuilder()
     .setTitle(title)
-    .setDescription(`${description}\n\n${renderBar(pos)}\n\nPress the button when the 🔴 marker is in the 🟩 sweet spot!`)
+    .setDescription(prompt(pos))
     .setColor(color);
 
   const reply = await interaction.reply({ embeds: [embed], components: [row], fetchReply: true });
 
-  const interval = setInterval(() => {
-    pos += dir;
-    if (pos >= WIDTH - 1) dir = -1;
-    if (pos <= 0) dir = 1;
-    const e = EmbedBuilder.from(reply.embeds[0]).setDescription(
-      `${description}\n\n${renderBar(pos)}\n\nPress the button when the 🔴 marker is in the 🟩 sweet spot!`
-    );
-    reply.edit({ embeds: [e] }).catch(() => {});
-  }, STEP_MS);
+  const ticker = (async () => {
+    while (!stopped) {
+      await sleep(STEP_MS);
+      if (stopped) break;
+      pos += dir;
+      if (pos >= WIDTH - 1) dir = -1;
+      if (pos <= 0) dir = 1;
+      try {
+        await reply.edit({ embeds: [EmbedBuilder.from(embed).setDescription(prompt(pos))] });
+      } catch {
+        break;
+      }
+    }
+  })();
 
   let perfect = false;
   let resultText = 'You did not press in time.';
@@ -53,18 +63,20 @@ async function runTiming(interaction, { title, description, color = 0xf0b232, on
       filter: i => i.customId === 'timing_hit' && i.user.id === interaction.user.id,
       time: DURATION_MS
     });
-    clearInterval(interval);
+    stopped = true;
+    await ticker.catch(() => {});
     perfect = pos >= SWEET_START && pos <= SWEET_END;
     resultText = perfect
       ? '🎯 **PERFECT HIT!** Maximum reward!'
       : 'Close — you get a smaller reward.';
     await collected.update({ embeds: [
-      EmbedBuilder.from(reply.embeds[0]).setDescription(`${description}\n\n${renderBar(pos)}\n\n${resultText}`)
+      EmbedBuilder.from(embed).setDescription(`${description}\n\n${renderBar(pos)}\n\n${resultText}`)
     ], components: [] });
   } catch {
-    clearInterval(interval);
+    stopped = true;
+    await ticker.catch(() => {});
     await reply.edit({ embeds: [
-      EmbedBuilder.from(reply.embeds[0]).setDescription(`${description}\n\n${renderBar(pos)}\n\n⌛ ${resultText}`)
+      EmbedBuilder.from(embed).setDescription(`${description}\n\n${renderBar(pos)}\n\n⌛ ${resultText}`)
     ], components: [] }).catch(() => {});
   }
 
