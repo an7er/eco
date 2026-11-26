@@ -12,8 +12,8 @@ module.exports = {
 
   // Economy values (all agreed in the plan)
   startCash: 1000,
-  dailyMin: 3500, dailyMax: 4000, dailyCooldown: 24 * minute * 60,
-  workMin: 800, workMax: 2500, workCooldown: 60 * minute,
+  dailyMin: 700, dailyMax: 2000, dailyCooldown: 24 * minute * 60,
+  workMin: 500, workMax: 1200, workCooldown: 60 * minute,
   begCooldown: 60 * minute,
   fishCooldown: 60 * minute,
   crimeCooldown: 60 * minute,
@@ -47,6 +47,7 @@ module.exports = {
   axePowerMax: 16,
   axeDurability: { copper: 40, iron: 80, diamond: 140, netherite: 220 },
   repairCost: { copper: 3, iron: 4, diamond: 5, netherite: 6 },
+  craftCost: { diamond: 300, netherite: 500 },
   materialValue: {
     stone: 15, dirt: 8, sand: 10, gravel: 12,
     copper: 45, iron: 90, diamond: 220, netherite: 600,

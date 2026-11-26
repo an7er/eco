@@ -97,11 +97,11 @@ function miningYield(u, perfect) {
   for (let i = 0; i < rolls; i++) {
     const tierRoll = Math.random() + power * 0.012;
     let mat;
-    if (tierRoll > 0.97) mat = 'special';
-    else if (tierRoll > 0.88) mat = 'netherite';
-    else if (tierRoll > 0.72) mat = 'diamond';
-    else if (tierRoll > 0.50) mat = 'iron';
-    else if (tierRoll > 0.30) mat = 'copper';
+    if (tierRoll > 0.995) mat = 'special';
+    else if (tierRoll > 0.98) mat = 'netherite';
+    else if (tierRoll > 0.93) mat = 'diamond';
+    else if (tierRoll > 0.65) mat = 'iron';
+    else if (tierRoll > 0.35) mat = 'copper';
     else mat = pick(['stone', 'dirt', 'sand', 'gravel']);
     loot[mat] = (loot[mat] || 0) + randInt(1, perfect ? 3 : 2);
   }

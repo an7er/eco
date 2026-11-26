@@ -31,7 +31,7 @@ commands.help = async (msg) => {
     `**Earn:** \`.beg\` \`.fish\` \`.mine\` \`.crime\` \`.rob @user\` \`.quest\` \`.streak flag|box\` \`.voice\`\n` +
     `**Gamble:** \`.coinflip amt\` \`.gamble amt\` \`.duel @user amt\` \`.lottery buy|draw\`\n` +
     `**Bank:** \`.deposit amt|all\` \`.withdraw amt\` \`.tax %\` (admin)\n` +
-    `**Shop:** \`.shop\` \`.buy name|#\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
+    `**Shop:** \`.shop\` \`.buy name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
     `**Gear:** \`.equip axe|rod|sword #\` \`.repair #\` \`.combine # #\` \`.upgrade axe|rod|sword #\` \`.enchant kind # #\` \`.open\`\n` +
     `**Passive:** \`.collect\` \`.title text\` \`.nickname text\` \`.gift @user amt\`\n` +
     `**Dungeon:** \`.dungeon\` (solo) \`.dungeon team\`\n` +
@@ -471,6 +471,23 @@ commands.open = async (msg) => {
   const rewards = gear.lootBoxReward(u);
   eco.save(u);
   replies.ok(msg, `📦 Loot box opened! You got: **${rewards.join(', ')}**`);
+};
+
+commands.craft = async (msg, args) => {
+  const tier = (args[0] || '').toLowerCase();
+  if (!['diamond', 'netherite'].includes(tier)) {
+    return replies.err(msg, 'Usage: `.craft diamond` (300 diamond) or `.craft netherite` (500 netherite)');
+  }
+  const cost = config.craftCost[tier];
+  const u = eco.get(msg.author.id);
+  const have = u.inventory.materials[tier] || 0;
+  if (have < cost) return replies.err(msg, `You need ${cost} ${tier} to craft that axe. You have ${have}.`);
+  u.inventory.materials[tier] -= cost;
+  const axe = gear.newAxe(tier, false);
+  u.inventory.axes.push(axe);
+  if (!u.inventory.axes.find(a => a.id === u.gear.axe)) u.gear.axe = axe.id;
+  eco.save(u);
+  replies.ok(msg, `🔨 You crafted a **${tier} axe** using ${cost} ${tier}!`);
 };
 
 commands.equip = async (msg, args) => {

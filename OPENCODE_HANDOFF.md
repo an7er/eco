@@ -56,8 +56,8 @@ Dot prefix commands, e.g. `.daily`. Added to the user's existing bot. Database c
 
 ### Core economy
 - `.balance`, `.donate @user amount`, `.leaderboard`, `.leaderboard weekly`, `.admin add|remove|set @user amount`
-- `.daily` — 24h cooldown, random **$3,500–$4,000**
-- `.work` — 1h cooldown, random **$800–$2,500**
+- `.daily` — 24h cooldown, random **700–2000$**
+- `.work` — 1h cooldown, random **500–1200$**
 
 ### Chat events
 - One shared timer, random **1–2 minutes**, **one event at a time**, alternating.
@@ -81,7 +81,9 @@ Dot prefix commands, e.g. `.daily`. Added to the user's existing bot. Database c
 - **Bought:** permanent, slow durability loss, power **+1 → +16**.
 - Repair with **own material** (iron axe = 4 iron). Combine two same-tier axes → one full-durability axe, keep higher power.
 - Materials: stone, dirt, sand, gravel, ores, special blocks; sellable via `.sell` / `.sellall`.
-- Power improves luck, rarity, and yield. Rented axes cannot be repaired/combined.
+- Diamond (~5%) and netherite (~1.5%) are rare; power improves luck, rarity, and yield.
+- Craft your own axes: `.craft diamond` (300 diamond), `.craft netherite` (500 netherite).
+- Rented axes cannot be repaired/combined.
 
 ### Gambling & bank
 - `.coinflip amount`, `.gamble amount`, `.duel @user amount` / `.duel` to accept, `.lottery buy|draw` (draw is admin).

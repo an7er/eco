@@ -6,7 +6,7 @@ const WIDTH = 16;
 const SWEET_START = 6;
 const SWEET_END = 9;
 const STEP_MS = 200;
-const DURATION_MS = 3800;
+const DURATION_MS = 6000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function renderBar(pos) {
@@ -63,15 +63,16 @@ async function runTiming(interaction, { title, description, color = 0xf0b232, on
       filter: i => i.customId === 'timing_hit' && i.user.id === interaction.user.id,
       time: DURATION_MS
     });
+    await collected.deferUpdate().catch(() => {});
     stopped = true;
     await ticker.catch(() => {});
     perfect = pos >= SWEET_START && pos <= SWEET_END;
     resultText = perfect
       ? '🎯 **PERFECT HIT!** Maximum reward!'
       : 'Close — you get a smaller reward.';
-    await collected.update({ embeds: [
+    await reply.edit({ embeds: [
       EmbedBuilder.from(embed).setDescription(`${description}\n\n${renderBar(pos)}\n\n${resultText}`)
-    ], components: [] });
+    ], components: [] }).catch(() => {});
   } catch {
     stopped = true;
     await ticker.catch(() => {});
