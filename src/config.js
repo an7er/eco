@@ -11,7 +11,7 @@ module.exports = {
   dbFile: process.env.DB_FILE || './data/economy.db',
 
   // Economy values (all agreed in the plan)
-  startCash: 1000,
+  startCash: 0,
   dailyMin: 700, dailyMax: 2000, dailyCooldown: 24 * minute * 60,
   workMin: 500, workMax: 1200, workCooldown: 60 * minute,
   begCooldown: 60 * minute,

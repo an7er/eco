@@ -143,29 +143,29 @@ function allUsers() {
 }
 
 const SHOP_ITEMS = [
-  ['Loot Box', 750, 'lootbox', {}],
-  ['Copper Axe (rent)', 100, 'axe_rent', { tier: 'copper' }],
-  ['Copper Axe', 900, 'axe_buy', { tier: 'copper' }],
-  ['Iron Axe (rent)', 250, 'axe_rent', { tier: 'iron' }],
-  ['Iron Axe', 2200, 'axe_buy', { tier: 'iron' }],
-  ['Diamond Axe', 6000, 'axe_buy', { tier: 'diamond' }],
-  ['Netherite Axe', 15000, 'axe_buy', { tier: 'netherite' }],
-  ['Wood Rod', 500, 'rod_buy', { tier: 'wood' }],
-  ['Iron Rod', 1800, 'rod_buy', { tier: 'iron' }],
-  ['Diamond Rod', 5000, 'rod_buy', { tier: 'diamond' }],
-  ['Netherite Rod', 12000, 'rod_buy', { tier: 'netherite' }],
-  ['Potion', 200, 'potion', { heal: 20 }],
-  ['Loot Box Key', 300, 'key', {}],
-  ['Enchant Book: Luck', 1200, 'book', { type: 'luck' }],
-  ['Enchant Book: Durability', 1200, 'book', { type: 'durability' }],
-  ['Enchant Book: Power', 1500, 'book', { type: 'power' }],
-  ['Enchant Book: Critical', 1500, 'book', { type: 'critical' }],
-  ['Insurance (1h)', 900, 'insurance', {}],
-  ['Bail Card', 700, 'bail', {}],
-  ['Business: Lemon Stand', 5000, 'business', { rate: 60 }],
-  ['Pet: Wolf', 3500, 'pet', { rate: 40 }],
-  ['House: Cottage', 8000, 'house', { rate: 90 }],
-  ['Farm Plot', 4500, 'farm', { rate: 75 }]
+  ['Loot Box', 7500, 'lootbox', {}],
+  ['Copper Axe (rent)', 1000, 'axe_rent', { tier: 'copper' }],
+  ['Copper Axe', 9000, 'axe_buy', { tier: 'copper' }],
+  ['Iron Axe (rent)', 2500, 'axe_rent', { tier: 'iron' }],
+  ['Iron Axe', 22000, 'axe_buy', { tier: 'iron' }],
+  ['Diamond Axe', 60000, 'axe_buy', { tier: 'diamond' }],
+  ['Netherite Axe', 150000, 'axe_buy', { tier: 'netherite' }],
+  ['Wood Rod', 5000, 'rod_buy', { tier: 'wood' }],
+  ['Iron Rod', 18000, 'rod_buy', { tier: 'iron' }],
+  ['Diamond Rod', 50000, 'rod_buy', { tier: 'diamond' }],
+  ['Netherite Rod', 120000, 'rod_buy', { tier: 'netherite' }],
+  ['Potion', 2000, 'potion', { heal: 20 }],
+  ['Loot Box Key', 3000, 'key', {}],
+  ['Enchant Book: Luck', 12000, 'book', { type: 'luck' }],
+  ['Enchant Book: Durability', 12000, 'book', { type: 'durability' }],
+  ['Enchant Book: Power', 15000, 'book', { type: 'power' }],
+  ['Enchant Book: Critical', 15000, 'book', { type: 'critical' }],
+  ['Insurance (1h)', 9000, 'insurance', {}],
+  ['Bail Card', 7000, 'bail', {}],
+  ['Business: Lemon Stand', 50000, 'business', { rate: 60 }],
+  ['Pet: Wolf', 35000, 'pet', { rate: 40 }],
+  ['House: Cottage', 80000, 'house', { rate: 90 }],
+  ['Farm Plot', 45000, 'farm', { rate: 75 }]
 ];
 
 function getShop() {
@@ -182,7 +182,8 @@ function setShopItem(name, price, type, data) {
 }
 
 function seedShop() {
-  const stmt = db.prepare(`INSERT OR IGNORE INTO shop_items (name,price,type,data) VALUES (?,?,?,?)`);
+  const stmt = db.prepare(`INSERT INTO shop_items (name,price,type,data) VALUES (?,?,?,?)
+    ON CONFLICT(name) DO UPDATE SET price=excluded.price,type=excluded.type,data=excluded.data`);
   SHOP_ITEMS.forEach(i => stmt.run(i[0], i[1], i[2], JSON.stringify(i[3])));
 }
 

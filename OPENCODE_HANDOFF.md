@@ -56,6 +56,7 @@ Dot prefix commands, e.g. `.daily`. Added to the user's existing bot. Database c
 
 ### Core economy
 - `.balance`, `.donate @user amount`, `.leaderboard`, `.leaderboard weekly`, `.admin add|remove|set @user amount`
+- New users start with **0$**; shop prices are **10x** baseline (seed upserts prices on startup).
 - `.daily` — 24h cooldown, random **700–2000$**
 - `.work` — 1h cooldown, random **500–1200$**
 
