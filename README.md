@@ -63,7 +63,7 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Gear:** `.equip axe|rod|sword #` `.repair #` `.combine # #` `.upgrade axe|rod|sword #` `.enchant axe|rod|sword # #`
 
-**Passive:** `.collect` `.title text` `.nickname text` `.gift @user amt`
+**Passive:** `.collect` `.title text` `.nickname text` `.gift @user amt` `.give @user money|material|item amt`
 
 **Dungeon:** `.dungeon` (solo) `.dungeon team`
 

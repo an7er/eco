@@ -45,7 +45,7 @@ commands.help = async (msg) => {
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.tax %\` (admin)\n` +
     `**Shop:** \`.shop\` \`.buy name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
     `**Gear:** \`.equip axe|rod|sword #\` \`.repair #\` \`.combine # #\` \`.upgrade axe|rod|sword #\` \`.enchant kind # #\` \`.open\`\n` +
-    `**Passive:** \`.collect\` \`.title text\` \`.nickname text\` \`.gift @user amt\`\n` +
+    `**Passive:** \`.collect\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
     `**Dungeon:** \`.dungeon\` (solo) \`.dungeon team\`\n` +
     `**Other:** \`.ask question\` \`.notify\` \`.help\``,
     0x5865f2);
@@ -607,6 +607,71 @@ commands.gift = async (msg, args) => {
   if (!id || !amt || amt <= 0) return replies.err(msg, 'Usage: `.gift @user amount`');
   if (!eco.transfer(msg.author.id, id, amt)) return replies.err(msg, 'Not enough cash.');
   replies.embed(msg, baseEmbed('🎁 Gift!', `<@${msg.author.id}> gifted **${money(amt)}** to <@${id}>!`, 0x23a55a));
+};
+
+commands.give = async (msg, args) => {
+  const id = mentionedId(args[0] || '');
+  const amount = parseInt(args[args.length - 1]);
+  const name = args.slice(1, -1).join(' ').trim().toLowerCase();
+  if (!id || !name || !amount || amount <= 0) {
+    return replies.err(msg, 'Usage: `.give @user money|material|item amount`');
+  }
+  if (id === msg.author.id) return replies.err(msg, 'You cannot give to yourself.');
+
+  if (['money', 'cash', '$'].includes(name)) {
+    if (!eco.transfer(msg.author.id, id, amount)) return replies.err(msg, 'Not enough cash.');
+    return replies.ok(msg, `💸 You gave **${money(amount)}** to <@${id}>!`);
+  }
+
+  const giver = eco.get(msg.author.id);
+  const target = eco.get(id);
+
+  if (config.materialValue[name]) {
+    if ((giver.inventory.materials[name] || 0) < amount) return replies.err(msg, `You do not have ${amount} ${name}.`);
+    giver.inventory.materials[name] -= amount;
+    target.inventory.materials[name] = (target.inventory.materials[name] || 0) + amount;
+    eco.save(giver); eco.save(target);
+    return replies.ok(msg, `📦 You gave ${amount} ${name} to <@${id}>!`);
+  }
+
+  const simple = { lootbox: 'lootbox', 'loot box': 'lootbox', potion: 'potion', key: 'key', 'loot box key': 'key' };
+  if (simple[name]) {
+    const item = simple[name];
+    if (giver.inventory.items.filter(x => x === item).length < amount) {
+      return replies.err(msg, `You do not have ${amount} ${name}.`);
+    }
+    for (let i = 0; i < amount; i++) {
+      giver.inventory.items.splice(giver.inventory.items.indexOf(item), 1);
+      target.inventory.items.push(item);
+    }
+    eco.save(giver); eco.save(target);
+    return replies.ok(msg, `📦 You gave ${amount} ${name} to <@${id}>!`);
+  }
+
+  const tier = ['copper', 'iron', 'diamond', 'netherite', 'wood'].find(t => name.includes(t));
+  const moveGear = (kind, predicate) => {
+    const key = kind + 's';
+    const list = giver.inventory[key];
+    const matches = list.filter(predicate);
+    if (matches.length < amount) return false;
+    const given = matches.slice(0, amount);
+    const ids = new Set(given.map(x => x.id));
+    giver.inventory[key] = list.filter(x => !ids.has(x.id));
+    if (ids.has(giver.gear[kind])) giver.gear[kind] = null;
+    target.inventory[key].push(...given);
+    return true;
+  };
+
+  let moved = false;
+  if (name.includes('axe') && tier) moved = moveGear('axe', x => x.tier === tier);
+  else if (name.includes('rod') && tier) moved = moveGear('rod', x => x.tier === tier);
+  else if (name.includes('book')) {
+    const bookType = ['luck', 'durability', 'power', 'critical'].find(t => name.includes(t));
+    if (bookType) moved = moveGear('book', x => x.type === bookType);
+  }
+  if (!moved) return replies.err(msg, 'Unknown item. Use money, a material, or a shop item name.');
+  eco.save(giver); eco.save(target);
+  return replies.ok(msg, `📦 You gave ${amount} ${name} to <@${id}>!`);
 };
 
 commands.stats = async (msg) => {
