@@ -27,7 +27,7 @@ const commands = {};
 
 commands.help = async (msg) => {
   const e = baseEmbed('📖 Economy Bot Commands',
-    `**Core:** \`.balance\` \`.daily\` \`.work\` \`.donate @user amt\` \`.leaderboard\` \`.stats\` \`.history\`\n` +
+    `**Core:** \`.balance\`/\`.bal\` \`.daily\` \`.work\` \`.donate @user amt\` \`.leaderboard\` \`.stats\` \`.history\`\n` +
     `**Earn:** \`.beg\` \`.fish\` \`.mine\` \`.crime\` \`.rob @user\` \`.quest\` \`.streak flag|box\` \`.voice\`\n` +
     `**Gamble:** \`.coinflip amt\` \`.gamble amt\` \`.duel @user amt\` \`.lottery buy|draw\`\n` +
     `**Bank:** \`.deposit amt|all\` \`.withdraw amt\` \`.tax %\` (admin)\n` +
@@ -46,6 +46,7 @@ commands.balance = async (msg) => {
     `**Cash:** ${money(u.cash)}\n**Bank:** ${money(u.bank)}\n**Net worth:** ${money(eco.netWorth(u))}${u.title ? `\n**Title:** ${u.title}` : ''}`,
     0x23a55a));
 };
+commands.bal = commands.balance;
 
 commands.daily = async (msg) => {
   const u = eco.get(msg.author.id);

@@ -51,7 +51,7 @@ SQLite database is created automatically at `./data/economy.db`.
 
 ## Command list
 
-**Core:** `.help` `.balance` `.daily` `.work` `.donate @user amt` `.leaderboard` `.leaderboard weekly` `.stats` `.history` `.wallet`
+**Core:** `.help` `.balance`/`.bal` `.daily` `.work` `.donate @user amt` `.leaderboard` `.leaderboard weekly` `.stats` `.history` `.wallet`
 
 **Earn:** `.beg` `.fish` `.mine` `.crime` `.rob @user` `.quest` `.streak flag|box` `.voice`
 
