@@ -29,8 +29,8 @@ module.exports = {
   dropMinDelay: 1 * minute,
   dropMaxDelay: 2 * minute,
   dropClaimMs: 60 * 1000,
-  pirateMin: 800, pirateMax: 3500,
-  flagMin: 500, flagMax: 2200,
+  pirateMin: 300, pirateMax: 1500,
+  flagMin: 300, flagMax: 1500,
   streakRequired: 5,
   streakBonusPct: 1.3,
 
