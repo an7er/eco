@@ -27,7 +27,42 @@ const COUNTRIES = [
   { code: 'se', flag: '🇸🇪', names: ['sweden', 'السويد'] },
   { code: 'th', flag: '🇹🇭', names: ['thailand', 'تايلاند'] },
   { code: 'tr', flag: '🇹🇷', names: ['turkey', 'تركيا'] },
-  { code: 'ng', flag: '🇳🇬', names: ['nigeria', 'نيجيريا'] }
+  { code: 'ng', flag: '🇳🇬', names: ['nigeria', 'نيجيريا'] },
+  { code: 'nl', flag: '🇳🇱', names: ['netherlands', 'holland', 'هولندا'] },
+  { code: 'be', flag: '🇧🇪', names: ['belgium', 'بلجيكا'] },
+  { code: 'ch', flag: '🇨🇭', names: ['switzerland', 'سويسرا'] },
+  { code: 'at', flag: '🇦🇹', names: ['austria', 'النمسا'] },
+  { code: 'pt', flag: '🇵🇹', names: ['portugal', 'البرتغال'] },
+  { code: 'gr', flag: '🇬🇷', names: ['greece', 'اليونان'] },
+  { code: 'pl', flag: '🇵🇱', names: ['poland', 'بولندا'] },
+  { code: 'no', flag: '🇳🇴', names: ['norway', 'النرويج'] },
+  { code: 'dk', flag: '🇩🇰', names: ['denmark', 'الدنمارك'] },
+  { code: 'fi', flag: '🇫🇮', names: ['finland', 'فنلندا'] },
+  { code: 'ie', flag: '🇮🇪', names: ['ireland', 'أيرلندا', 'ايرلندا'] },
+  { code: 'nz', flag: '🇳🇿', names: ['new zealand', 'نيوزيلندا'] },
+  { code: 'sg', flag: '🇸🇬', names: ['singapore', 'سنغافورة'] },
+  { code: 'my', flag: '🇲🇾', names: ['malaysia', 'ماليزيا'] },
+  { code: 'id', flag: '🇮🇩', names: ['indonesia', 'إندونيسيا', 'اندونيسيا'] },
+  { code: 'ph', flag: '🇵🇭', names: ['philippines', 'الفلبين'] },
+  { code: 'vn', flag: '🇻🇳', names: ['vietnam', 'فيتنام'] },
+  { code: 'pk', flag: '🇵🇰', names: ['pakistan', 'باكستان'] },
+  { code: 'eg', flag: '🇪🇬', names: ['egypt', 'مصر'] },
+  { code: 'ma', flag: '🇲🇦', names: ['morocco', 'المغرب'] },
+  { code: 'dz', flag: '🇩🇿', names: ['algeria', 'الجزائر'] },
+  { code: 'tn', flag: '🇹🇳', names: ['tunisia', 'تونس'] },
+  { code: 'sa', flag: '🇸🇦', names: ['saudi arabia', 'saudi', 'السعودية'] },
+  { code: 'ae', flag: '🇦🇪', names: ['united arab emirates', 'uae', 'الإمارات', 'الامارات'] },
+  { code: 'iq', flag: '🇮🇶', names: ['iraq', 'العراق'] },
+  { code: 'jo', flag: '🇯🇴', names: ['jordan', 'الأردن'] },
+  { code: 'lb', flag: '🇱🇧', names: ['lebanon', 'لبنان'] },
+  { code: 'sy', flag: '🇸🇾', names: ['syria', 'سوريا'] },
+  { code: 'ir', flag: '🇮🇷', names: ['iran', 'إيران', 'ايران'] },
+  { code: 'ke', flag: '🇰🇪', names: ['kenya', 'كينيا'] },
+  { code: 'gh', flag: '🇬🇭', names: ['ghana', 'غانا'] },
+  { code: 'ar', flag: '🇦🇷', names: ['argentina', 'الأرجنتين'] },
+  { code: 'cl', flag: '🇨🇱', names: ['chile', 'تشيلي'] },
+  { code: 'co', flag: '🇨🇴', names: ['colombia', 'كولومبيا'] },
+  { code: 'ua', flag: '🇺🇦', names: ['ukraine', 'أوكرانيا'] }
 ];
 
 const flagImage = c => `https://flagcdn.com/w320/${c.code}.png`;
@@ -228,4 +263,4 @@ function start(clientInstance) {
   scheduleNext();
 }
 
-module.exports = { start, handleMessage, setNotifier };
+module.exports = { start, handleMessage, setNotifier, COUNTRIES };
