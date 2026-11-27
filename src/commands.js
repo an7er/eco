@@ -15,8 +15,20 @@ const replies = {
   embed: (msg, embed) => msg.reply({ embeds: [embed] })
 };
 
+const TEMP_MS = 5000;
+async function tempReply(msg, options) {
+  if (typeof msg.delete === 'function') msg.delete().catch(() => {});
+  const reply = await msg.reply(options).catch(() => null);
+  if (reply) setTimeout(() => reply.delete().catch(() => {}), TEMP_MS).unref();
+  return reply;
+}
+
 function cooldownReply(msg, left, name) {
   return replies.err(msg, `${name} is on cooldown. Wait **${fmtDuration(left)}**.`);
+}
+
+function tempCooldownReply(msg, left, name) {
+  return tempReply(msg, { content: `❌ ${name} is on cooldown. Wait **${fmtDuration(left)}**.` });
 }
 
 function adapter(msg) {
@@ -51,23 +63,23 @@ commands.bal = commands.balance;
 commands.daily = async (msg) => {
   const u = eco.get(msg.author.id);
   const left = eco.onCooldown(u, 'daily', config.dailyCooldown);
-  if (left) return cooldownReply(msg, left, '.daily');
+  if (left) return tempCooldownReply(msg, left, '.daily');
   eco.setCooldown(u, 'daily');
   eco.save(u);
   const amt = randInt(config.dailyMin, config.dailyMax);
   eco.addCash(msg.author.id, amt, 'daily', 'daily claim');
-  replies.ok(msg, `✅ You claimed **${money(amt)}** from \`.daily\`! Come back in 24h.`);
+  await tempReply(msg, { content: `✅ You claimed **${money(amt)}** from \`.daily\`! Come back in 24h.` });
 };
 
 commands.work = async (msg) => {
   const u = eco.get(msg.author.id);
   const left = eco.onCooldown(u, 'work', config.workCooldown);
-  if (left) return cooldownReply(msg, left, '.work');
+  if (left) return tempCooldownReply(msg, left, '.work');
   eco.setCooldown(u, 'work');
   eco.save(u);
   const amt = randInt(config.workMin, config.workMax);
   eco.addCash(msg.author.id, amt, 'work', 'work claim');
-  replies.ok(msg, `🔨 You earned **${money(amt)}** from \`.work\`!`);
+  await tempReply(msg, { content: `🔨 You earned **${money(amt)}** from \`.work\`!` });
 };
 
 commands.donate = async (msg, args) => {

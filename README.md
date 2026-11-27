@@ -79,7 +79,7 @@ SQLite database is created automatically at `./data/economy.db`.
 - Flag names work in **English or Arabic** (e.g. `.france` / `.فرنسا`).
 - Flag and box streaks are separate; `.streak flag` / `.streak box` pays **1.3% of those 5 wins' total** at 5.
 - Everyone starts with **0$** — money must be earned. Shop prices are **10x** the old values.
-- `.daily` pays **700–2000$** (24h), `.work` pays **500–1200$** (1h).
+- `.daily` pays **700–2000$** (24h), `.work` pays **500–1200$** (1h). Their replies and cooldown messages disappear after 5s.
 - Craft axes with `.craft diamond` (300 diamond) or `.craft netherite` (500 netherite); diamond/netherite mining is now rarer.
 - Banked money is safe from `.rob`.
 - Voice rewards: **$300 at 30 min**, **+$1,000 at 1 hour** per session.
