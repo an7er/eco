@@ -114,8 +114,6 @@ async function triggerDrop() {
     title = '🚩 FLAG DROP!';
     description =
       `${country.flag} A flag appeared!\n**Prize inside:** ???\n\n` +
-      `First to type \`.<country name>\` wins the money!\n` +
-      `English or Arabic names both work: \`.france\` / \`.فرنسا\`, \`.united states\` / \`.أمريكا\`\n\n` +
       `⏱️ You have **${config.dropClaimMs / 1000} seconds**.`;
   }
 
