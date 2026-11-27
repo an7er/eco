@@ -432,6 +432,14 @@ commands.buy = async (msg, args) => {
 
 commands.sell = async (msg, args) => {
   const mat = (args[0] || '').toLowerCase();
+  if (mat === 'all') {
+    const u = eco.get(msg.author.id);
+    const total = gear.sellAll(u);
+    if (!total) return replies.err(msg, 'Nothing to sell.');
+    eco.save(u);
+    db.addTransaction(msg.author.id, 'sell', total, 'all materials');
+    return replies.ok(msg, `💰 Sold all materials for **${money(total)}**!`);
+  }
   const amt = parseInt(args[1]) || 1;
   const u = eco.get(msg.author.id);
   const value = config.materialValue[mat];
