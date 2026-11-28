@@ -67,7 +67,7 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Dungeon:** `.dungeon` (solo) `.dungeon team`
 
-**Other:** `.ask question` `.notify`
+**Other:** `.say [channel] message` (admin, sends as the bot — mentions and GIF attachments work), `.ask question`, `.notify`
 
 ---
 

@@ -47,7 +47,7 @@ commands.help = async (msg) => {
     `**Gear:** \`.equip axe|rod|sword #\` \`.repair #\` \`.combine # #\` \`.upgrade axe|rod|sword #\` \`.enchant kind # #\` \`.open\`\n` +
     `**Passive:** \`.collect\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
     `**Dungeon:** \`.dungeon\` (solo) \`.dungeon team\`\n` +
-    `**Other:** \`.ask question\` \`.notify\` \`.help\``,
+    `**Other:** \`.say [channel] message\` (admin) \`.ask question\` \`.notify\` \`.help\``,
     0x5865f2);
   replies.embed(msg, e);
 };
@@ -119,6 +119,33 @@ commands.admin = async (msg, args) => {
   }
   replies.ok(msg, `✅ <@${id}> cash is now **${money(eco.get(id).cash)}**.`);
 };
+
+commands.say = async (msg, args) => {
+  if (!isAdmin(msg, config.adminRoleId)) return replies.err(msg, 'Admin only.');
+  const body = msg.content.slice(config.prefix.length).trim();
+  let rest = body.replace(/^(say|send)\s+/i, '');
+  let channel = msg.channel;
+  const ch = rest.match(/^<#(\d+)>\s*/);
+  if (ch) {
+    channel = await msg.client.channels.fetch(ch[1]).catch(() => null);
+    if (!channel || (typeof channel.isTextBased === 'function' && !channel.isTextBased())) {
+      return replies.err(msg, 'Channel not found.');
+    }
+    rest = rest.slice(ch[0].length);
+  } else if (!msg.guild && config.generalChannelId) {
+    channel = await msg.client.channels.fetch(config.generalChannelId).catch(() => null);
+  }
+  const files = msg.attachments ? [...msg.attachments.values()].map(a => ({ attachment: a.url, name: a.name })) : [];
+  if (!rest.trim() && !files.length) return replies.ok(msg, 'Usage: `.say [channel] message` (attach a GIF/image too).');
+  if (!channel || typeof channel.send !== 'function') return replies.err(msg, 'No channel to send to.');
+  await channel.send({
+    content: rest.trim().slice(0, 2000) || null,
+    files: files.length ? files : undefined,
+    allowedMentions: { parse: ['users', 'roles', 'everyone'] }
+  }).catch(e => replies.err(msg, 'Could not send: ' + e.message));
+  if (typeof msg.delete === 'function') msg.delete().catch(() => {});
+};
+commands.send = commands.say;
 
 commands.beg = async (msg) => {
   const u = eco.get(msg.author.id);

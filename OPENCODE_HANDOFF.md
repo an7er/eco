@@ -107,6 +107,7 @@ Dot prefix commands, e.g. `.daily`. Added to the user's existing bot. Database c
 
 ### Extras
 - ChatGPT `.ask` (optional key), embeds everywhere, `.stats`, `.history`, `.wallet`, `.notify`, `.help`.
+- `.say`/`.send` (admin only) — posts your text as the bot in the current channel, a mentioned channel, or #chat when used in DMs; mentions and GIF attachments work.
 
 ### PARKED — do not build yet
 **Phase 6: Discord Activity 2D top-down arena game.** Small 2D sprite sheets, WASD/touch controls, boss fights, role skills, needs Discord app with Activities, HTTPS hosting, Activity SDK, and an API to the economy. User will come back to this later.
