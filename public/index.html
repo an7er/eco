@@ -41,6 +41,10 @@
   #suggest{display:none;position:absolute;bottom:104px;left:18px;width:420px;max-height:230px;overflow-y:auto;background:#1e1f22;border:1px solid #404249;border-radius:6px;z-index:5}
   #suggest div{padding:7px 12px;cursor:pointer;font-size:14px}
   #suggest div:hover{background:#5865f2;color:#fff}
+  .rbtn{float:right;background:#404249;color:#dbdee1;border:0;border-radius:4px;font-size:11px;padding:2px 7px;cursor:pointer}
+  .rbtn:hover{background:#5865f2;color:#fff}
+  #replyBar{display:none;padding:8px 18px;background:#2b2d31;font-size:12px;color:#b5bac1;border-top:1px solid #404249}
+  #replyBar b{color:#f2f3f5}
   #err{color:#f23f43;font-size:13px;padding:0 18px}
   @media(max-width:700px){#sidebar{width:160px}#main{margin-left:160px}#gif{flex-basis:120px}}
 </style>
@@ -64,6 +68,7 @@
     <div id="header">Select a channel</div>
     <div id="err"></div>
     <div id="messages"></div>
+    <div id="replyBar"></div>
     <div id="composer">
       <div id="suggest"></div>
       <div id="mentions">Mention someone: type <b>@name</b> or pick: <select id="mentionPick"><option value="">— users —</option></select></div>
@@ -80,6 +85,7 @@
 let pw = localStorage.getItem('panelpw') || '';
 let channelId = null;
 let allUsers = [];
+let replyTo = null;
 const $ = id => document.getElementById(id);
 
 async function api(url, options = {}) {
@@ -103,7 +109,7 @@ async function loadChannels() {
     }
     const b = document.createElement('button');
     b.className = 'chan'; b.textContent = '# ' + ch.name; b.dataset.id = ch.id;
-    b.onclick = () => { channelId = ch.id; document.querySelectorAll('.chan').forEach(x => x.classList.remove('active')); b.classList.add('active'); $('header').textContent = '# ' + ch.name + ' · ' + ch.guild; loadUsers(); loadMessages(); };
+    b.onclick = () => { channelId = ch.id; clearReply(); document.querySelectorAll('.chan').forEach(x => x.classList.remove('active')); b.classList.add('active'); $('header').textContent = '# ' + ch.name + ' · ' + ch.guild; loadUsers(); loadMessages(); };
     box.appendChild(b);
   }
   if (!list.length) box.textContent = 'No channels available.';
@@ -124,6 +130,23 @@ function fmt(text) {
   return (text || '').replace(/<@!?(\d+)>/g, (_, id) => '@' + (allUsers.find(u => u.id === id)?.display || id));
 }
 
+function clearReply() {
+  replyTo = null;
+  const bar = $('replyBar');
+  bar.style.display = 'none';
+  bar.innerHTML = '';
+}
+
+function setReply(id, author, content) {
+  replyTo = id;
+  const bar = $('replyBar');
+  bar.innerHTML = 'Replying to <b>@' + author + '</b>: ' + (content || '(attachment)').slice(0, 80) +
+    ' <button class="rbtn" id="cancelReply">✕ cancel</button>';
+  bar.style.display = 'block';
+  $('cancelReply').onclick = clearReply;
+  $('input').focus();
+}
+
 async function loadMessages() {
   if (!channelId) return;
   const msgs = await api('/api/messages?channelId=' + encodeURIComponent(channelId));
@@ -131,6 +154,9 @@ async function loadMessages() {
   box.innerHTML = '';
   for (const m of msgs) {
     const row = document.createElement('div'); row.className = 'msg';
+    const reply = document.createElement('button'); reply.className = 'rbtn'; reply.textContent = '↩ reply';
+    reply.onclick = () => setReply(m.id, m.author, m.content);
+    row.appendChild(reply);
     const who = document.createElement('div'); who.className = 'who'; who.textContent = m.author;
     if (m.bot) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'BOT'; who.appendChild(t); }
     const txt = document.createElement('div'); txt.className = 'txt'; txt.textContent = fmt(m.content);
@@ -147,8 +173,9 @@ async function send() {
   if (!channelId) return $('err').textContent = 'Pick a channel first.';
   if (!content && !gifUrl) return;
   try {
-    await api('/api/send', { method: 'POST', body: JSON.stringify({ channelId, content, gifUrl }) });
+    await api('/api/send', { method: 'POST', body: JSON.stringify({ channelId, content, gifUrl, replyTo }) });
     $('input').value = ''; $('gif').value = ''; $('err').textContent = '';
+    clearReply();
     await loadMessages();
   } catch (e) { $('err').textContent = e.message; }
 }

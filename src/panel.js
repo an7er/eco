@@ -48,38 +48,44 @@ function startPanel(client) {
   app.get('/api/users', requireAuth, async (req, res) => {
     const ch = await client.channels.fetch(req.query.channelId).catch(() => null);
     if (!ch || !ch.guild) return res.json([]);
-    let users = [];
+    const found = new Map();
     try {
       const guild = await client.guilds.fetch(ch.guild.id);
-      const members = await guild.members.fetch({ limit: 1000 }).catch(() => null);
-      if (members) {
-        users = [...members.values()].map(m => ({
-          id: m.id, name: m.user.username, display: m.displayName || m.nickname || m.user.username
-        }));
+      let after = null;
+      for (let page = 0; page < 20; page++) {
+        const options = { limit: 1000 };
+        if (after) options.after = after;
+        const members = await guild.members.fetch(options).catch(() => null);
+        if (!members || !members.size) break;
+        for (const m of members.values()) {
+          found.set(m.id, { id: m.id, name: m.user.username, display: m.displayName || m.nickname || m.user.username });
+        }
+        if (members.size < 1000) break;
+        after = members.last().id;
       }
     } catch (_) { /* fall back to recent authors */ }
-    if (!users.length) {
+    if (!found.size) {
       const msgs = await ch.messages.fetch({ limit: 100 }).catch(() => null);
       if (msgs) {
-        const map = new Map();
-        for (const m of msgs.values()) map.set(m.author.id, { id: m.author.id, name: m.author.username, display: m.author.username });
-        users = [...map.values()];
+        for (const m of msgs.values()) found.set(m.author.id, { id: m.author.id, name: m.author.username, display: m.author.username });
       }
     }
-    res.json(users.slice(0, 500));
+    res.json([...found.values()]);
   });
 
   app.post('/api/send', requireAuth, async (req, res) => {
-    const { channelId, content, gifUrl } = req.body || {};
+    const { channelId, content, gifUrl, replyTo } = req.body || {};
     if (!channelId || (!content && !gifUrl)) return res.status(400).json({ error: 'Missing channel or message' });
     const ch = await client.channels.fetch(channelId).catch(() => null);
     if (!ch || typeof ch.send !== 'function') return res.status(400).json({ error: 'Bad channel' });
     const embeds = gifUrl ? [new EmbedBuilder().setImage(gifUrl).setColor(0x5865f2)] : [];
-    const sent = await ch.send({
+    const payload = {
       content: (content || '').slice(0, 2000) || null,
       embeds,
       allowedMentions: { parse: ['users', 'roles', 'everyone'] }
-    }).catch(() => null);
+    };
+    if (replyTo) payload.reply = { messageReference: replyTo, failIfNotExists: false };
+    const sent = await ch.send(payload).catch(() => null);
     if (!sent) return res.status(500).json({ error: 'Send failed' });
     res.json({ ok: true, id: sent.id });
   });
