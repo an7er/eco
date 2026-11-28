@@ -45,6 +45,30 @@ function startPanel(client) {
     })));
   });
 
+  app.get('/api/users', requireAuth, async (req, res) => {
+    const ch = await client.channels.fetch(req.query.channelId).catch(() => null);
+    if (!ch || !ch.guild) return res.json([]);
+    let users = [];
+    try {
+      const guild = await client.guilds.fetch(ch.guild.id);
+      const members = await guild.members.fetch({ limit: 1000 }).catch(() => null);
+      if (members) {
+        users = [...members.values()].map(m => ({
+          id: m.id, name: m.user.username, display: m.displayName || m.nickname || m.user.username
+        }));
+      }
+    } catch (_) { /* fall back to recent authors */ }
+    if (!users.length) {
+      const msgs = await ch.messages.fetch({ limit: 100 }).catch(() => null);
+      if (msgs) {
+        const map = new Map();
+        for (const m of msgs.values()) map.set(m.author.id, { id: m.author.id, name: m.author.username, display: m.author.username });
+        users = [...map.values()];
+      }
+    }
+    res.json(users.slice(0, 500));
+  });
+
   app.post('/api/send', requireAuth, async (req, res) => {
     const { channelId, content, gifUrl } = req.body || {};
     if (!channelId || (!content && !gifUrl)) return res.status(400).json({ error: 'Missing channel or message' });

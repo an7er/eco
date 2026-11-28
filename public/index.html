@@ -37,6 +37,10 @@
   #send{padding:0 18px;border:0;border-radius:5px;background:#23a55a;color:#fff;font-weight:700;cursor:pointer}
   #mentions{font-size:12px;color:#949ba4}
   #mentions select{background:#383a40;color:#fff;border:1px solid #1e1f22;border-radius:4px;padding:4px;margin-left:6px}
+  #composer{position:relative}
+  #suggest{display:none;position:absolute;bottom:104px;left:18px;width:420px;max-height:230px;overflow-y:auto;background:#1e1f22;border:1px solid #404249;border-radius:6px;z-index:5}
+  #suggest div{padding:7px 12px;cursor:pointer;font-size:14px}
+  #suggest div:hover{background:#5865f2;color:#fff}
   #err{color:#f23f43;font-size:13px;padding:0 18px}
   @media(max-width:700px){#sidebar{width:160px}#main{margin-left:160px}#gif{flex-basis:120px}}
 </style>
@@ -61,7 +65,8 @@
     <div id="err"></div>
     <div id="messages"></div>
     <div id="composer">
-      <div id="mentions">Mention someone: <select id="mentionPick"><option value="">— recent users —</option></select></div>
+      <div id="suggest"></div>
+      <div id="mentions">Mention someone: type <b>@name</b> or pick: <select id="mentionPick"><option value="">— users —</option></select></div>
       <div id="row">
         <input id="gif" placeholder="GIF / image URL (optional)">
         <textarea id="input" placeholder="Message as the bot…"></textarea>
@@ -74,6 +79,7 @@
 <script>
 let pw = localStorage.getItem('panelpw') || '';
 let channelId = null;
+let allUsers = [];
 const $ = id => document.getElementById(id);
 
 async function api(url, options = {}) {
@@ -97,10 +103,25 @@ async function loadChannels() {
     }
     const b = document.createElement('button');
     b.className = 'chan'; b.textContent = '# ' + ch.name; b.dataset.id = ch.id;
-    b.onclick = () => { channelId = ch.id; document.querySelectorAll('.chan').forEach(x => x.classList.remove('active')); b.classList.add('active'); $('header').textContent = '# ' + ch.name + ' · ' + ch.guild; loadMessages(); };
+    b.onclick = () => { channelId = ch.id; document.querySelectorAll('.chan').forEach(x => x.classList.remove('active')); b.classList.add('active'); $('header').textContent = '# ' + ch.name + ' · ' + ch.guild; loadUsers(); loadMessages(); };
     box.appendChild(b);
   }
   if (!list.length) box.textContent = 'No channels available.';
+}
+
+async function loadUsers() {
+  if (!channelId) return;
+  allUsers = await api('/api/users?channelId=' + encodeURIComponent(channelId)).catch(() => []);
+  const pick = $('mentionPick');
+  pick.innerHTML = '<option value="">— users —</option>';
+  for (const u of allUsers) {
+    const o = document.createElement('option'); o.value = u.id; o.textContent = '@' + u.display;
+    pick.appendChild(o);
+  }
+}
+
+function fmt(text) {
+  return (text || '').replace(/<@!?(\d+)>/g, (_, id) => '@' + (allUsers.find(u => u.id === id)?.display || id));
 }
 
 async function loadMessages() {
@@ -108,24 +129,16 @@ async function loadMessages() {
   const msgs = await api('/api/messages?channelId=' + encodeURIComponent(channelId));
   const box = $('messages');
   box.innerHTML = '';
-  const users = new Map();
   for (const m of msgs) {
-    users.set(m.author, m.authorId || m.author);
     const row = document.createElement('div'); row.className = 'msg';
     const who = document.createElement('div'); who.className = 'who'; who.textContent = m.author;
     if (m.bot) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'BOT'; who.appendChild(t); }
-    const txt = document.createElement('div'); txt.className = 'txt'; txt.textContent = m.content || '';
+    const txt = document.createElement('div'); txt.className = 'txt'; txt.textContent = fmt(m.content);
     row.appendChild(who); row.appendChild(txt);
     if (m.image) { const img = document.createElement('img'); img.src = m.image; row.appendChild(img); }
     box.appendChild(row);
   }
   box.scrollTop = box.scrollHeight;
-  const pick = $('mentionPick');
-  pick.innerHTML = '<option value="">— recent users —</option>';
-  for (const name of users.keys()) {
-    const o = document.createElement('option'); o.value = name; o.textContent = '@' + name;
-    pick.appendChild(o);
-  }
 }
 
 async function send() {
@@ -149,12 +162,38 @@ async function unlock() {
 }
 $('unlock').onclick = unlock;
 $('send').onclick = send;
-$('input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+
+function hideSuggest() { $('suggest').style.display = 'none'; }
+function pickUser(u) {
+  const v = $('input').value;
+  const at = v.lastIndexOf('@');
+  $('input').value = (at >= 0 ? v.slice(0, at) : v) + '<@' + u.id + '> ';
+  hideSuggest();
+  $('input').focus();
+}
+$('input').addEventListener('input', () => {
+  const v = $('input').value;
+  const at = v.lastIndexOf('@');
+  if (at < 0) return hideSuggest();
+  const q = v.slice(at + 1).toLowerCase();
+  if (q.includes(' ')) return hideSuggest();
+  const found = allUsers.filter(u => (u.display + ' ' + u.name).toLowerCase().includes(q)).slice(0, 8);
+  const box = $('suggest');
+  box.innerHTML = '';
+  for (const u of found) {
+    const row = document.createElement('div');
+    row.textContent = '@' + u.display;
+    row.onclick = () => pickUser(u);
+    box.appendChild(row);
+  }
+  box.style.display = found.length ? 'block' : 'none';
+});
+$('input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); hideSuggest(); send(); } });
 $('mentionPick').onchange = e => {
   if (!e.target.value) return;
-  $('input').value += ' <@' + e.target.value + '>';
+  const u = allUsers.find(x => x.id === e.target.value) || { id: e.target.value, display: e.target.value };
+  pickUser(u);
   e.target.value = '';
-  $('input').focus();
 };
 if (pw) { $('pw').value = pw; unlock(); }
 </script>
