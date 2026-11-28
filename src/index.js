@@ -7,6 +7,7 @@ const eco = require('./economy');
 const drops = require('./drops');
 const dungeons = require('./dungeons');
 const { commands, replies } = require('./commands');
+const { startPanel } = require('./panel');
 
 const client = new Client({
   intents: [
@@ -128,6 +129,7 @@ client.once(Events.ClientReady, (c) => {
     }
   });
   drops.start(client);
+  startPanel(client);
 });
 
 if (!config.token) {

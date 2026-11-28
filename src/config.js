@@ -8,6 +8,7 @@ module.exports = {
   generalChannelId: process.env.GENERAL_CHANNEL_ID,
   adminRoleId: process.env.ADMIN_ROLE_ID,
   openaiKey: process.env.OPENAI_API_KEY || null,
+  panelPassword: process.env.PANEL_PASSWORD || null,
   dbFile: process.env.DB_FILE || './data/economy.db',
 
   // Economy values (all agreed in the plan)

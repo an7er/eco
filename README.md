@@ -30,6 +30,7 @@ PREFIX=.
 GENERAL_CHANNEL_ID=channel_where_drops_appear
 ADMIN_ROLE_ID=your_admin_role_id
 OPENAI_API_KEY=            # optional, for .ask
+PANEL_PASSWORD=            # password for the browser chat control page
 DB_FILE=./data/economy.db
 ```
 
@@ -84,5 +85,9 @@ SQLite database is created automatically at `./data/economy.db`.
 - Banked money can be robbed with `.bankrob` — steals 5–45% of the bank, once every 2 days per robber.
 - Voice rewards: **$300 at 30 min**, **+$1,000 at 1 hour** per session.
 - Phase 6 (Discord Activity 2D game) is intentionally **not included** — parked for later.
+
+## Browser chat control panel
+
+Open the Railway service domain in a browser. Enter `PANEL_PASSWORD`, pick any channel, and type a message — it is posted as the bot. You can paste a GIF/image URL or attach a file, and mention recent users from the dropdown. The token never reaches the browser.
 
 See `ECONOMY_BOT_GUIDE.md` for the permission checklist and teaching notes for your friend.
