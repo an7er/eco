@@ -40,7 +40,7 @@ const commands = {};
 commands.help = async (msg) => {
   const e = baseEmbed('📖 Economy Bot Commands',
     `**Core:** \`.balance\`/\`.bal\` \`.daily\` \`.work\` \`.donate @user amt\` \`.leaderboard\` \`.stats\` \`.history\`\n` +
-    `**Earn:** \`.beg\` \`.fish\` \`.mine\` \`.crime\` \`.rob @user\` \`.quest\` \`.streak flag|box\` \`.voice\`\n` +
+    `**Earn:** \`.beg\` \`.fish\` \`.mine\` \`.crime\` \`.rob @user\` \`.bankrob @user\` \`.quest\` \`.streak flag|box\` \`.voice\`\n` +
     `**Gamble:** \`.coinflip amt\` \`.gamble amt\` \`.duel @user amt\` \`.lottery buy|draw\`\n` +
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.tax %\` (admin)\n` +
     `**Shop:** \`.shop\` \`.buy name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
@@ -207,7 +207,7 @@ commands.rob = async (msg, args) => {
   eco.setCooldown(u, 'rob'); eco.save(u);
 
   const target = eco.get(id);
-  if (target.cash <= 0) return replies.err(msg, 'That user has no unbanked cash to rob (banked money is safe).');
+  if (target.cash <= 0) return replies.err(msg, 'That user has no unbanked cash to rob. Use `.bankrob` for their bank.');
 
   if (Math.random() < config.robFailChance) {
     if (!eco.hasInsurance(u)) {
@@ -228,6 +228,39 @@ commands.rob = async (msg, args) => {
   db.addTransaction(id, 'robbed', -amt, `robbed by ${msg.author.id}`);
   db.addTransaction(msg.author.id, 'rob', amt, `robbed ${id}`);
   replies.ok(msg, `🦹 Robbery successful! You stole **${money(amt)}** (${pct}%) from <@${id}>'s unbanked cash!`);
+};
+
+commands.bankrob = async (msg, args) => {
+  const id = mentionedId(args[0] || '');
+  if (!id) return replies.err(msg, 'Usage: `.bankrob @user`');
+  if (id === msg.author.id) return replies.err(msg, 'You cannot rob yourself.');
+  const u = eco.get(msg.author.id);
+  const left = eco.onCooldown(u, 'bankrob', config.bankRobCooldown);
+  if (left) return cooldownReply(msg, left, '.bankrob');
+  if (eco.inJail(u)) return replies.err(msg, 'You are in jail! Wait for your release.');
+  eco.setCooldown(u, 'bankrob'); eco.save(u);
+
+  const target = eco.get(id);
+  if (target.bank <= 0) return replies.err(msg, 'That user has no banked money.');
+  if (Math.random() < config.robFailChance) {
+    if (!eco.hasInsurance(u)) {
+      const fine = Math.floor(u.cash * 0.1);
+      u.cash -= fine;
+      u.jailUntil = Date.now() + config.jailMs;
+      eco.save(u);
+      return replies.ok(msg, `🚔 Bank robbery failed! Fined **${money(fine)}** and jailed for 5 min.`);
+    }
+    return replies.ok(msg, '🚔 Bank robbery failed, but insurance saved you from the fine!');
+  }
+
+  const pct = randInt(config.bankRobMinPct, config.bankRobMaxPct);
+  const amt = Math.floor(target.bank * pct / 100);
+  if (amt <= 0) return replies.err(msg, 'Nothing to steal.');
+  target.bank -= amt; eco.save(target);
+  u.cash += amt; u.stats.robWins++; eco.save(u);
+  db.addTransaction(id, 'bank_robbed', -amt, `bank robbed by ${msg.author.id}`);
+  db.addTransaction(msg.author.id, 'bankrob', amt, `bank robbed ${id}`);
+  replies.ok(msg, `🏦 Bank robbery successful! You stole **${money(amt)}** (${pct}%) from <@${id}>'s bank!`);
 };
 
 commands.quest = async (msg) => {

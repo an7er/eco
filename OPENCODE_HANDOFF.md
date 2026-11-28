@@ -72,7 +72,8 @@ Dot prefix commands, e.g. `.daily`. Added to the user's existing bot. Database c
 - `.beg`, `.fish` — 1h cooldown. Fishing uses sweet-spot timing buttons; rods improve catches.
 - `.mine` — sweet-spot timing; no fixed cooldown.
 - `.crime` — risky payout, failure fine + 5 min jail.
-- `.rob @user` — success roll, steals random **20%–77% of unbanked cash**; banked money is safe; failure fine + jail.
+- `.rob @user` — success roll, steals random **20%–77% of unbanked cash**; failure fine + jail.
+- `.bankrob @user` — separate 2-day cooldown; steals random **5%–45% of banked money**; same failure/fine/jail rules.
 - `.quest` — daily "mine 5 times" quest, reward $800.
 - `.voice` — **$300 at 30 min**, **+$1,000 at 1 hour** per voice session.
 

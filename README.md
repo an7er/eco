@@ -53,7 +53,7 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Core:** `.help` `.balance`/`.bal` `.daily` `.work` `.donate @user amt` `.leaderboard` `.leaderboard weekly` `.stats` `.history` `.wallet`
 
-**Earn:** `.beg` `.fish` `.mine` `.crime` `.rob @user` `.quest` `.streak flag|box` `.voice`
+**Earn:** `.beg` `.fish` `.mine` `.crime` `.rob @user` `.bankrob @user` `.quest` `.streak flag|box` `.voice`
 
 **Gamble:** `.coinflip amt` `.gamble amt` `.duel @user amt` / `.duel` (accept) `.lottery buy` `.lottery draw` (admin)
 
@@ -81,7 +81,7 @@ SQLite database is created automatically at `./data/economy.db`.
 - Everyone starts with **0$** — money must be earned. Shop prices are **10x** the old values.
 - `.daily` pays **700–2000$** (24h), `.work` pays **500–1200$** (1h). Their replies and cooldown messages disappear after 5s.
 - Craft axes with `.craft diamond` (300 diamond) or `.craft netherite` (500 netherite); diamond/netherite mining is now rarer.
-- Banked money is safe from `.rob`.
+- Banked money can be robbed with `.bankrob` — steals 5–45% of the bank, once every 2 days per robber.
 - Voice rewards: **$300 at 30 min**, **+$1,000 at 1 hour** per session.
 - Phase 6 (Discord Activity 2D game) is intentionally **not included** — parked for later.
 
