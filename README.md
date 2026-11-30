@@ -82,7 +82,8 @@ SQLite database is created automatically at `./data/economy.db`.
 - Everyone starts with **0$** — money must be earned. Shop prices are **10x** the old values.
 - `.daily` pays **700–2000$** (24h), `.work` pays **500–1200$** (1h). Their replies and cooldown messages disappear after 5s.
 - Craft axes with `.craft diamond` (300 diamond) or `.craft netherite` (500 netherite); diamond/netherite mining is now rarer.
-- Banked money can be robbed with `.bankrob` — steals 5–45% of the bank, once every 2 days per robber.
+- `.rob @user` has a 1h cooldown **per target** — rob one user, then another immediately.
+- `.bankrob` has a 2h cooldown, a random **30–90% success chance**, and steals **20–70%** of the bank on success.
 - Voice rewards: **$300 at 30 min**, **+$1,000 at 1 hour** per session.
 - Phase 6 (Discord Activity 2D game) is intentionally **not included** — parked for later.
 

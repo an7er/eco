@@ -228,10 +228,11 @@ commands.rob = async (msg, args) => {
   if (!id) return replies.err(msg, 'Usage: `.rob @user`');
   if (id === msg.author.id) return replies.err(msg, 'You cannot rob yourself.');
   const u = eco.get(msg.author.id);
-  const left = eco.onCooldown(u, 'rob', config.robCooldown);
-  if (left) return cooldownReply(msg, left, '.rob');
+  const cooldownKey = 'rob:' + id;
+  const left = eco.onCooldown(u, cooldownKey, config.robCooldown);
+  if (left) return cooldownReply(msg, left, `.rob @${id}`);
   if (eco.inJail(u)) return replies.err(msg, 'You are in jail! Wait for your release.');
-  eco.setCooldown(u, 'rob'); eco.save(u);
+  eco.setCooldown(u, cooldownKey); eco.save(u);
 
   const target = eco.get(id);
   if (target.cash <= 0) return replies.err(msg, 'That user has no unbanked cash to rob. Use `.bankrob` for their bank.');
@@ -269,15 +270,16 @@ commands.bankrob = async (msg, args) => {
 
   const target = eco.get(id);
   if (target.bank <= 0) return replies.err(msg, 'That user has no banked money.');
-  if (Math.random() < config.robFailChance) {
+  const chance = randInt(config.bankRobChanceMin, config.bankRobChanceMax);
+  if (Math.random() * 100 >= chance) {
     if (!eco.hasInsurance(u)) {
       const fine = Math.floor(u.cash * 0.1);
       u.cash -= fine;
       u.jailUntil = Date.now() + config.jailMs;
       eco.save(u);
-      return replies.ok(msg, `🚔 Bank robbery failed! Fined **${money(fine)}** and jailed for 5 min.`);
+      return replies.ok(msg, `🚔 Bank robbery failed (${chance}% chance)! Fined **${money(fine)}** and jailed for 5 min.`);
     }
-    return replies.ok(msg, '🚔 Bank robbery failed, but insurance saved you from the fine!');
+    return replies.ok(msg, `🚔 Bank robbery failed (${chance}% chance), but insurance saved you from the fine!`);
   }
 
   const pct = randInt(config.bankRobMinPct, config.bankRobMaxPct);
@@ -287,7 +289,7 @@ commands.bankrob = async (msg, args) => {
   u.cash += amt; u.stats.robWins++; eco.save(u);
   db.addTransaction(id, 'bank_robbed', -amt, `bank robbed by ${msg.author.id}`);
   db.addTransaction(msg.author.id, 'bankrob', amt, `bank robbed ${id}`);
-  replies.ok(msg, `🏦 Bank robbery successful! You stole **${money(amt)}** (${pct}%) from <@${id}>'s bank!`);
+  replies.ok(msg, `🏦 Bank robbery successful (${chance}% chance)! You stole **${money(amt)}** (${pct}%) from <@${id}>'s bank!`);
 };
 
 commands.quest = async (msg) => {

@@ -136,8 +136,8 @@ OPENAI_API_KEY=optional
 ### Phase 2 — Earners & risk
 - `.beg`, `.fish` — **1h cooldown**
 - `.crime` — risky payout, failure/jail
-- `.rob @user` — success roll, steals random **20%–77% of unbanked cash**; failure = fine/jail
-- `.bankrob @user` — every 2 days, steals random **5%–45% of banked money**; failure = fine/jail
+- `.rob @user` — success roll, steals random **20%–77% of unbanked cash**; **1h cooldown per target**; failure = fine/jail
+- `.bankrob @user` — 2h cooldown, random **30–90% success chance**, steals **20–70% of banked money**; failure = fine/jail
 - `.quest`, `.streak`
   - **Flag and box streaks are separate**: 5 consecutive wins of the same type, then `.streak flag` / `.streak box` pays **1.3% of those 5 wins' total**; a win of the other type breaks both; after payout resets to 0
 - `.coinflip`, `.gamble`, `.duel @user`, `.lottery`
@@ -184,7 +184,7 @@ OPENAI_API_KEY=optional
 - [ ] All commands respond with `.` prefix in the test server.
 - [ ] Drops appear in the correct channel and codes are claimed by the first correct message.
 - [ ] Streak resets correctly when someone else wins or a drop expires.
-- [ ] `.bankrob` only works every 2 days and steals 5–45% of banked money.
+- [ ] `.bankrob` only works every 2h, uses a 30–90% chance, and steals 20–70% of banked money.
 - [ ] Mining durability, repair, and combine work.
 - [ ] Voice rewards only pay once per threshold.
 - [ ] Admin commands are restricted to the admin role.
