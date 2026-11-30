@@ -55,7 +55,9 @@ commands.help = async (msg) => {
 commands.balance = async (msg) => {
   const u = eco.get(msg.author.id);
   replies.embed(msg, baseEmbed('💰 Balance',
-    `**Cash:** ${money(u.cash)}\n**Bank:** ${money(u.bank)}\n**Net worth:** ${money(eco.netWorth(u))}${u.title ? `\n**Title:** ${u.title}` : ''}`,
+    `**Cash:** ${money(u.cash)}\n**Bank:** ${money(u.bank)}\n**Net worth:** ${money(eco.netWorth(u))}` +
+    `${u.title ? `\n**Title:** ${u.title}` : ''}` +
+    `${(u.cooldowns.bankProtectUntil || 0) > Date.now() ? `\n🛡️ Bank protected: **${fmtDuration(u.cooldowns.bankProtectUntil - Date.now())}**` : ''}`,
     0x23a55a));
 };
 commands.bal = commands.balance;
@@ -270,6 +272,10 @@ commands.bankrob = async (msg, args) => {
 
   const target = eco.get(id);
   if (target.bank <= 0) return replies.err(msg, 'That user has no banked money.');
+  if ((target.cooldowns.bankProtectUntil || 0) > Date.now()) {
+    const left = target.cooldowns.bankProtectUntil - Date.now();
+    return replies.err(msg, `🛡️ That bank is protected for another **${fmtDuration(left)}**!`);
+  }
   const chance = randInt(config.bankRobChanceMin, config.bankRobChanceMax);
   if (Math.random() * 100 >= chance) {
     if (!eco.hasInsurance(u)) {
@@ -483,6 +489,7 @@ commands.buy = async (msg, args) => {
   if (item.type === 'rod_buy') addGear('rod', gear.newRod(d.tier));
   if (item.type === 'book') u.inventory.books.push(gear.newBook(d.type));
   if (item.type === 'insurance') u.insuranceUntil = Date.now() + 60 * 60 * 1000;
+  if (item.type === 'bankprotect') u.cooldowns.bankProtectUntil = Date.now() + config.bankProtectMs;
   if (item.type === 'bail') u.jailUntil = 0;
   if (item.type === 'business') u.business = { name: item.name, rate: d.rate, last: Date.now() };
   if (item.type === 'pet') u.pet = { name: item.name, rate: d.rate, last: Date.now() };

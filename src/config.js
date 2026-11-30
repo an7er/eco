@@ -26,6 +26,7 @@ module.exports = {
   robMinPct: 20, robMaxPct: 77,
   bankRobMinPct: 20, bankRobMaxPct: 70,
   bankRobChanceMin: 30, bankRobChanceMax: 90,
+  bankProtectMs: 3 * 24 * minute * 60,
   robFailChance: 0.45,
   jailMs: 5 * minute,
 

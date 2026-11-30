@@ -165,7 +165,8 @@ const SHOP_ITEMS = [
   ['Business: Lemon Stand', 50000, 'business', { rate: 60 }],
   ['Pet: Wolf', 35000, 'pet', { rate: 40 }],
   ['House: Cottage', 80000, 'house', { rate: 90 }],
-  ['Farm Plot', 45000, 'farm', { rate: 75 }]
+  ['Farm Plot', 45000, 'farm', { rate: 75 }],
+  ['Bank Protection (3d)', 30000, 'bankprotect', {}]
 ];
 
 function getShop() {

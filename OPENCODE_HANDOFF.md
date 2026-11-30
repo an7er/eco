@@ -94,6 +94,7 @@ Dot prefix commands, e.g. `.daily`. Added to the user's existing bot. Database c
 ### Shop & spending
 - `.shop`, `.buy name|number`, `.sell material amount`, `.sellall`, `.inventory`, `.buyrole @role`, `.open` (loot box). Shop numbers are shown in `.shop`; first axe/rod purchase auto-equips.
 - `.give @user money|material|item amount` — anyone can trade cash, materials, shop items and gear to another member.
+- Shop: **Bank Protection (3d)** for 30000$ blocks `.bankrob` on your bank for 3 days (stored in `cooldowns.bankProtectUntil`).
 - Loot boxes drop axes, rods, enchant books, swords, or cash.
 - Enchant books: **Luck, Durability, Power, Critical**; random level roll; usable on axes/rods/swords.
 - Sword roles (all iron tier, original fantasy names): **mage (magic burst), burn, poison, healer (party heal), assassin (critical)**. More later. Equip one sword at a time; it defines dungeon role.
