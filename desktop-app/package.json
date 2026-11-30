@@ -1,0 +1,28 @@
+{
+  "name": "economybot-chat",
+  "version": "1.0.0",
+  "description": "Desktop app for the EconomyBot chat control page",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^41.0.0",
+    "electron-builder": "^26.4.0"
+  },
+  "build": {
+    "appId": "com.an7er.economybot.chat",
+    "productName": "EconomyBot Chat",
+    "files": [
+      "main.js"
+    ],
+    "win": {
+      "target": "portable"
+    }
+  },
+  "allowScripts": {
+    "electron@41.10.7": true,
+    "electron-winstaller@5.4.0": true
+  }
+}
