@@ -52,11 +52,11 @@ SQLite database is created automatically at `./data/economy.db`.
 
 ## Command list
 
-**Core:** `.help` `.balance`/`.bal` `.daily` `.work` `.donate @user amt` `.leaderboard` `.leaderboard weekly` `.stats` `.history` `.wallet`
+**Core:** `.help` `.balance`/`.bal` `.daily` `.work` `.donate @user amt` `.leaderboard`/`.lb` `.lb weekly` `.stats` `.history` `.wallet`
 
 **Earn:** `.beg` `.fish` `.mine` `.crime` `.rob @user` `.bankrob @user` `.quest` `.streak flag|box` `.voice`
 
-**Gamble:** `.coinflip amt` `.gamble amt` `.duel @user amt` / `.duel` (accept) `.lottery buy` `.lottery draw` (admin)
+**Gamble:** `.coinflip amt` `.gamble amt|all` (100–100000$) `.duel @user amt` / `.duel` (accept) `.lottery buy` `.lottery draw` (admin)
 
 **Bank:** `.deposit`/`.dep` `amt|all`, `.withdraw`/`.wit` `amt|all`, `.tax %` (admin)
 

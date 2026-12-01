@@ -55,7 +55,7 @@ The app must have **Message Content Intent** enabled or drop claims will not wor
 Dot prefix commands, e.g. `.daily`. Added to the user's existing bot. Database choice deferred; SQLite used as default.
 
 ### Core economy
-- `.balance`, `.donate @user amount`, `.leaderboard`, `.leaderboard weekly`, `.admin add|remove|set @user amount`
+- `.balance`, `.donate @user amount`, `.leaderboard`/`.lb`, `.lb weekly`, `.admin add|remove|set @user amount`
 - New users start with **0$**; shop prices are **10x** baseline (seed upserts prices on startup).
 - `.daily` — 24h cooldown, random **700–2000$**
 - `.work` — 1h cooldown, random **500–1200$**
@@ -88,7 +88,7 @@ Dot prefix commands, e.g. `.daily`. Added to the user's existing bot. Database c
 - Rented axes cannot be repaired/combined.
 
 ### Gambling & bank
-- `.coinflip amount`, `.gamble amount`, `.duel @user amount` / `.duel` to accept, `.lottery buy|draw` (draw is admin).
+- `.coinflip amount`, `.gamble amount|all` (100–100000$, `all` ignores the cap), `.duel @user amount` / `.duel` to accept, `.lottery buy|draw` (draw is admin).
 - `.deposit amount`, `.withdraw amount`, `.tax percent` (admin only).
 
 ### Shop & spending

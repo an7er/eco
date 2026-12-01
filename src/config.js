@@ -43,7 +43,7 @@ module.exports = {
   voice30: 300, voice60: 1000,
 
   // Gambling
-  gambleMinBet: 100, gambleMaxBet: 2000,
+  gambleMinBet: 100, gambleMaxBet: 100000,
   lotteryTicketPrice: 250,
   duelMinBet: 100, duelMaxBet: 5000,
 
