@@ -118,7 +118,7 @@ const ALIASES = {
   ir: ['persia', 'kebab', 'tehran', 'farsi'],
   ke: ['nairobi', 'maasai', 'safari'],
   gh: ['cocoa', 'accra', 'jollof'],
-  ar: ['messi', 'tango', 'asado'],
+  ar: ['messi', 'tango', 'asado', 'gaucho', 'dulce de leche', 'empanadas', 'malbec', 'buenos aires', 'albiceleste', 'fútbol', 'futbol'],
   cl: ['santiago', 'andes', 'empanada'],
   co: ['coffee', 'salsa', 'medellin'],
   ua: ['sunflower', 'kyiv', 'borscht']
