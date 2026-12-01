@@ -109,7 +109,7 @@ const ALIASES = {
   ma: ['tajine', 'casablanca', 'mint tea'],
   dz: ['couscous', 'desert', 'algiers'],
   tn: ['harissa', 'tunis', 'couscous'],
-  sa: ['camels', 'riyadh', 'hajj'],
+  sa: ['camels', 'riyadh', 'hajj', 'oil', 'mecca', 'medina', 'kabsa', 'dates', 'souq', 'mbs', 'vision 2030', 'kahwa', 'desert'],
   ae: ['dubai', 'burj khalifa', 'sheikh'],
   iq: ['baghdad', 'dates', 'sand'],
   jo: ['petra', 'aqaba', 'desert'],
