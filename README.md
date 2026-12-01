@@ -77,7 +77,7 @@ SQLite database is created automatically at `./data/economy.db`.
 - Drops run automatically every **1–2 minutes** in `GENERAL_CHANNEL_ID`, alternating pirate box / flag.
 - Only one drop is live at a time; each lasts **60s**. Unclaimed drop messages are deleted.
 - Pirate codes are **4 characters** (uppercase, lowercase, digits). First to type the code wins.
-- Flag names work in **English or Arabic**, with or without a dot (e.g. `france`, `.france`, `تركيا`).
+- Flag names work in **English or Arabic**, with or without a dot (e.g. `france`, `.france`, `تركيا`). Meme aliases work too: `.trump` (USA), `.crips` (USA), `.shawarma`/`.tea`/`.mbc4` (Turkey), `.pizza` (Italy), `.sushi` (Japan), etc.
 - Flag and box streaks are separate; `.streak flag` / `.streak box` pays **1.3% of those 5 wins' total** at 5.
 - Everyone starts with **0$** — money must be earned. Shop prices are **10x** the old values.
 - `.daily` pays **700–2000$** (24h), `.work` pays **500–1200$** (1h). Their replies and cooldown messages disappear after 5s.

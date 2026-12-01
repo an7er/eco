@@ -64,7 +64,7 @@ Dot prefix commands, e.g. `.daily`. Added to the user's existing bot. Database c
 - One shared timer, random **1–2 minutes**, **one event at a time**, alternating.
 - **Pirate box:** animated GIF (user's Pinterest GIF URL in `drops.js`), **4-char mixed-case + digit code**. Claim with **`.CODE`** or plain `CODE`. Prize random **200–900$**.
 - **Both drop types on claim:** a "Claimed!" message appears for 5s, then the popup, claimer's message and drop message are deleted.
-- **Flag:** real country flag image (flagcdn), **no code**. Claim by typing the country name in English **or Arabic**, with or without a dot (`france`, `.france`, `تركيا`, `.flag france`). Prize random **300–1500$**.
+- **Flag:** real country flag image (flagcdn), **no code**. Claim by typing the country name in English **or Arabic**, with or without a dot (`france`, `.france`, `تركيا`, `.flag france`), or a meme alias from `ALIASES` (e.g. `trump`, `shawarma`, `tea`, `mbc4`, `pizza`, `sushi`). Prize random **300–1500$**.
 - **60s** to claim, then the unclaimed drop message is deleted. Bot mints the money.
 - **Separate flag and box streaks**: 5 consecutive wins of the same type; `.streak flag` / `.streak box` pays **1.3% of those 5 wins' total**, then resets. Winning the other type resets both; an expired drop resets all. Plain `.streak` shows both.
 

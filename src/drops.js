@@ -65,6 +65,65 @@ const COUNTRIES = [
   { code: 'ua', flag: '🇺🇦', names: ['ukraine', 'أوكرانيا'] }
 ];
 
+// Meme / nickname aliases per country code. All lowercase; typed claims are lowercased too.
+const ALIASES = {
+  us: ['trump', 'crips', 'blood', 'cap', 'stars and stripes', 'yankee'],
+  gb: ['tea', 'queen', 'king', 'london', 'fish and chips', 'bad uk'],
+  fr: ['baguette', 'croissant', 'paris', 'wine', 'napoleon'],
+  de: ['beer', 'sausage', 'bratwurst', 'oktoberfest'],
+  it: ['pizza', 'pasta', 'rome', 'mamma mia', 'mozzarella'],
+  es: ['paella', 'flamenco', 'barcelona', 'jamon'],
+  jp: ['sushi', 'anime', 'ramen', 'ninja', 'samurai'],
+  kr: ['kpop', 'bts', 'kimchi', 'samsung'],
+  cn: ['panda', 'dragon', 'great wall', 'made in china'],
+  in: ['curry', 'bollywood', 'samosa', 'spicy'],
+  br: ['football', 'soccer', 'carnival', 'neymar', 'samba'],
+  ca: ['maple', 'hockey', 'poutine', 'bear'],
+  au: ['kangaroo', 'boomerang', 'barbie', 'surf'],
+  mx: ['tacos', 'guacamole', 'sombrero', 'tequila'],
+  ru: ['vodka', 'putin', 'balalaika', 'communist'],
+  za: ['safari', 'lion', 'mandela'],
+  se: ['vikings', 'meatballs', 'ikea'],
+  th: ['pad thai', 'muay thai', 'elephant', 'som tam'],
+  tr: ['shawarma', 'tea', 'mbc4', 'kebab', 'baklava', 'istanbul', 'çay'],
+  ng: ['jollof', 'suya', 'afrobeat'],
+  nl: ['tulips', 'cheese', 'clogs'],
+  be: ['chocolate', 'waffles', 'fries'],
+  ch: ['watch', 'banks', 'ski', 'chocolate'],
+  at: ['mozart', 'schnitzel', 'alps'],
+  pt: ['porto', 'sardines', 'fado', 'cristiano'],
+  gr: ['olympics', 'feta', 'zeus', 'moussaka'],
+  pl: ['pierogi', 'chopin', 'hussar'],
+  no: ['fjord', 'salmon', 'viking'],
+  dk: ['lego', 'pastry', 'danish'],
+  fi: ['sauna', 'santa', 'nokia', 'reindeer'],
+  ie: ['guinness', 'clover', 'shamrock', 'potato'],
+  nz: ['kiwi', 'hobbit', 'sheep', 'frodo'],
+  sg: ['merlion', 'laksa', 'orchid'],
+  my: ['satay', 'petronas', 'nasi lemak'],
+  id: ['bali', 'komodo', 'nasi goreng'],
+  ph: ['adobo', 'jeepney', 'mango'],
+  vn: ['pho', 'banh mi', 'motorbike'],
+  pk: ['cricket', 'biryani', 'lahore'],
+  eg: ['pyramid', 'pharaoh', 'sphinx'],
+  ma: ['tajine', 'casablanca', 'mint tea'],
+  dz: ['couscous', 'desert', 'algiers'],
+  tn: ['harissa', 'tunis', 'couscous'],
+  sa: ['camels', 'riyadh', 'hajj'],
+  ae: ['dubai', 'burj khalifa', 'sheikh'],
+  iq: ['baghdad', 'dates', 'sand'],
+  jo: ['petra', 'aqaba', 'desert'],
+  lb: ['cedar', 'hummus', 'beirut'],
+  sy: ['damascus', 'falafel', 'olive'],
+  ir: ['persia', 'kebab', 'tehran', 'farsi'],
+  ke: ['nairobi', 'maasai', 'safari'],
+  gh: ['cocoa', 'accra', 'jollof'],
+  ar: ['messi', 'tango', 'asado'],
+  cl: ['santiago', 'andes', 'empanada'],
+  co: ['coffee', 'salsa', 'medellin'],
+  ua: ['sunflower', 'kyiv', 'borscht']
+};
+
 const flagImage = c => `https://flagcdn.com/w320/${c.code}.png`;
 
 function pirateCode() {
@@ -196,7 +255,7 @@ async function handleMessage(message) {
     if (typed.startsWith(flagPrefix)) name = typed.slice(flagPrefix.length).trim();
     else if (typed.startsWith(config.prefix)) name = typed.slice(config.prefix.length).trim();
     else name = typed;
-    if (!activeDrop.country.names.includes(name)) return false;
+    if (!activeDrop.country.names.includes(name) && !(ALIASES[activeDrop.country.code] || []).includes(name)) return false;
   } else {
     // Pirate box: accept ".CODE" or plain "CODE".
     const code = typed.startsWith(config.prefix) ? typed.slice(config.prefix.length).trim() : typed;
@@ -263,4 +322,4 @@ function start(clientInstance) {
   scheduleNext();
 }
 
-module.exports = { start, handleMessage, setNotifier, COUNTRIES };
+module.exports = { start, handleMessage, setNotifier, COUNTRIES, ALIASES };
