@@ -212,7 +212,7 @@ async function triggerDrop() {
       `⏱️ You have **${config.dropClaimMs / 1000} seconds**.`;
   }
 
-  const embed = baseEmbed(title, description, 0xf0b232).setImage(image);
+  const embed = baseEmbed(title, description, 0xf0b232).setThumbnail(image);
 
   const msg = await channel.send({ embeds: [embed] }).catch(e => {
     console.error('[drops] Failed to send drop:', e.message);
@@ -308,7 +308,7 @@ async function handleMessage(message) {
   const embed = baseEmbed('✅ Claimed!',
     `<@${winner.id}> ${how} and won **${money(amount)}**!\n${streakLine}`,
     0x23a55a
-  ).setImage(isFlag ? flagImage(country) : PIRATE_GIF);
+  ).setThumbnail(isFlag ? flagImage(country) : PIRATE_GIF);
   const popup = channel ? await channel.send({ embeds: [embed] }).catch(() => null) : null;
   if (popup) setTimeout(() => popup.delete().catch(() => {}), 5000).unref();
 
