@@ -195,7 +195,7 @@ async function handleMessage(message) {
     let name;
     if (typed.startsWith(flagPrefix)) name = typed.slice(flagPrefix.length).trim();
     else if (typed.startsWith(config.prefix)) name = typed.slice(config.prefix.length).trim();
-    else return false;
+    else name = typed;
     if (!activeDrop.country.names.includes(name)) return false;
   } else {
     // Pirate box: accept ".CODE" or plain "CODE".
