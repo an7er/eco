@@ -8,6 +8,7 @@ const drops = require('./drops');
 const dungeons = require('./dungeons');
 const { commands, replies } = require('./commands');
 const { startPanel } = require('./panel');
+const { trackReplies } = require('./cleanup');
 
 const client = new Client({
   intents: [
@@ -95,11 +96,14 @@ client.on(Events.MessageCreate, async (message) => {
   const cmd = commands[name];
   if (!cmd) return;
 
+  const tracker = message.channel.id === config.chatCleanupChannelId ? trackReplies(message) : null;
   try {
     await cmd(message, args);
   } catch (err) {
     console.error(`Command ${name} failed:`, err);
     replies.err(message, 'Something went wrong running that command.');
+  } finally {
+    if (tracker) setTimeout(() => tracker.cleanup().catch(() => {}), 5000).unref();
   }
 });
 

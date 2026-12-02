@@ -6,6 +6,7 @@ module.exports = {
   token: process.env.DISCORD_TOKEN,
   prefix: process.env.PREFIX || '.',
   generalChannelId: process.env.GENERAL_CHANNEL_ID,
+  chatCleanupChannelId: process.env.CHAT_CLEANUP_CHANNEL_ID || '1476370453722300609',
   adminRoleId: process.env.ADMIN_ROLE_ID,
   openaiKey: process.env.OPENAI_API_KEY || null,
   panelPassword: process.env.PANEL_PASSWORD || null,
