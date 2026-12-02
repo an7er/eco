@@ -58,7 +58,7 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Gamble:** `.coinflip amt` `.gamble amt|all` (100–100000$) `.duel @user amt` / `.duel` (accept) `.lottery buy` `.lottery draw` (admin)
 
-**Bank:** `.deposit`/`.dep` `amt|all`, `.withdraw`/`.wit` `amt|all`, `.tax %` (admin)
+**Bank:** `.deposit`/`.dep` `amt|all`, `.withdraw`/`.wit` `amt|all`, `.tax %` (admin), `.treasury` / `.treasury give @user amt` (admin)
 
 **Shop:** `.shop` `.buy name|number` `.craft diamond|netherite` `.sell material amt` `.sellall` `.inventory` `.buyrole @role` `.open`
 
@@ -83,6 +83,7 @@ SQLite database is created automatically at `./data/economy.db`.
 - In `#chat` (1476370453722300609), **every command and bot reply** self-deletes after 5s — except `.shop`, which stays until `.buy <number>` is used, then both `.shop` and `.buy` are deleted. In `#commands` (1476395143417434254), messages stay normal.
 - `.daily` pays **700–2000$** (24h), `.work` pays **500–1200$** (1h).
 - Craft axes with `.craft diamond` (300 diamond) or `.craft netherite` (500 netherite); diamond/netherite mining is now rarer.
+- Server treasury collects `.tax` and all jail fines; normal users cannot touch it. Admins can pay out with `.treasury give @user amt`.
 - `.rob @user` has a 1h cooldown **per target** — rob one user, then another immediately.
 - `.bankrob` has a 2h cooldown, a **50/50 success chance**, and steals **10–50%** of the bank on success.
 - **Bank Protection (3d)** is in `.shop` for 10000$ — blocks all `.bankrob` attempts on your bank for 3 days.

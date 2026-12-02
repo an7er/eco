@@ -42,7 +42,7 @@ commands.help = async (msg) => {
     `**Core:** \`.balance\`/\`.bal\` [@user] \`.daily\` \`.work\` \`.donate @user amt\` \`.leaderboard\`/\`.lb\` \`.stats\` \`.history\`\n` +
     `**Earn:** \`.beg\` \`.fish\` \`.mine\` \`.crime\` \`.rob @user\` \`.bankrob @user\` \`.quest\` \`.streak flag|box\` \`.voice\`\n` +
     `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` \`.duel @user amt\` \`.lottery buy|draw\`\n` +
-    `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.tax %\` (admin)\n` +
+    `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.tax %\` (admin), \`.treasury\`\n` +
     `**Shop:** \`.shop\` \`.buy name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
     `**Gear:** \`.equip axe|rod|sword #\` \`.repair #\` \`.combine # #\` \`.upgrade axe|rod|sword #\` \`.enchant kind # #\` \`.open\`\n` +
     `**Passive:** \`.collect\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
@@ -220,9 +220,12 @@ commands.crime = async (msg) => {
     if (eco.hasInsurance(u)) {
       text = `🚔 You got caught, but insurance covered the **${money(fine)}** fine!`;
     } else {
+      const before = u.cash;
       u.cash = Math.max(0, u.cash - fine);
+      const paid = before - u.cash;
+      if (paid > 0) eco.addToTreasury(paid, 'crime fine');
       u.jailUntil = Date.now() + config.jailMs;
-      text = `🚔 You got caught! Fined **${money(fine)}** and jailed for 5 minutes.`;
+      text = `🚔 You got caught! Fined **${money(paid)}** and jailed for 5 minutes.`;
     }
   }
   eco.save(u);
@@ -249,6 +252,7 @@ commands.rob = async (msg, args) => {
       u.cash -= fine;
       u.jailUntil = Date.now() + config.jailMs;
       eco.save(u);
+      eco.addToTreasury(fine, 'rob fine');
       return replies.ok(msg, `🚔 Robbery failed! Fined **${money(fine)}** and jailed for 5 min.`);
     }
     return replies.ok(msg, '🚔 Robbery failed, but insurance saved you from the fine!');
@@ -287,6 +291,7 @@ commands.bankrob = async (msg, args) => {
       u.cash -= fine;
       u.jailUntil = Date.now() + config.jailMs;
       eco.save(u);
+      eco.addToTreasury(fine, 'bankrob fine');
       return replies.ok(msg, `🚔 Bank robbery failed (${chance}% chance)! Fined **${money(fine)}** and jailed for 5 min.`);
     }
     return replies.ok(msg, `🚔 Bank robbery failed (${chance}% chance), but insurance saved you from the fine!`);
@@ -453,7 +458,26 @@ commands.tax = async (msg, args) => {
   const pct = parseInt(args[0]);
   if (!pct || pct <= 0 || pct > 50) return replies.err(msg, 'Usage: `.tax percent` (1–50)');
   const total = eco.taxAll(pct);
-  replies.ok(msg, `💼 Collected **${money(total)}** in tax (${pct}%).`);
+  replies.ok(msg, `💼 Collected **${money(total)}** in tax (${pct}%). Treasury: **${money(eco.getTreasury())}**`);
+};
+
+commands.treasury = async (msg, args) => {
+  const total = eco.getTreasury();
+  const admin = isAdmin(msg, config.adminRoleId);
+  const embed = () => baseEmbed('🏛️ Server Treasury',
+    `**Balance:** ${money(total)}\n Taxes and jail fines go here. ${admin ? 'Use `.treasury give @user amount` to pay out.' : 'Only server admins can use it.'}`,
+    0xf0b232);
+  if (!admin) return replies.embed(msg, embed());
+  const action = (args[0] || '').toLowerCase();
+  if (!action) return replies.embed(msg, embed());
+  if (action === 'give') {
+    const id = mentionedId(args[1] || ''), amt = parseInt(args[2]);
+    if (!id || !amt || amt <= 0) return replies.err(msg, 'Usage: `.treasury give @user amount`');
+    if (!eco.takeFromTreasury(amt, `admin payout to ${id}`)) return replies.err(msg, 'Treasury does not have that much.');
+    eco.addCash(id, amt, 'treasury', `admin payout from treasury`);
+    return replies.ok(msg, `🏛️ Paid **${money(amt)}** from the treasury to <@${id}>.`);
+  }
+  return replies.err(msg, 'Usage: `.treasury` / `.treasury give @user amount`');
 };
 
 commands.shop = async (msg) => {

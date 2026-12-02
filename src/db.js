@@ -54,6 +54,11 @@ CREATE TABLE IF NOT EXISTS duels (
   amount INTEGER NOT NULL,
   status TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS treasury (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  amount INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO treasury (id, amount) VALUES (1, 0);
 `);
 
 function defaults(id) {
@@ -188,9 +193,27 @@ function seedShop() {
   SHOP_ITEMS.forEach(i => stmt.run(i[0], i[1], i[2], JSON.stringify(i[3])));
 }
 
+function getTreasury() {
+  return db.prepare('SELECT amount FROM treasury WHERE id = 1').get().amount;
+}
+
+function addToTreasury(amount, note) {
+  if (!amount) return;
+  db.prepare('UPDATE treasury SET amount = amount + ? WHERE id = 1').run(amount);
+  addTransaction('treasury', note || 'treasury', amount, note || 'treasury');
+}
+
+function takeFromTreasury(amount, note) {
+  if (getTreasury() < amount) return false;
+  db.prepare('UPDATE treasury SET amount = amount - ? WHERE id = 1').run(amount);
+  addTransaction('treasury', note || 'treasury', -amount, note || 'treasury');
+  return true;
+}
+
 seedShop();
 
 module.exports = {
   db, getUser, saveUser, addTransaction, getTransactions,
-  allUsers, getShop, setShopItem
+  allUsers, getShop, setShopItem,
+  getTreasury, addToTreasury, takeFromTreasury
 };

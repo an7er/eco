@@ -93,8 +93,13 @@ function taxAll(percent) {
       total += tax;
     }
   }
+  if (total > 0) db.addToTreasury(total, `${percent}% tax`);
   return total;
 }
+
+function getTreasury() { return db.getTreasury(); }
+function addToTreasury(amount, note) { db.addToTreasury(amount, note); }
+function takeFromTreasury(amount, note) { return db.takeFromTreasury(amount, note); }
 
 function inJail(u) { return u.jailUntil > Date.now(); }
 
@@ -108,5 +113,6 @@ function hasInsurance(u) { return u.insuranceUntil > Date.now(); }
 module.exports = {
   get, save, addCash, takeCash, transfer, deposit, withdraw,
   onCooldown, setCooldown, netWorth, leaderboard, taxAll,
+  getTreasury, addToTreasury, takeFromTreasury,
   inJail, jail, hasInsurance, money
 };
