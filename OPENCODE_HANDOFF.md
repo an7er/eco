@@ -33,6 +33,7 @@ src/gear.js           axes, rods, swords, durability, repair, combine, upgrades,
 src/drops.js          pirate box + flag events, .CODE and .<country> claims, debug logs
 src/minigames.js      sweet-spot timing buttons for .fish/.mine
 src/dungeons.js       solo + team boss fights with role abilities
+src/games.js          slots, dice, roulette, rps, flag/treasure quiz, raid, tournaments, pet battles, auctions
 src/commands.js       all commands
 src/utils.js          helpers
 dungeon-hud-preview.html  static visual mockup (not bot code)

@@ -7,8 +7,11 @@ const eco = require('./economy');
 const drops = require('./drops');
 const dungeons = require('./dungeons');
 const { commands, replies } = require('./commands');
+const games = require('./games');
 const { startPanel } = require('./panel');
 const { trackReplies, rememberShopMessage, clearShopMessages } = require('./cleanup');
+
+Object.assign(commands, games.commands);
 
 const client = new Client({
   intents: [
@@ -83,6 +86,7 @@ client.on(Events.MessageCreate, async (message) => {
   // Drop code claims happen first so a code is never treated as a command.
   const claimed = await drops.handleMessage(message);
   if (claimed) return;
+  if (await games.handleMessage(message)) return;
 
   const content = message.content.trim();
   if (!content.startsWith(config.prefix)) return;
@@ -124,6 +128,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
     catch (err) {
       console.error('Dungeon button failed:', err);
       await interaction.reply({ content: 'Dungeon action failed.', ephemeral: true }).catch(() => {});
+    }
+  } else if (interaction.customId.startsWith('game_')) {
+    try { await games.handleButton(interaction); }
+    catch (err) {
+      console.error('Game button failed:', err);
+      await interaction.reply({ content: 'Game action failed.', ephemeral: true }).catch(() => {});
     }
   }
 });

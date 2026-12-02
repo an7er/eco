@@ -1,0 +1,375 @@
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
+const config = require('./config');
+const db = require('./db');
+const eco = require('./economy');
+const gear = require('./gear');
+const drops = require('./drops');
+const { randInt, pick, money, mentionedId, baseEmbed, fmtDuration } = require('./utils');
+
+const commands = {};
+let quiz = null;
+let quizTimer = null;
+const rpsGames = new Map();
+const petGames = new Map();
+const raids = new Map();
+const auctionTimers = new Map();
+
+function weekKey() {
+  const d = new Date();
+  const day = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - day);
+  return d.toISOString().slice(0, 10);
+}
+
+function trackAction(userId, kind) {
+  const u = eco.get(userId);
+  if (u.stats.weekKey !== weekKey()) {
+    u.stats.weekKey = weekKey();
+    u.stats.weekMines = 0;
+    u.stats.weekFish = 0;
+  }
+  u.stats[kind === 'mine' ? 'weekMines' : 'weekFish'] = (u.stats[kind === 'mine' ? 'weekMines' : 'weekFish'] || 0) + 1;
+  eco.save(u);
+}
+
+function betFrom(raw, id, min, max) {
+  const low = (raw || '').toLowerCase();
+  const amount = low === 'all' ? eco.get(id).cash : parseInt(low);
+  if (!amount || amount < min || (low !== 'all' && amount > max)) return null;
+  return amount;
+}
+
+// ---------- Slots ----------
+commands.slots = async (msg, args) => {
+  const bet = betFrom(args[0], msg.author.id, 100, 20000);
+  if (!bet) return msg.reply({ content: 'Usage: `.slots amount|all` (100–20000)' });
+  if (!eco.takeCash(msg.author.id, bet, 'slots', 'bet')) return msg.reply({ content: 'Not enough cash.' });
+  const icons = ['🍒', '🍋', '🔔', '⭐', '💎'];
+  const reels = [pick(icons), pick(icons), pick(icons)];
+  const triple = reels[0] === reels[1] && reels[1] === reels[2];
+  const pair = reels[0] === reels[1] || reels[1] === reels[2] || reels[0] === reels[2];
+  const mult = triple ? (reels[0] === '💎' ? 25 : 10) : pair ? 2 : 0;
+  const win = Math.floor(bet * mult);
+  if (win) eco.addCash(msg.author.id, win, 'slots', 'win');
+  return msg.reply({ content: `🎰 **${reels.join(' ')}**\n${win ? `You won **${money(win)}** (×${mult})!` : 'No win — try again!'}` });
+};
+
+// ---------- Dice ----------
+commands.dice = async (msg, args) => {
+  const bet = betFrom(args[0], msg.author.id, 100, 10000);
+  if (!bet) return msg.reply({ content: 'Usage: `.dice amount|all` (100–10000)' });
+  if (!eco.takeCash(msg.author.id, bet, 'dice', 'bet')) return msg.reply({ content: 'Not enough cash.' });
+  const you = randInt(1, 6), bot = randInt(1, 6);
+  let result;
+  if (you > bot) { const win = bet * 2; eco.addCash(msg.author.id, win, 'dice', 'win'); result = `You win **${money(win)}**!`; }
+  else if (you < bot) result = `You lose **${money(bet)}**.`;
+  else { eco.addCash(msg.author.id, bet, 'dice', 'push'); result = `Tie — **${money(bet)}** returned.`; }
+  return msg.reply({ content: `🎲 You: **${you}** · Bot: **${bot}**\n${result}` });
+};
+
+// ---------- Roulette ----------
+commands.roulette = async (msg, args) => {
+  const choice = (args[0] || '').toLowerCase();
+  const bet = betFrom(args[1], msg.author.id, 100, 10000);
+  const isNumber = /^\d{1,2}$/.test(choice) && Number(choice) <= 36;
+  if ((!['red', 'black'].includes(choice) && !isNumber) || !bet) {
+    return msg.reply({ content: 'Usage: `.roulette red|black|number amount|all`' });
+  }
+  if (!eco.takeCash(msg.author.id, bet, 'roulette', 'bet')) return msg.reply({ content: 'Not enough cash.' });
+  const spin = randInt(0, 36);
+  const color = spin === 0 ? 'green' : (spin >= 1 && spin <= 10 || spin >= 19 && spin <= 28) ? 'red' : 'black';
+  let win = 0;
+  if (isNumber && Number(choice) === spin) win = bet * 36;
+  else if (!isNumber && color === choice && spin !== 0) win = bet * 2;
+  if (win) eco.addCash(msg.author.id, win, 'roulette', 'win');
+  const icon = color === 'red' ? '🔴' : color === 'black' ? '⚫' : '🟢';
+  return msg.reply({ content: `🎡 ${icon} **${spin} ${color}**\n${win ? `You won **${money(win)}**!` : 'No win — better luck next spin.'}` });
+};
+
+// ---------- Rock paper scissors ----------
+commands.rps = async (msg, args) => {
+  const id = mentionedId(args[0] || '');
+  const move = (args[1] || '').toLowerCase();
+  const bet = parseInt(args[2]);
+  if (!id || !['rock', 'paper', 'scissors'].includes(move) || !bet || bet < 100) {
+    return msg.reply({ content: 'Usage: `.rps @user rock|paper|scissors amount`' });
+  }
+  if (id === msg.author.id) return msg.reply({ content: 'You cannot challenge yourself.' });
+  if (!eco.takeCash(msg.author.id, bet, 'rps', 'bet')) return msg.reply({ content: 'Not enough cash.' });
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('game_rps_rock').setLabel('✊ Rock').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('game_rps_paper').setLabel('✋ Paper').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId('game_rps_scissors').setLabel('✌️ Scissors').setStyle(ButtonStyle.Danger)
+  );
+  const reply = await msg.reply({ content: `<@${id}> — <@${msg.author.id}> challenges you to RPS for **${money(bet)}**! They picked **${move}**. Choose below.`, components: [row] });
+  rpsGames.set(reply.id, { challenger: msg.author.id, target: id, bet, move });
+  setTimeout(() => {
+    if (!rpsGames.has(reply.id)) return;
+    rpsGames.delete(reply.id);
+    eco.addCash(msg.author.id, bet, 'rps', 'refund');
+    reply.edit({ content: 'RPS challenge expired — bet refunded.', components: [] }).catch(() => {});
+  }, 60000).unref();
+};
+
+// ---------- Flag / treasure quiz ----------
+function startQuiz(msg, kind) {
+  if (quiz) return msg.reply({ content: 'A quiz is already running.' });
+  if (kind === 'flag') {
+    const country = pick(drops.COUNTRIES);
+    quiz = {
+      kind, channelId: msg.channel.id, amount: randInt(300, 1500),
+      answers: [...country.names, ...(drops.ALIASES[country.code] || [])],
+      text: 'First to type the country name or alias wins!',
+      image: `https://flagcdn.com/w320/${country.code}.png`
+    };
+  } else {
+    const riddles = [
+      { clue: 'I have keys but no locks. What am I?', answers: ['piano', 'keyboard'] },
+      { clue: 'The more you take, the more you leave behind. What am I?', answers: ['footsteps', 'steps'] },
+      { clue: 'I have cities but no houses, forests but no trees. What am I?', answers: ['map', 'a map'] },
+      { clue: 'What has hands but cannot clap?', answers: ['clock', 'a clock'] }
+    ];
+    const r = pick(riddles);
+    quiz = { kind, channelId: msg.channel.id, amount: randInt(300, 1500), answers: r.answers, text: r.clue, image: null };
+  }
+  const embed = baseEmbed(kind === 'flag' ? '🚩 Flag Quiz' : '💎 Treasure Hunt',
+    `${quiz.text}\nPrize: **${money(quiz.amount)}**! You have **60 seconds**.`, 0xf0b232);
+  if (quiz.image) embed.setThumbnail(quiz.image);
+  msg.reply({ embeds: [embed] }).then(sent => { quiz.messageId = sent.id; });
+  quizTimer = setTimeout(() => {
+    if (quiz) { quiz = null; }
+  }, 60000).unref();
+}
+
+commands.flagquiz = async (msg) => startQuiz(msg, 'flag');
+commands.treasure = async (msg) => startQuiz(msg, 'treasure');
+
+async function handleMessage(message) {
+  if (!quiz || quiz.claimed) return false;
+  if (message.author.bot || message.channel.id !== quiz.channelId) return false;
+  const typed = message.content.trim().toLowerCase().replace(/^[.!/]/, '');
+  if (!quiz.answers.includes(typed)) return false;
+  quiz.claimed = true;
+  clearTimeout(quizTimer);
+  const winner = message.author.id, amount = quiz.amount, kind = quiz.kind;
+  quiz = null;
+  eco.addCash(winner, amount, 'quiz', `${kind} win`);
+  return true;
+}
+
+// ---------- Mini boss raid ----------
+commands.raid = async (msg) => {
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('game_raid_atk').setLabel('⚔️ Attack').setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId('game_raid_heal').setLabel('💚 Heal').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId('game_raid_join').setLabel('➕ Join').setStyle(ButtonStyle.Primary)
+  );
+  const embed = baseEmbed('👹 Mini Boss Raid', 'A boss appeared! Click **Join**, then Attack or Heal. Shared HP bar — everyone contributes!', 0xf23f43)
+    .setDescription(`Boss HP: 1000/1000\nContributors: <@${msg.author.id}>`);
+  const reply = await msg.reply({ embeds: [embed], components: [row] });
+  raids.set(reply.id, { hp: 1000, maxHp: 1000, damage: new Map(), pool: 0, ended: false, entry: 200 });
+  setTimeout(() => {
+    if (!raids.has(reply.id)) return;
+    raids.delete(reply.id);
+    reply.edit({ components: [] }).catch(() => {});
+  }, 2 * 60 * 1000).unref();
+};
+
+// ---------- Weekly tournaments ----------
+commands.tournament = async (msg, args) => {
+  const list = db.allUsers().map(id => {
+    const u = eco.get(id);
+    return { id, mines: u.stats.weekMines || 0, fish: u.stats.weekFish || 0, total: (u.stats.weekMines || 0) + (u.stats.weekFish || 0) };
+  }).filter(x => x.total > 0).sort((a, b) => b.total - a.total).slice(0, 5);
+  const text = list.map((p, i) => `**${i + 1}.** <@${p.id}> — ${p.total} actions (⛏️${p.mines} 🎣${p.fish})`).join('\n') || 'No activity this week yet.';
+  return msg.reply({ embeds: [baseEmbed('🏆 Weekly Tournament', text, 0xf0b232)] });
+};
+commands.tournamentpay = async (msg) => {
+  if (!msg.member?.permissions?.has('Administrator')) return msg.reply({ content: 'Admin only.' });
+  const list = db.allUsers().map(id => ({ id, u: eco.get(id) }))
+    .map(x => ({ id: x.id, total: (x.u.stats.weekMines || 0) + (x.u.stats.weekFish || 0), u: x.u }))
+    .filter(x => x.total > 0).sort((a, b) => b.total - a.total).slice(0, 3);
+  const prizes = [5000, 2500, 1000];
+  if (!list.length) return msg.reply({ content: 'No one to pay.' });
+  if (eco.getTreasury() < prizes.reduce((a, b) => a + b, 0)) return msg.reply({ content: 'Treasury does not have enough.' });
+  let lines = [];
+  for (let i = 0; i < list.length; i++) {
+    eco.takeFromTreasury(prizes[i], 'tournament prize');
+    eco.addCash(list[i].id, prizes[i], 'tournament', 'weekly prize');
+    lines.push(`<@${list[i].id}> — ${money(prizes[i])}`);
+  }
+  return msg.reply({ content: `🏆 Tournament paid!\n${lines.join('\n')}` });
+};
+
+// ---------- Pet battle ----------
+function petStats(u) {
+  if (!u.pet) return null;
+  return { name: u.pet.name, hp: 100 + (u.pet.rate || 0) * 2, atk: 10 + Math.floor((u.pet.rate || 0) / 2) };
+}
+commands.petbattle = async (msg, args) => {
+  const id = mentionedId(args[0] || ''), bet = parseInt(args[1]);
+  if (!id || !bet || bet < 100) return msg.reply({ content: 'Usage: `.petbattle @user amount`' });
+  if (id === msg.author.id) return msg.reply({ content: 'Cannot battle yourself.' });
+  const a = eco.get(msg.author.id), b = eco.get(id);
+  if (!petStats(a) || !petStats(b)) return msg.reply({ content: 'Both players need a pet from `.shop`.' });
+  if (!eco.takeCash(msg.author.id, bet, 'petbattle', 'bet')) return msg.reply({ content: 'Not enough cash.' });
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('game_pet_accept').setLabel('⚔️ Accept').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId('game_pet_decline').setLabel('❌ Decline').setStyle(ButtonStyle.Secondary)
+  );
+  const reply = await msg.reply({ content: `<@${id}> — <@${msg.author.id}> challenges your **${petStats(b).name}** to a pet battle for **${money(bet)}**!`, components: [row] });
+  petGames.set(reply.id, { challenger: msg.author.id, target: id, bet });
+  setTimeout(() => {
+    if (!petGames.has(reply.id)) return;
+    petGames.delete(reply.id);
+    eco.addCash(msg.author.id, bet, 'petbattle', 'refund');
+    reply.edit({ content: 'Pet battle expired — bet refunded.', components: [] }).catch(() => {});
+  }, 60000).unref();
+};
+
+// ---------- Auction house ----------
+commands.auctions = async (msg) => {
+  const rows = db.db.prepare('SELECT * FROM auctions WHERE closed = 0 ORDER BY id DESC LIMIT 10').all();
+  const text = rows.map(r => `#${r.id} — ${r.item} · current ${money(r.highest)} · ends ${fmtDuration(r.ends_at - Date.now())}`).join('\n') || 'No auctions running.';
+  return msg.reply({ embeds: [baseEmbed('🏷️ Auction House', text, 0x5865f2)] });
+};
+commands.auction = async (msg, args) => {
+  const kind = (args[0] || '').toLowerCase();
+  const idx = parseInt(args[1]);
+  const price = parseInt(args[2]);
+  if (!['axe', 'rod', 'book', 'sword'].includes(kind) || isNaN(idx) || !price || price < 100) {
+    return msg.reply({ content: 'Usage: `.auction axe|rod|book|sword index price`' });
+  }
+  const u = eco.get(msg.author.id);
+  const list = u.inventory[kind + 's'];
+  const item = list[idx];
+  if (!item) return msg.reply({ content: 'Item not found. Check `.inventory`.' });
+  list.splice(idx, 1);
+  if (u.gear[kind] === item.id) u.gear[kind] = null;
+  eco.save(u);
+  const info = db.db.prepare('INSERT INTO auctions (seller,item,price,ends_at) VALUES (?,?,?,?)')
+    .run(msg.author.id, JSON.stringify({ kind, item }), price, Date.now() + 3 * 60 * 1000);
+  const id = info.lastInsertRowid;
+  const timer = setTimeout(() => endAuction(id), 3 * 60 * 1000);
+  auctionTimers.set(id, timer);
+  return msg.reply({ content: `🏷️ Auction #${id} started for **${money(price)}** — ends in 3 minutes.` });
+};
+commands.bid = async (msg, args) => {
+  const id = parseInt(args[0]), amount = parseInt(args[1]);
+  const row = db.db.prepare('SELECT * FROM auctions WHERE id = ? AND closed = 0').get(id);
+  if (!row || !amount || amount <= row.highest || amount < row.price / 2) return msg.reply({ content: 'Invalid bid.' });
+  const u = eco.get(msg.author.id);
+  if (u.cash < amount) return msg.reply({ content: 'Not enough cash.' });
+  if (row.highest_user && row.highest_user !== msg.author.id) {
+    eco.addCash(row.highest_user, row.highest, 'auction', 'refund');
+  }
+  eco.takeCash(msg.author.id, amount, 'auction', `bid #${id}`);
+  db.db.prepare('UPDATE auctions SET highest = ?, highest_user = ? WHERE id = ?').run(amount, msg.author.id, id);
+  return msg.reply({ content: `💰 You lead auction #${id} with **${money(amount)}**!` });
+};
+async function endAuction(id) {
+  const row = db.db.prepare('SELECT * FROM auctions WHERE id = ? AND closed = 0').get(id);
+  if (!row) return;
+  db.db.prepare('UPDATE auctions SET closed = 1 WHERE id = ?').run(id);
+  const data = JSON.parse(row.item);
+  if (row.highest_user) {
+    const buyer = eco.get(row.highest_user);
+    buyer.inventory[data.kind + 's'].push(data.item);
+    eco.save(buyer);
+    eco.addCash(row.seller, row.highest, 'auction', `sale #${id}`);
+  } else {
+    const seller = eco.get(row.seller);
+    seller.inventory[data.kind + 's'].push(data.item);
+    eco.save(seller);
+  }
+}
+
+// ---------- Button handling ----------
+function parseMove(customId) { return customId.replace('game_rps_', ''); }
+
+async function handleButton(interaction) {
+  const id = interaction.customId;
+  if (id.startsWith('game_rps_')) {
+    const move = parseMove(id);
+    const game = rpsGames.get(interaction.message.id);
+    if (!game) return interaction.reply({ content: 'This challenge is over.', ephemeral: true });
+    if (interaction.user.id !== game.target) return interaction.reply({ content: 'Not your challenge.', ephemeral: true });
+    if (!eco.takeCash(game.target, game.bet, 'rps', 'bet')) {
+      rpsGames.delete(interaction.message.id);
+      eco.addCash(game.challenger, game.bet, 'rps', 'refund');
+      return interaction.reply({ content: 'You cannot afford the bet — challenger refunded.', ephemeral: true });
+    }
+    const beats = { rock: 'scissors', paper: 'rock', scissors: 'paper' };
+    let winner = null;
+    if (beats[game.move] === move) winner = game.challenger;
+    else if (beats[move] === game.move) winner = game.target;
+    const pot = game.bet * 2;
+    if (winner) eco.addCash(winner, pot, 'rps', 'win');
+    else { eco.addCash(game.challenger, game.bet, 'rps', 'push'); eco.addCash(game.target, game.bet, 'rps', 'push'); }
+    rpsGames.delete(interaction.message.id);
+    const text = winner ? `<@${winner}> wins **${money(pot)}**!` : `Tie — both bets returned.`;
+    return interaction.update({ content: `🎮 ${game.move} vs ${move} — ${text}`, components: [] });
+  }
+
+  if (id.startsWith('game_pet_')) {
+    const action = id.replace('game_pet_', '');
+    const game = petGames.get(interaction.message.id);
+    if (!game) return interaction.reply({ content: 'This battle is over.', ephemeral: true });
+    if (interaction.user.id !== game.target) return interaction.reply({ content: 'Not your battle.', ephemeral: true });
+    petGames.delete(interaction.message.id);
+    if (action === 'decline') {
+      eco.addCash(game.challenger, game.bet, 'petbattle', 'refund');
+      return interaction.update({ content: 'Battle declined — bet refunded.', components: [] });
+    }
+    if (!eco.takeCash(game.target, game.bet, 'petbattle', 'bet')) {
+      eco.addCash(game.challenger, game.bet, 'petbattle', 'refund');
+      return interaction.update({ content: 'Target cannot afford the bet — refunded.', components: [] });
+    }
+    const a = petStats(eco.get(game.challenger)), b = petStats(eco.get(game.target));
+    let ahp = a.hp, bhp = b.hp, log = '';
+    while (ahp > 0 && bhp > 0) {
+      bhp -= a.atk + randInt(0, 6);
+      log += `**${a.name}** hits **${b.name}**!\n`;
+      if (bhp <= 0) break;
+      ahp -= b.atk + randInt(0, 6);
+      log += `**${b.name}** hits back!\n`;
+    }
+    const winner = bhp <= 0 ? game.challenger : game.target;
+    eco.addCash(winner, game.bet * 2, 'petbattle', 'win');
+    return interaction.update({ content: `🐾 **${winner === game.challenger ? a.name : b.name}** wins **${money(game.bet * 2)}**!\n${log.slice(0, 1500)}`, components: [] });
+  }
+
+  if (id.startsWith('game_raid_')) {
+    const session = raids.get(interaction.message.id);
+    if (!session || session.ended) return interaction.reply({ content: 'Raid is over.', ephemeral: true });
+    const userId = interaction.user.id;
+    if (id === 'game_raid_join') {
+      if (session.damage.has(userId)) return interaction.reply({ content: 'Already joined.', ephemeral: true });
+      if (!eco.takeCash(userId, session.entry, 'raid', 'entry')) return interaction.reply({ content: 'Need the entry fee.', ephemeral: true });
+      session.damage.set(userId, 0);
+      session.pool += session.entry;
+      return interaction.update({ content: `<@${userId}> joined the raid!`, components: interaction.message.components });
+    }
+    if (!session.damage.has(userId)) return interaction.reply({ content: 'Join first.', ephemeral: true });
+    const dmg = id === 'game_raid_atk' ? randInt(25, 60) : -randInt(10, 25);
+    session.hp = Math.min(session.maxHp, session.hp - dmg);
+    session.damage.set(userId, (session.damage.get(userId) || 0) + Math.max(0, dmg));
+    if (session.hp <= 0) {
+      session.ended = true;
+      raids.delete(interaction.message.id);
+      const total = [...session.damage.values()].reduce((a, b) => a + b, 0) || 1;
+      let payout = '';
+      for (const [uid, d] of session.damage.entries()) {
+        const share = Math.floor(session.pool * d / total);
+        if (share > 0) { eco.addCash(uid, share, 'raid', 'boss reward'); payout += `<@${uid}> ${money(share)}\n`; }
+      }
+      return interaction.update({ content: `🏆 Boss defeated!\n${payout}`, components: [] });
+    }
+    const embed = EmbedBuilder.from(interaction.message.embeds[0]).setDescription(
+      `Boss HP: ${session.hp}/${session.maxHp}\nContributors: ${session.damage.size}`
+    );
+    return interaction.update({ embeds: [embed], components: interaction.message.components });
+  }
+}
+
+module.exports = { commands, handleMessage, handleButton, trackAction };

@@ -68,6 +68,8 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Dungeon:** `.dungeon` (solo) `.dungeon team`
 
+**Games:** `.slots amt|all` `.dice amt` `.roulette red|black|number amt` `.rps @user rock|paper|scissors amt` `.flagquiz` `.treasure` `.raid` `.tournament` `.tournamentpay` (admin) `.petbattle @user amt` `.auction axe|rod|book|sword # price` `.auctions` `.bid # amount`
+
 **Other:** `.say [channel] message` (admin, sends as the bot — mentions and GIF attachments work), `.ask question`, `.notify`
 
 ---

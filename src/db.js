@@ -59,6 +59,16 @@ CREATE TABLE IF NOT EXISTS treasury (
   amount INTEGER NOT NULL DEFAULT 0
 );
 INSERT OR IGNORE INTO treasury (id, amount) VALUES (1, 0);
+CREATE TABLE IF NOT EXISTS auctions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  seller TEXT NOT NULL,
+  item TEXT NOT NULL,
+  price INTEGER NOT NULL,
+  highest INTEGER NOT NULL DEFAULT 0,
+  highest_user TEXT,
+  ends_at INTEGER NOT NULL,
+  closed INTEGER NOT NULL DEFAULT 0
+);
 `);
 
 function defaults(id) {

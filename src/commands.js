@@ -5,6 +5,7 @@ const gear = require('./gear');
 const drops = require('./drops');
 const minigames = require('./minigames');
 const dungeons = require('./dungeons');
+const games = require('./games');
 const {
   randInt, money, mentionedId, isAdmin, baseEmbed, bar, fmtDuration
 } = require('./utils');
@@ -46,6 +47,8 @@ commands.help = async (msg) => {
     `**Shop:** \`.shop\` \`.buy name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
     `**Gear:** \`.equip axe|rod|sword #\` \`.repair #\` \`.combine # #\` \`.upgrade axe|rod|sword #\` \`.enchant kind # #\` \`.open\`\n` +
     `**Passive:** \`.collect\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
+    `**Games:** \`.slots amt\` \`.dice amt\` \`.roulette red|black|num amt\` \`.rps @user move amt\` \`.flagquiz\` \`.treasure\` \`.raid\` \`.petbattle @user amt\`\n` +
+    `**Weekly:** \`.tournament\` \`.tournamentpay\` (admin) · **Auction:** \`.auction kind # price\` \`.auctions\` \`.bid # amount\`\n` +
     `**Dungeon:** \`.dungeon\` (solo) \`.dungeon team\`\n` +
     `**Other:** \`.say [channel] message\` (admin) \`.ask question\` \`.notify\` \`.help\``,
     0x5865f2);
@@ -178,6 +181,7 @@ commands.fish = async (msg) => {
       const res = gear.fishingYield(uu, perfect);
       if (res.error) return msg.reply(`❌ ${res.error}`);
       eco.save(uu);
+      games.trackAction(msg.author.id, 'fish');
       const text = Object.entries(res.loot).map(([k, v]) => `${k}: ${v}`).join(', ');
       msg.reply(`🎣 You caught: **${text}**${perfect ? ' (PERFECT!)' : ''}`);
     }
@@ -197,6 +201,7 @@ commands.mine = async (msg) => {
       eco.save(uu);
       uu.quests.mines = (uu.quests.mines || 0) + 1;
       eco.save(uu);
+      games.trackAction(msg.author.id, 'mine');
       const text = Object.entries(res.loot).map(([k, v]) => `${k}: ${v}`).join(', ');
       msg.reply(`⛏️ You mined: **${text || 'nothing'}**${res.broken ? ' — your axe broke!' : ''}${perfect ? ' (PERFECT!)' : ''}`);
     }
