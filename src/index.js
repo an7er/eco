@@ -8,7 +8,7 @@ const drops = require('./drops');
 const dungeons = require('./dungeons');
 const { commands, replies } = require('./commands');
 const { startPanel } = require('./panel');
-const { trackReplies } = require('./cleanup');
+const { trackReplies, rememberShopMessage, clearShopMessages } = require('./cleanup');
 
 const client = new Client({
   intents: [
@@ -103,7 +103,16 @@ client.on(Events.MessageCreate, async (message) => {
     console.error(`Command ${name} failed:`, err);
     replies.err(message, 'Something went wrong running that command.');
   } finally {
-    if (tracker) setTimeout(() => tracker.cleanup().catch(() => {}), 5000).unref();
+    if (tracker) {
+      if (name === 'shop') {
+        rememberShopMessage(message.channel.id, message, tracker.replies);
+      } else {
+        setTimeout(async () => {
+          if (name === 'buy') await clearShopMessages(message.channel.id);
+          await tracker.cleanup().catch(() => {});
+        }, 5000).unref();
+      }
+    }
   }
 });
 

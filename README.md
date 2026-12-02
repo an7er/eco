@@ -80,7 +80,7 @@ SQLite database is created automatically at `./data/economy.db`.
 - Flag names work in **English or Arabic**, with or without a dot (e.g. `france`, `.france`, `تركيا`). Meme aliases work too: `.trump` (USA), `.crips` (USA), `.shawarma`/`.tea`/`.mbc4` (Turkey), `.pizza` (Italy), `.sushi` (Japan), etc.
 - Flag and box streaks are separate; `.streak flag` / `.streak box` pays **1.3% of those 5 wins' total** at 5.
 - Everyone starts with **0$** — money must be earned. Shop prices are **10x** the old values.
-- In `#chat` (1476370453722300609), **every command and bot reply** self-deletes after 5s. In `#commands` (1476395143417434254), messages stay normal.
+- In `#chat` (1476370453722300609), **every command and bot reply** self-deletes after 5s — except `.shop`, which stays until `.buy <number>` is used, then both `.shop` and `.buy` are deleted. In `#commands` (1476395143417434254), messages stay normal.
 - `.daily` pays **700–2000$** (24h), `.work` pays **500–1200$** (1h).
 - Craft axes with `.craft diamond` (300 diamond) or `.craft netherite` (500 netherite); diamond/netherite mining is now rarer.
 - `.rob @user` has a 1h cooldown **per target** — rob one user, then another immediately.
