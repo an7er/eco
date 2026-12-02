@@ -39,7 +39,7 @@ const commands = {};
 
 commands.help = async (msg) => {
   const e = baseEmbed('📖 Economy Bot Commands',
-    `**Core:** \`.balance\`/\`.bal\` \`.daily\` \`.work\` \`.donate @user amt\` \`.leaderboard\`/\`.lb\` \`.stats\` \`.history\`\n` +
+    `**Core:** \`.balance\`/\`.bal\` [@user] \`.daily\` \`.work\` \`.donate @user amt\` \`.leaderboard\`/\`.lb\` \`.stats\` \`.history\`\n` +
     `**Earn:** \`.beg\` \`.fish\` \`.mine\` \`.crime\` \`.rob @user\` \`.bankrob @user\` \`.quest\` \`.streak flag|box\` \`.voice\`\n` +
     `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` \`.duel @user amt\` \`.lottery buy|draw\`\n` +
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.tax %\` (admin)\n` +
@@ -52,10 +52,13 @@ commands.help = async (msg) => {
   replies.embed(msg, e);
 };
 
-commands.balance = async (msg) => {
-  const u = eco.get(msg.author.id);
+commands.balance = async (msg, args = []) => {
+  const mentioned = mentionedId(args[0] || '');
+  const targetId = mentioned || msg.author.id;
+  const u = eco.get(targetId);
+  const who = mentioned ? `\n**Player:** <@${targetId}>` : '';
   replies.embed(msg, baseEmbed('💰 Balance',
-    `**Cash:** ${money(u.cash)}\n**Bank:** ${money(u.bank)}\n**Net worth:** ${money(eco.netWorth(u))}` +
+    `${who}**Cash:** ${money(u.cash)}\n**Bank:** ${money(u.bank)}\n**Net worth:** ${money(eco.netWorth(u))}` +
     `${u.title ? `\n**Title:** ${u.title}` : ''}` +
     `${(u.cooldowns.bankProtectUntil || 0) > Date.now() ? `\n🛡️ Bank protected: **${fmtDuration(u.cooldowns.bankProtectUntil - Date.now())}**` : ''}`,
     0x23a55a));
