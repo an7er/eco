@@ -136,7 +136,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await interaction.reply({ content: 'Game action failed.', ephemeral: true }).catch(() => {});
     }
   } else if (interaction.customId.startsWith('timing_')) {
-    await interaction.reply({ content: 'That is not your minigame.', ephemeral: true }).catch(() => {});
+    // Stale/old minigame buttons (or another player's click): acknowledge silently
+    // and remove the button so it can't be clicked again.
+    await interaction.deferUpdate().catch(() => {});
+    await interaction.message.edit({ components: [] }).catch(() => {});
   }
 });
 
