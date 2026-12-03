@@ -55,8 +55,8 @@ module.exports = {
   repairCost: { copper: 3, iron: 4, diamond: 5, netherite: 6 },
   craftCost: { diamond: 300, netherite: 500 },
   materialValue: {
-    stone: 15, dirt: 8, sand: 10, gravel: 12,
-    copper: 45, iron: 90, diamond: 220, netherite: 600,
+    stone: 50, dirt: 20, sand: 30, gravel: 12,
+    copper: 70, iron: 200, diamond: 6000, netherite: 11000,
     special: 550, fish: 35, rarefish: 140
   }
 };

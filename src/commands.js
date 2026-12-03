@@ -36,6 +36,21 @@ function adapter(msg) {
   return { reply: o => msg.reply(o), user: msg.author, channel: msg.channel };
 }
 
+function findItemIndex(list, raw) {
+  if (!raw) return -1;
+  if (/^\d+$/.test(raw)) {
+    const n = parseInt(raw, 10);
+    return n >= 0 && n < list.length ? n : -1;
+  }
+  const q = raw.toLowerCase();
+  return list.findIndex(i =>
+    (i.name || '').toLowerCase().includes(q) ||
+    (i.tier || '').toLowerCase() === q ||
+    (i.role || '').toLowerCase() === q ||
+    `${i.tier || ''} ${i.kind || ''}`.toLowerCase().includes(q)
+  );
+}
+
 const commands = {};
 
 commands.help = async (msg) => {
@@ -622,10 +637,11 @@ commands.craft = async (msg, args) => {
 
 commands.equip = async (msg, args) => {
   const kind = (args[0] || '').toLowerCase();
-  const idx = parseInt(args[1]);
-  if (!['axe', 'rod', 'sword'].includes(kind) || isNaN(idx)) return replies.err(msg, 'Usage: `.equip axe|rod|sword index`');
+  if (!['axe', 'rod', 'sword'].includes(kind)) return replies.err(msg, 'Usage: `.equip axe|rod|sword name|index`');
   const u = eco.get(msg.author.id);
-  const item = u.inventory[kind + 's'][idx];
+  const list = u.inventory[kind + 's'];
+  const idx = findItemIndex(list, args.slice(1).join(' ').trim());
+  const item = list[idx];
   if (!item) return replies.err(msg, 'Item not found. Check `.inventory`.');
   u.gear[kind] = item.id;
   eco.save(u);
@@ -633,12 +649,14 @@ commands.equip = async (msg, args) => {
 };
 
 commands.repair = async (msg, args) => {
-  const idx = parseInt(args[0]);
   const u = eco.get(msg.author.id);
+  const idx = findItemIndex(u.inventory.axes, args.join(' ').trim());
+  if (idx < 0) return replies.err(msg, 'Axe not found. Use `.repair iron` or `.repair 0`.');
+  const tier = u.inventory.axes[idx].tier;
   const res = gear.repairAxe(u, idx);
   if (res.error) return replies.err(msg, res.error);
   eco.save(u);
-  replies.ok(msg, `🔧 Repaired your ${u.inventory.axes[idx].tier} axe with ${res.cost} ${res.mat}!`);
+  replies.ok(msg, `🔧 Repaired your ${tier} axe with ${res.cost} ${res.mat}!`);
 };
 
 commands.combine = async (msg, args) => {

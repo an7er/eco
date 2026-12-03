@@ -85,6 +85,9 @@ SQLite database is created automatically at `./data/economy.db`.
 - In `#chat` (1476370453722300609), **every command and bot reply** self-deletes after 5s — except `.shop`, which stays until `.buy <number>` is used, then both `.shop` and `.buy` are deleted. In `#commands` (1476395143417434254), messages stay normal.
 - `.daily` pays **700–2000$** (24h), `.work` pays **500–1200$** (1h).
 - Craft axes with `.craft diamond` (300 diamond) or `.craft netherite` (500 netherite); diamond/netherite mining is now rarer.
+- Material sell prices: dirt 20$, stone 50$, sand 30$, copper 70$, iron 200$, diamond 6000$, netherite 11000$ each.
+- `.equip` and `.repair` accept a name/tier or an index (e.g. `.equip axe iron`, `.repair iron axe`).
+- Pets in shop: Cat, Wolf, Fox, Turtle, Hawk, Dragon — used by `.petbattle`.
 - Server treasury collects `.tax` and all jail fines; normal users cannot touch it. Admins can pay out with `.treasury give @user amt`.
 - `.rob @user` has a 1h cooldown **per target** — rob one user, then another immediately.
 - `.bankrob` has a 2h cooldown, a **50/50 success chance**, and steals **10–50%** of the bank on success.

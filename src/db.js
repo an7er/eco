@@ -179,6 +179,11 @@ const SHOP_ITEMS = [
   ['Bail Card', 7000, 'bail', {}],
   ['Business: Lemon Stand', 50000, 'business', { rate: 60 }],
   ['Pet: Wolf', 35000, 'pet', { rate: 40 }],
+  ['Pet: Cat', 25000, 'pet', { rate: 30 }],
+  ['Pet: Fox', 50000, 'pet', { rate: 65 }],
+  ['Pet: Turtle', 60000, 'pet', { rate: 80 }],
+  ['Pet: Hawk', 80000, 'pet', { rate: 100 }],
+  ['Pet: Dragon', 150000, 'pet', { rate: 180 }],
   ['House: Cottage', 80000, 'house', { rate: 90 }],
   ['Farm Plot', 45000, 'farm', { rate: 75 }],
   ['Bank Protection (3d)', 10000, 'bankprotect', {}]
