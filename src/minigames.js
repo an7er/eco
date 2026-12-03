@@ -1,39 +1,52 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
 
-const BUTTONS = 8;
-const SWEET = [3, 4];
-const STEP_MS = 300;
+const WIDTH = 14;
+const SWEET_START = 5;
+const SWEET_END = 8;
+const STEP_MS = 220;
 const DURATION_MS = 6000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const combos = new Map();
 
-function buildRows(prefix, pos) {
-  const rows = [new ActionRowBuilder(), new ActionRowBuilder()];
-  for (let i = 0; i < BUTTONS; i++) {
-    const isSweet = SWEET.includes(i);
-    const button = new ButtonBuilder()
-      .setCustomId(`${prefix}_${i}`)
-      .setLabel(i === pos ? `▶ ${i + 1}` : String(i + 1))
-      .setStyle(isSweet ? ButtonStyle.Success : ButtonStyle.Primary);
-    rows[i < 4 ? 0 : 1].addComponents(button);
+const flavors = [
+  'Nice timing!',
+  'The sweet spot loves you!',
+  'Clean hit — no money lost!',
+  'Right on target!',
+  'That was smooth!'
+];
+
+function renderBar(pos, hit = false) {
+  let out = '';
+  for (let i = 0; i < WIDTH; i++) {
+    if (i === pos) out += hit ? '💥' : '🔴';
+    else if (i >= SWEET_START && i <= SWEET_END) out += '🟩';
+    else out += '⬛';
   }
-  return rows;
+  return out;
 }
 
-function makeEmbed(title, description, color, pos, result) {
+function gameEmbed(title, description, color, pos, seconds, combo, result) {
   const embed = new EmbedBuilder()
-    .setTitle(title)
-    .setColor(color)
-    .setFooter({ text: 'Free to play • no money lost on a miss' });
+    .setTitle(result ? result.title : title)
+    .setColor(result ? result.color : color);
   if (result) {
-    embed.setDescription(`${description}\n\n${result}`);
+    embed.setDescription(
+      `${description}\n\n` +
+      `🎯 ${renderBar(pos, true)}\n\n` +
+      `${result.text}\n` +
+      `🔥 Streak: **${result.combo}**`
+    );
   } else {
     embed.setDescription(
       `${description}\n\n` +
-      `🟩 **Sweet spot:** buttons ${SWEET.map(i => i + 1).join(' & ')}\n` +
-      `Press the **green button with ▶** — that's a perfect hit (double reward).\n` +
-      `Marker now: **${pos + 1}/${BUTTONS}**`
+      `🎯 Sweet spot: ${'🟩'.repeat(SWEET_END - SWEET_START + 1)}\n` +
+      `${renderBar(pos)}\n\n` +
+      `⏱️ **${seconds.toFixed(1)}s** left • press when 🔴 is on 🟩\n` +
+      `${combo ? `🔥 Combo **x${combo}** — keep it going!` : '✨ Perfect hits build a combo!'}`
     );
   }
+  embed.setFooter({ text: 'Free to play • no money lost on a miss' });
   return embed;
 }
 
@@ -42,12 +55,19 @@ async function runTiming(interaction, { title, description, color = 0xf0b232, on
   let dir = 1;
   let stopped = false;
   const userId = interaction.user.id;
+  const key = `${userId}:${title}`;
   const gameId = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  const prefix = `timing_${gameId}_${userId}`;
+  const customId = `timing_${gameId}_${userId}`;
+  const started = Date.now();
+  const combo = combos.get(key) || 0;
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(customId).setLabel('⏹ HIT!').setStyle(ButtonStyle.Success)
+  );
 
   const reply = await interaction.reply({
-    embeds: [makeEmbed(title, description, color, pos, null)],
-    components: buildRows(prefix, pos),
+    embeds: [gameEmbed(title, description, color, pos, DURATION_MS / 1000, combo, null)],
+    components: [row],
     fetchReply: true
   });
 
@@ -56,12 +76,14 @@ async function runTiming(interaction, { title, description, color = 0xf0b232, on
       await sleep(STEP_MS);
       if (stopped) break;
       pos += dir;
-      if (pos >= BUTTONS - 1) dir = -1;
+      if (pos >= WIDTH - 1) dir = -1;
       if (pos <= 0) dir = 1;
       try {
         await reply.edit({
-          embeds: [makeEmbed(title, description, color, pos, null)],
-          components: buildRows(prefix, pos)
+          embeds: [gameEmbed(
+            title, description, color, pos,
+            Math.max(0, (DURATION_MS - (Date.now() - started)) / 1000), combo, null
+          )]
         });
       } catch {
         break;
@@ -70,29 +92,47 @@ async function runTiming(interaction, { title, description, color = 0xf0b232, on
   })();
 
   let perfect = false;
-  let resultText = '⌛ You did not press in time — smaller reward.';
+  let result = null;
   try {
     const collected = await reply.awaitMessageComponent({
-      filter: i => i.user.id === userId && i.customId.startsWith(prefix + '_'),
+      filter: i => i.customId === customId && i.user.id === userId,
       time: DURATION_MS
     });
     await collected.deferUpdate().catch(() => {});
     stopped = true;
     await ticker.catch(() => {});
-    const picked = parseInt(collected.customId.slice(prefix.length + 1), 10);
-    perfect = picked === pos && SWEET.includes(pos);
-    resultText = perfect
-      ? '🎯 **PERFECT HIT!** Double reward!'
-      : 'Close — smaller reward, no money lost.';
+    perfect = pos >= SWEET_START && pos <= SWEET_END;
+    const nextCombo = perfect ? combo + 1 : 0;
+    combos.set(key, nextCombo);
+    result = perfect
+      ? {
+          title: nextCombo >= 3 ? `🔥 COMBO x${nextCombo}!` : '🎉 PERFECT HIT!',
+          text: `💎 Maximum reward! ${flavors[Math.floor(Math.random() * flavors.length)]}`,
+          color: 0xf0b232,
+          combo: nextCombo
+        }
+      : {
+          title: '😅 MISS!',
+          text: '🪙 Smaller reward — no money lost. Try again!',
+          color: 0x747f8d,
+          combo: 0
+        };
     await reply.edit({
-      embeds: [makeEmbed(title, description, color, pos, resultText)],
+      embeds: [gameEmbed(title, description, color, pos, 0, nextCombo, result)],
       components: []
     }).catch(() => {});
   } catch {
     stopped = true;
     await ticker.catch(() => {});
+    combos.set(key, 0);
+    result = {
+      title: '⌛ TOO SLOW!',
+      text: '🪙 Smaller reward — no money lost. Try again!',
+      color: 0x747f8d,
+      combo: 0
+    };
     await reply.edit({
-      embeds: [makeEmbed(title, description, color, pos, resultText)],
+      embeds: [gameEmbed(title, description, color, pos, 0, 0, result)],
       components: []
     }).catch(() => {});
   }
