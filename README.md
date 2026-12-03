@@ -62,7 +62,7 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Shop:** `.shop` `.buy name|number` `.craft diamond|netherite` `.sell material amt` `.sellall` `.inventory` `.buyrole @role` `.open`
 
-**Gear:** `.equip axe|rod name|#` `.repair name|#` `.combine # #` `.upgrade axe|rod name|#` `.enchant kind item book`
+**Gear:** `.equip axe|rod name|#` `.repair name|#` `.combine # #` `.upgrade axe|rod name|#` `.enchant kind item book` `.inventory`/`.inv`
 
 **Passive:** `.collect` `.title text` `.nickname text` `.gift @user amt` `.give @user money|material|item amt`
 

@@ -205,6 +205,9 @@ function setShopItem(name, price, type, data) {
 }
 
 function seedShop() {
+  const names = SHOP_ITEMS.map(i => i[0]);
+  const placeholders = names.map(() => '?').join(',');
+  db.prepare(`DELETE FROM shop_items WHERE name NOT IN (${placeholders})`).run(...names);
   const stmt = db.prepare(`INSERT INTO shop_items (name,price,type,data) VALUES (?,?,?,?)
     ON CONFLICT(name) DO UPDATE SET price=excluded.price,type=excluded.type,data=excluded.data`);
   SHOP_ITEMS.forEach(i => stmt.run(i[0], i[1], i[2], JSON.stringify(i[3])));
