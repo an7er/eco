@@ -79,7 +79,7 @@ function defaults(id) {
     inventory: {
       materials: {
         stone: 0, dirt: 0, sand: 0, gravel: 0,
-        copper: 0, iron: 0, diamond: 0, netherite: 0,
+        copper: 0, iron: 0, gold: 0, diamond: 0, netherite: 0,
         special: 0, fish: 0, rarefish: 0
       },
       axes: [], rods: [], swords: [], books: [], items: []
@@ -164,6 +164,7 @@ const SHOP_ITEMS = [
   ['Copper Axe', 9000, 'axe_buy', { tier: 'copper' }],
   ['Iron Axe (rent)', 2500, 'axe_rent', { tier: 'iron' }],
   ['Iron Axe', 22000, 'axe_buy', { tier: 'iron' }],
+  ['Gold Axe', 35000, 'axe_buy', { tier: 'gold' }],
   ['Diamond Axe', 60000, 'axe_buy', { tier: 'diamond' }],
   ['Netherite Axe', 150000, 'axe_buy', { tier: 'netherite' }],
   ['Wood Rod', 5000, 'rod_buy', { tier: 'wood' }],

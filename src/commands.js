@@ -60,7 +60,7 @@ commands.help = async (msg) => {
     `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` \`.duel @user amt\` \`.lottery buy|draw\`\n` +
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.tax %\` (admin), \`.treasury\`\n` +
     `**Shop:** \`.shop\` \`.buy name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
-    `**Gear:** \`.equip axe|rod|sword name|#\` \`.repair name|#\` \`.combine # #\` \`.upgrade axe|rod|sword name|#\` \`.enchant kind item book\` \`.open\`\n` +
+    `**Gear:** \`.equip axe|rod|sword name|#\` \`.repair name|#\` \`.durability axe|sword name|#\` \`.combine # #\` \`.upgrade axe|rod|sword name|#\` \`.enchant kind item book\` \`.open\`\n` +
     `**Passive:** \`.collect\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
     `**Games:** \`.slots amt\` \`.dice amt\` \`.roulette red|black|num amt\` \`.rps @user move amt\` \`.flagquiz\` \`.treasure\` \`.raid\` \`.petbattle @user amt\`\n` +
     `**Weekly:** \`.tournament\` \`.tournamentpay\` (admin) · **Auction:** \`.auction kind # price\` \`.auctions\` \`.bid # amount\`\n` +
@@ -207,7 +207,7 @@ commands.mine = async (msg) => {
   const u = eco.get(msg.author.id);
   await minigames.runTiming(adapter(msg), {
     title: '⛏️ Mining!',
-    description: 'Hit the sweet spot for better ore!',
+    description: config.isMiningEvent() ? '🎉 DOUBLE MINING EVENT! Everything mined and sold is doubled!' : 'Hit the sweet spot for better ore!',
     color: 0xf0b232,
     onResult: async (perfect) => {
       const uu = eco.get(msg.author.id);
@@ -561,7 +561,7 @@ commands.sell = async (msg, args) => {
   }
   const amt = parseInt(args[1]) || 1;
   const u = eco.get(msg.author.id);
-  const value = config.materialValue[mat];
+  const value = gear.materialPrice(mat);
   if (!value) return replies.err(msg, 'Unknown material. Use `.inventory`.');
   if ((u.inventory.materials[mat] || 0) < amt) return replies.err(msg, 'You do not have that much.');
   u.inventory.materials[mat] -= amt;
@@ -657,6 +657,26 @@ commands.repair = async (msg, args) => {
   if (res.error) return replies.err(msg, res.error);
   eco.save(u);
   replies.ok(msg, `🔧 Repaired your ${tier} axe with ${res.cost} ${res.mat}!`);
+};
+
+commands.durability = async (msg, args) => {
+  const kind = (args[0] || '').toLowerCase();
+  if (!['axe', 'sword'].includes(kind)) return replies.err(msg, 'Usage: `.durability axe|sword name|index`');
+  const u = eco.get(msg.author.id);
+  const list = u.inventory[kind + 's'];
+  const idx = findItemIndex(list, args.slice(1).join(' ').trim());
+  const item = list[idx];
+  if (!item || typeof item.maxDurability !== 'number') return replies.err(msg, 'Item not found. Check `.inventory`.');
+  const cost = config.durabilityBoostCost[item.tier || 'iron'];
+  if (!cost) return replies.err(msg, 'No durability upgrade for this tier.');
+  if (u.cash < cost) return replies.err(msg, `Need ${money(cost)}.`);
+  eco.takeCash(msg.author.id, cost, 'durability', 'durability boost');
+  const fresh = eco.get(msg.author.id);
+  const target = fresh.inventory[kind + 's'][idx];
+  target.maxDurability += config.durabilityBoostAmount;
+  target.durability = target.maxDurability;
+  eco.save(fresh);
+  replies.ok(msg, `🔋 ${item.tier} ${kind} max durability is now **${target.maxDurability}** (full) for **${money(cost)}**!`);
 };
 
 commands.combine = async (msg, args) => {

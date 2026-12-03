@@ -51,12 +51,24 @@ module.exports = {
   // Mining
   axeRentMines: 10,
   axePowerMax: 16,
-  axeDurability: { copper: 40, iron: 80, diamond: 140, netherite: 220 },
-  repairCost: { copper: 3, iron: 4, diamond: 5, netherite: 6 },
+  axeDurability: { copper: 40, iron: 80, gold: 100, diamond: 140, netherite: 220 },
+  repairCost: { copper: 3, iron: 4, gold: 5, diamond: 5, netherite: 6 },
   craftCost: { diamond: 300, netherite: 500 },
+  durabilityBoostAmount: 20,
+  durabilityBoostCost: { copper: 2000, iron: 3500, gold: 3500, diamond: 7000, netherite: 12000 },
+  miningEventDays: [4, 6],
+  forceMiningEvent: process.env.FORCE_MINING_EVENT === undefined ? null : process.env.FORCE_MINING_EVENT === '1',
   materialValue: {
     stone: 50, dirt: 20, sand: 30, gravel: 12,
-    copper: 70, iron: 200, diamond: 6000, netherite: 11000,
+    copper: 70, iron: 200, gold: 1200, diamond: 6000, netherite: 11000,
     special: 550, fish: 35, rarefish: 140
   }
 };
+
+function isMiningEvent() {
+  const cfg = module.exports;
+  if (cfg.forceMiningEvent !== null) return cfg.forceMiningEvent;
+  return cfg.miningEventDays.includes(new Date().getDay());
+}
+
+module.exports.isMiningEvent = isMiningEvent;

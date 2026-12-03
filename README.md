@@ -86,7 +86,9 @@ SQLite database is created automatically at `./data/economy.db`.
 - `.daily` pays **700–2000$** (24h), `.work` pays **500–1200$** (1h).
 - Craft axes with `.craft diamond` (300 diamond) or `.craft netherite` (500 netherite); diamond/netherite mining is now rarer.
 - `Luck` books boost ore rarity/rare-fish chance and guarantee at least one 2+ diamond/netherite hit every 10 mines. `Durability` books restore an axe/sword to full via `.enchant axe itemIndex bookIndex`.
-- Material sell prices: dirt 20$, stone 50$, sand 30$, copper 70$, iron 200$, diamond 6000$, netherite 11000$ each.
+- Material sell prices: dirt 20$, stone 50$, sand 30$, copper 70$, iron 200$, **gold 1200$**, diamond 6000$, netherite 11000$ each.
+- **Every Thursday and Saturday (24h)**: double everything mined and double sell prices. Force-test with env `FORCE_MINING_EVENT=1`.
+- `.durability axe|sword name|#` adds +20 max durability and fills it: iron/gold 3500$, diamond 7000$, netherite 12000$.
 - `.equip` and `.repair` accept a name/tier or an index (e.g. `.equip axe iron`, `.repair iron axe`).
 - Pets in shop: Cat, Wolf, Fox, Turtle, Hawk, Dragon — used by `.petbattle`.
 - Server treasury collects `.tax` and all jail fines; normal users cannot touch it. Admins can pay out with `.treasury give @user amt`.

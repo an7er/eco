@@ -2,7 +2,7 @@ const config = require('./config');
 const db = require('./db');
 const { randInt, pick } = require('./utils');
 
-const AXE_TIERS = ['copper', 'iron', 'diamond', 'netherite'];
+const AXE_TIERS = ['copper', 'iron', 'gold', 'diamond', 'netherite'];
 const ROD_TIERS = ['wood', 'iron', 'diamond', 'netherite'];
 const SWORD_ROLES = [
   { role: 'mage', name: 'Ember Spellblade', desc: 'Magic burst damage' },
@@ -12,7 +12,7 @@ const SWORD_ROLES = [
   { role: 'assassin', name: 'Nightedge', desc: 'High critical burst' }
 ];
 const BOOKS = ['luck', 'durability', 'power', 'critical'];
-const MATERIALS = ['stone', 'dirt', 'sand', 'gravel', 'copper', 'iron', 'diamond', 'netherite', 'special'];
+const MATERIALS = ['stone', 'dirt', 'sand', 'gravel', 'copper', 'iron', 'gold', 'diamond', 'netherite', 'special'];
 const FISH = ['fish', 'rarefish'];
 
 function newAxe(tier, rented = false) {
@@ -98,13 +98,15 @@ function miningYield(u, perfect) {
   for (let i = 0; i < rolls; i++) {
     const tierRoll = Math.random() + power * 0.012 + luck * 0.004;
     let mat;
+    const mult = config.isMiningEvent() ? 2 : 1;
     if (tierRoll > 0.998) mat = 'special';
     else if (tierRoll > 0.99) mat = 'netherite';
     else if (tierRoll > 0.97) mat = 'diamond';
+    else if (tierRoll > 0.88) mat = 'gold';
     else if (tierRoll > 0.65) mat = 'iron';
     else if (tierRoll > 0.35) mat = 'copper';
     else mat = pick(['stone', 'dirt', 'sand', 'gravel']);
-    loot[mat] = (loot[mat] || 0) + randInt(1, perfect ? 3 : 2);
+    loot[mat] = (loot[mat] || 0) + randInt(1, perfect ? 3 : 2) * mult;
   }
   if (luck > 0) {
     const bigHit = (loot.diamond || 0) > 1 || (loot.netherite || 0) > 1;
@@ -112,7 +114,7 @@ function miningYield(u, perfect) {
     if (bigHit || u.stats.luckPity >= 10) {
       if (!bigHit) {
         const mat = Math.random() < 0.3 ? 'netherite' : 'diamond';
-        loot[mat] = (loot[mat] || 0) + 2;
+        loot[mat] = (loot[mat] || 0) + (config.isMiningEvent() ? 4 : 2);
       }
       u.stats.luckPity = 0;
     }
@@ -224,10 +226,14 @@ function lootBoxReward(u) {
   return rewards;
 }
 
+function materialPrice(mat) {
+  return (config.materialValue[mat] || 0) * (config.isMiningEvent() ? 2 : 1);
+}
+
 function sellValue(u) {
   let total = 0;
   for (const [k, v] of Object.entries(u.inventory.materials)) {
-    total += (config.materialValue[k] || 0) * v;
+    total += materialPrice(k) * v;
   }
   return total;
 }
@@ -245,5 +251,5 @@ module.exports = {
   AXE_TIERS, ROD_TIERS, SWORD_ROLES, BOOKS, MATERIALS, FISH,
   newAxe, newRod, newSword, newBook, getEquipped, equip,
   enchantPower, miningYield, fishingYield, repairAxe, combineAxes,
-  upgradePower, enchantItem, lootBoxReward, sellValue, sellAll
+  upgradePower, enchantItem, lootBoxReward, materialPrice, sellValue, sellAll
 };
