@@ -184,9 +184,6 @@ commands.beg = async (msg) => {
 commands.fish = async (msg) => {
   const u = eco.get(msg.author.id);
   if (!gear.getEquipped(u, 'rod')) return replies.err(msg, 'You need an equipped rod! Use `.shop` to buy one.');
-  const left = eco.onCooldown(u, 'fish', config.fishCooldown);
-  if (left) return cooldownReply(msg, left, '.fish');
-  eco.setCooldown(u, 'fish'); eco.save(u);
   await minigames.runTiming(adapter(msg), {
     title: '🎣 Fishing!',
     description: 'Catch the sweet spot for a big fish!',
