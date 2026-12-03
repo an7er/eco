@@ -4,13 +4,6 @@ const { randInt, pick } = require('./utils');
 
 const AXE_TIERS = ['copper', 'iron', 'gold', 'diamond', 'netherite'];
 const ROD_TIERS = ['wood', 'iron', 'diamond', 'netherite'];
-const SWORD_ROLES = [
-  { role: 'mage', name: 'Ember Spellblade', desc: 'Magic burst damage' },
-  { role: 'burn', name: 'Cinderbrand', desc: 'Burn damage over time' },
-  { role: 'poison', name: 'Venomfang', desc: 'Poison damage over time' },
-  { role: 'healer', name: 'Dawnstaff', desc: 'Heals the team from a distance' },
-  { role: 'assassin', name: 'Nightedge', desc: 'High critical burst' }
-];
 const BOOKS = ['luck', 'durability', 'power', 'critical'];
 const MATERIALS = ['stone', 'dirt', 'sand', 'gravel', 'copper', 'iron', 'gold', 'diamond', 'netherite', 'special', 'fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'];
 const FISH = ['fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'];
@@ -32,16 +25,6 @@ function newRod(tier = 'wood') {
   return {
     id: Math.random().toString(36).slice(2, 9),
     kind: 'rod', tier, power: 0, enchants: {}
-  };
-}
-
-function newSword(role = 'mage') {
-  const def = SWORD_ROLES.find(s => s.role === role) || SWORD_ROLES[0];
-  const max = 140;
-  return {
-    id: Math.random().toString(36).slice(2, 9),
-    kind: 'sword', role: def.role, name: def.name,
-    power: 0, durability: max, maxDurability: max, enchants: {}
   };
 }
 
@@ -222,9 +205,9 @@ function lootBoxReward(u) {
     u.inventory.books.push(book);
     rewards.push(`${book.type} book (+${book.level})`);
   } else if (roll < 0.90) {
-    const sword = newSword(pick(SWORD_ROLES).role);
-    u.inventory.swords.push(sword);
-    rewards.push(`${sword.name} (${sword.role})`);
+    const book = newBook(pick(BOOKS));
+    u.inventory.books.push(book);
+    rewards.push(`${book.type} book (+${book.level})`);
   } else {
     const amount = randInt(300, 1500);
     u.cash += amount;
@@ -255,8 +238,8 @@ function sellAll(u) {
 }
 
 module.exports = {
-  AXE_TIERS, ROD_TIERS, SWORD_ROLES, BOOKS, MATERIALS, FISH,
-  newAxe, newRod, newSword, newBook, getEquipped, equip,
+  AXE_TIERS, ROD_TIERS, BOOKS, MATERIALS, FISH,
+  newAxe, newRod, newBook, getEquipped, equip,
   enchantPower, miningYield, fishingYield, repairAxe, combineAxes,
   upgradePower, enchantItem, lootBoxReward, materialPrice, sellValue, sellAll
 };

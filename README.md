@@ -62,13 +62,12 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Shop:** `.shop` `.buy name|number` `.craft diamond|netherite` `.sell material amt` `.sellall` `.inventory` `.buyrole @role` `.open`
 
-**Gear:** `.equip axe|rod|sword name|#` `.repair name|#` `.combine # #` `.upgrade axe|rod|sword name|#` `.enchant kind item book`
+**Gear:** `.equip axe|rod name|#` `.repair name|#` `.combine # #` `.upgrade axe|rod name|#` `.enchant kind item book`
 
 **Passive:** `.collect` `.title text` `.nickname text` `.gift @user amt` `.give @user money|material|item amt`
 
-**Dungeon:** `.dungeon` (solo) `.dungeon team`
 
-**Games:** `.slots amt|all` `.dice amt` `.roulette red|black|number amt` `.rps @user rock|paper|scissors amt` `.flagquiz` `.treasure` `.raid` `.tournament` `.tournamentpay` (admin) `.petbattle @user amt` `.auction axe|rod|book|sword # price` `.auctions` `.bid # amount`
+**Games:** `.slots amt|all` `.dice amt` `.roulette red|black|number amt` `.rps @user rock|paper|scissors amt` `.flagquiz` `.treasure` `.raid` `.tournament` `.tournamentpay` (admin) `.petbattle @user amt` `.auction axe|rod|book # price` `.auctions` `.bid # amount`
 
 **Other:** `.say [channel] message` (admin, sends as the bot — mentions and GIF attachments work), `.ask question`, `.notify`
 
@@ -85,12 +84,12 @@ SQLite database is created automatically at `./data/economy.db`.
 - In `#chat` (1476370453722300609), **every command and bot reply** self-deletes after 5s — except `.shop`, which stays until `.buy <number>` is used, then both `.shop` and `.buy` are deleted. In `#commands` (1476395143417434254), messages stay normal.
 - `.daily` pays **700–2000$** (24h), `.work` pays **500–1200$** (1h).
 - Craft axes with `.craft diamond` (300 diamond) or `.craft netherite` (500 netherite); diamond/netherite mining is now rarer.
-- `Luck` books boost ore rarity/rare-fish chance and guarantee at least one 2+ diamond/netherite hit every 10 mines. `Durability` books restore an axe/sword to full via `.enchant axe itemIndex bookIndex`.
+- `Luck` books boost ore rarity/rare-fish chance and guarantee at least one 2+ diamond/netherite hit every 10 mines. `Durability` books restore an axe to full via `.enchant axe itemIndex bookIndex`.
 - Fish species and prices: fish 35$, salmon 60$, tuna 120$, pufferfish 250$, rarefish 400$, shark 900$, goldenfish 3000$. `.fish` has **no cooldown**.
 - `.mine`/`.fish` use a fun bar UI with a live countdown, sweet-spot zone, combo streak, and flavor text on perfect hits. Free to play, no money spent, miss = smaller reward only.
 - Material sell prices: dirt 20$, stone 50$, sand 30$, copper 70$, iron 200$, **gold 1200$**, diamond 6000$, netherite 11000$ each.
 - **Every Thursday and Saturday (24h)**: double everything mined and double sell prices. Force-test with env `FORCE_MINING_EVENT=1`.
-- `.durability axe|sword name|#` adds +20 max durability and fills it: iron/gold 3500$, diamond 7000$, netherite 12000$.
+- `.durability axe name|#` adds +20 max durability and fills it: iron/gold 3500$, diamond 7000$, netherite 12000$.
 - `.equip` and `.repair` accept a name/tier or an index (e.g. `.equip axe iron`, `.repair iron axe`).
 - Pets in shop: Cat, Wolf, Fox, Turtle, Hawk, Dragon — used by `.petbattle`.
 - Server treasury collects `.tax`, all jail fines, and **every losing bet** (coinflip, gamble, slots, dice, roulette, duel, RPS, pet battles). Admins can pay out with `.treasury give @user amt`.

@@ -4,7 +4,6 @@ const eco = require('./economy');
 const gear = require('./gear');
 const drops = require('./drops');
 const minigames = require('./minigames');
-const dungeons = require('./dungeons');
 const games = require('./games');
 const {
   randInt, money, mentionedId, isAdmin, baseEmbed, bar, fmtDuration
@@ -60,11 +59,10 @@ commands.help = async (msg) => {
     `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` \`.duel @user amt\` \`.lottery buy|draw\`\n` +
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.tax %\` (admin), \`.treasury\`\n` +
     `**Shop:** \`.shop\` \`.buy name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
-    `**Gear:** \`.equip axe|rod|sword name|#\` \`.repair name|#\` \`.durability axe|sword name|#\` \`.combine # #\` \`.upgrade axe|rod|sword name|#\` \`.enchant kind item book\` \`.open\`\n` +
+    `**Gear:** \`.equip axe|rod name|#\` \`.repair name|#\` \`.durability axe name|#\` \`.combine # #\` \`.upgrade axe|rod name|#\` \`.enchant kind item book\` \`.open\`\n` +
     `**Passive:** \`.collect\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
     `**Games:** \`.slots amt\` \`.dice amt\` \`.roulette red|black|num amt\` \`.rps @user move amt\` \`.flagquiz\` \`.treasure\` \`.raid\` \`.petbattle @user amt\`\n` +
     `**Weekly:** \`.tournament\` \`.tournamentpay\` (admin) · **Auction:** \`.auction kind # price\` \`.auctions\` \`.bid # amount\`\n` +
-    `**Dungeon:** \`.dungeon\` (solo) \`.dungeon team\`\n` +
     `**Other:** \`.say [channel] message\` (admin) \`.ask question\` \`.notify\` \`.help\``,
     0x5865f2);
   replies.embed(msg, e);
@@ -536,7 +534,6 @@ commands.buy = async (msg, args) => {
     }
   };
   if (item.type === 'lootbox') u.inventory.items.push('lootbox');
-  if (item.type === 'potion') u.inventory.items.push('potion');
   if (item.type === 'key') u.inventory.items.push('key');
   if (item.type === 'axe_rent') addGear('axe', gear.newAxe(d.tier, true));
   if (item.type === 'axe_buy') addGear('axe', gear.newAxe(d.tier, false));
@@ -589,12 +586,11 @@ commands.inventory = async (msg) => {
     .map(([k, v]) => `${k}: ${v}`).join(', ') || 'none';
   const axes = u.inventory.axes.map((a, i) => `[${i}] ${a.tier} axe ${a.rented ? `(rented ${a.uses})` : `+${a.power} (${a.durability}/${a.maxDurability})`}`).join('\n') || 'none';
   const rods = u.inventory.rods.map((r, i) => `[${i}] ${r.tier} rod +${r.power}`).join('\n') || 'none';
-  const swords = u.inventory.swords.map((s, i) => `[${i}] ${s.name} (${s.role}) +${s.power}`).join('\n') || 'none';
   const books = u.inventory.books.map((b, i) => `[${i}] ${b.type} book +${b.level}`).join(', ') || 'none';
   const items = [...new Set(u.inventory.items)].map(i => `${i}: ${u.inventory.items.filter(x => x === i).length}`).join(', ') || 'none';
   replies.embed(msg, baseEmbed('🎒 Inventory',
-    `**Materials:** ${m}\n\n**Axes:**\n${axes}\n\n**Rods:**\n${rods}\n\n**Swords:**\n${swords}\n\n**Books:** ${books}\n\n**Items:** ${items}` +
-    `\n\nEquipped: axe=${u.gear.axe || 'none'} rod=${u.gear.rod || 'none'} sword=${u.gear.sword || 'none'}`,
+    `**Materials:** ${m}\n\n**Axes:**\n${axes}\n\n**Rods:**\n${rods}\n\n**Books:** ${books}\n\n**Items:** ${items}` +
+    `\n\nEquipped: axe=${u.gear.axe || 'none'} rod=${u.gear.rod || 'none'}`,
     0x5865f2));
 };
 
@@ -641,7 +637,7 @@ commands.craft = async (msg, args) => {
 
 commands.equip = async (msg, args) => {
   const kind = (args[0] || '').toLowerCase();
-  if (!['axe', 'rod', 'sword'].includes(kind)) return replies.err(msg, 'Usage: `.equip axe|rod|sword name|index`');
+  if (!['axe', 'rod'].includes(kind)) return replies.err(msg, 'Usage: `.equip axe|rod name|index`');
   const u = eco.get(msg.author.id);
   const list = u.inventory[kind + 's'];
   const idx = findItemIndex(list, args.slice(1).join(' ').trim());
@@ -665,7 +661,7 @@ commands.repair = async (msg, args) => {
 
 commands.durability = async (msg, args) => {
   const kind = (args[0] || '').toLowerCase();
-  if (!['axe', 'sword'].includes(kind)) return replies.err(msg, 'Usage: `.durability axe|sword name|index`');
+  if (kind !== 'axe') return replies.err(msg, 'Usage: `.durability axe name|index`');
   const u = eco.get(msg.author.id);
   const list = u.inventory[kind + 's'];
   const idx = findItemIndex(list, args.slice(1).join(' ').trim());
@@ -694,7 +690,7 @@ commands.combine = async (msg, args) => {
 
 commands.upgrade = async (msg, args) => {
   const kind = (args[0] || '').toLowerCase();
-  if (!['axe', 'rod', 'sword'].includes(kind)) return replies.err(msg, 'Usage: `.upgrade axe|rod|sword name|index`');
+  if (!['axe', 'rod'].includes(kind)) return replies.err(msg, 'Usage: `.upgrade axe|rod name|index`');
   const u = eco.get(msg.author.id);
   const idx = findItemIndex(u.inventory[kind + 's'], args.slice(1).join(' ').trim());
   if (idx < 0) return replies.err(msg, 'Item not found. Check `.inventory`.');
@@ -706,7 +702,7 @@ commands.upgrade = async (msg, args) => {
 
 commands.enchant = async (msg, args) => {
   const kind = (args[0] || '').toLowerCase();
-  if (!['axe', 'rod', 'sword'].includes(kind)) return replies.err(msg, 'Usage: `.enchant axe|rod|sword item book`');
+  if (!['axe', 'rod'].includes(kind)) return replies.err(msg, 'Usage: `.enchant axe|rod item book`');
   const u = eco.get(msg.author.id);
   const list = u.inventory[kind + 's'];
   let itemIdx, bookRaw;
@@ -802,7 +798,7 @@ commands.give = async (msg, args) => {
     return replies.ok(msg, `📦 You gave ${amount} ${name} to <@${id}>!`);
   }
 
-  const simple = { lootbox: 'lootbox', 'loot box': 'lootbox', potion: 'potion', key: 'key', 'loot box key': 'key' };
+  const simple = { lootbox: 'lootbox', 'loot box': 'lootbox', key: 'key', 'loot box key': 'key' };
   if (simple[name]) {
     const item = simple[name];
     if (giver.inventory.items.filter(x => x === item).length < amount) {
@@ -847,7 +843,7 @@ commands.stats = async (msg) => {
   replies.embed(msg, baseEmbed('📊 Your Stats',
     `**Earned:** ${money(u.stats.earned)}\n**Spent:** ${money(u.stats.spent)}\n` +
     `**Won:** ${money(u.stats.won)}\n**Drops claimed:** ${u.stats.dropsClaimed}\n` +
-    `**Rob wins:** ${u.stats.robWins}\n**Dungeon wins:** ${u.stats.dungeonWins}\n` +
+    `**Rob wins:** ${u.stats.robWins}\n` +
     `**Flag streak:** ${u.stats.flagStreak || 0}\n**Box streak:** ${u.stats.boxStreak || 0}`,
     0x5865f2));
 };
@@ -887,11 +883,6 @@ commands.ask = async (msg, args) => {
     const answer = data.choices?.[0]?.message?.content || 'No answer.';
     replies.ok(msg, `🤖 ${answer.slice(0, 1900)}`);
   } catch (e) { replies.err(msg, 'ChatGPT request failed: ' + e.message); }
-};
-
-commands.dungeon = async (msg, args) => {
-  const team = (args[0] || '').toLowerCase() === 'team';
-  await dungeons.start(adapter(msg), team);
 };
 
 module.exports = { commands, replies };

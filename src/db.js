@@ -83,7 +83,7 @@ function defaults(id) {
         special: 0, fish: 0, salmon: 0, tuna: 0, pufferfish: 0,
         rarefish: 0, shark: 0, goldenfish: 0
       },
-      axes: [], rods: [], swords: [], books: [], items: []
+      axes: [], rods: [], books: [], items: []
     },
     cooldowns: {},
     stats: {
@@ -91,10 +91,10 @@ function defaults(id) {
       dropsClaimed: 0, streak: 0, streakTotal: 0,
       flagStreak: 0, flagStreakTotal: 0, boxStreak: 0, boxStreakTotal: 0,
       luckPity: 0,
-      robWins: 0, crimes: 0, dungeonWins: 0
+      robWins: 0, crimes: 0
     },
-    gear: { axe: null, rod: null, sword: null },
-    upgrades: { axePower: 0, rodPower: 0, swordPower: 0 },
+    gear: { axe: null, rod: null },
+    upgrades: { axePower: 0, rodPower: 0 },
     voice: { seconds: 0, day: '', claimed30: false, claimed60: false },
     quests: {},
     business: null, pet: null, house: null, farm: null,
@@ -172,7 +172,6 @@ const SHOP_ITEMS = [
   ['Iron Rod', 18000, 'rod_buy', { tier: 'iron' }],
   ['Diamond Rod', 50000, 'rod_buy', { tier: 'diamond' }],
   ['Netherite Rod', 120000, 'rod_buy', { tier: 'netherite' }],
-  ['Potion', 2000, 'potion', { heal: 20 }],
   ['Loot Box Key', 3000, 'key', {}],
   ['Enchant Book: Luck', 12000, 'book', { type: 'luck' }],
   ['Enchant Book: Durability', 12000, 'book', { type: 'durability' }],

@@ -17,7 +17,6 @@ Read this file first, then `README.md` and `ECONOMY_BOT_GUIDE.md`. Continue buil
 - Cooldown reply typo fixed; `.leaderboard weekly` now ranks last 7 days of earnings.
 - `.notify` now actually DMs users when a drop appears (bot needs DMs enabled).
 - Fishing checks for an equipped rod before consuming the cooldown.
-- Team dungeon leader now pays the entry fee; dungeon sessions expire after 30 min.
 
 ## Files
 ```
@@ -29,14 +28,12 @@ src/index.js          bot entry, command handler, voice tracking
 src/config.js         all agreed values
 src/db.js             SQLite schema + seeded shop
 src/economy.js        cash/bank/transfer/tax/cooldowns/transactions
-src/gear.js           axes, rods, swords, durability, repair, combine, upgrades, enchants, loot boxes
+src/gear.js           axes, rods, durability, repair, combine, upgrades, enchants, loot boxes
 src/drops.js          pirate box + flag events, .CODE and .<country> claims, debug logs
 src/minigames.js      sweet-spot timing buttons for .fish/.mine
-src/dungeons.js       solo + team boss fights with role abilities
 src/games.js          slots, dice, roulette, rps, flag/treasure quiz, raid, tournaments, pet battles, auctions
 src/commands.js       all commands
 src/utils.js          helpers
-dungeon-hud-preview.html  static visual mockup (not bot code)
 ```
 
 ## Environment variables (in `.env`)
@@ -96,9 +93,8 @@ Dot prefix commands, e.g. `.daily`. Added to the user's existing bot. Database c
 - `.shop`, `.buy name|number`, `.sell material amount`, `.sellall`, `.inventory`, `.buyrole @role`, `.open` (loot box). Shop numbers are shown in `.shop`; first axe/rod purchase auto-equips.
 - `.give @user money|material|item amount` — anyone can trade cash, materials, shop items and gear to another member.
 - Shop: **Bank Protection (3d)** for 10000$ blocks `.bankrob` on your bank for 3 days (stored in `cooldowns.bankProtectUntil`).
-- Loot boxes drop axes, rods, enchant books, swords, or cash.
-- Enchant books: **Luck, Durability, Power, Critical**; random level roll; usable on axes/rods/swords.
-- Sword roles (all iron tier, original fantasy names): **mage (magic burst), burn, poison, healer (party heal), assassin (critical)**. More later. Equip one sword at a time; it defines dungeon role.
+- Loot boxes drop axes, rods, enchant books, or cash.
+- Enchant books: **Luck, Durability, Power, Critical**; random level roll; usable on axes/rods.
 - `.business`, `.pet`, `.house`, `.farm`, `.title`, `.nickname`, `.insurance`, `.bail`, `.gift @user amount`, `.collect` for passive income.
 
 ### Dungeons

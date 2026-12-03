@@ -40,7 +40,6 @@ function gameEmbed(title, description, color, pos, seconds, combo, result) {
   } else {
     embed.setDescription(
       `${description}\n\n` +
-      `🎯 ${'🟩'.repeat(SWEET_END - SWEET_START + 1)}\n` +
       `${renderBar(pos)}\n\n` +
       `⏱️ **${seconds.toFixed(1)}s** left • press when 🔴 is on 🟩\n` +
       `${combo ? `🔥 Combo **x${combo}** — keep it going!` : '✨ Perfect hits build a combo!'}`

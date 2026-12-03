@@ -239,8 +239,8 @@ commands.auction = async (msg, args) => {
   const kind = (args[0] || '').toLowerCase();
   const idx = parseInt(args[1]);
   const price = parseInt(args[2]);
-  if (!['axe', 'rod', 'book', 'sword'].includes(kind) || isNaN(idx) || !price || price < 100) {
-    return msg.reply({ content: 'Usage: `.auction axe|rod|book|sword index price`' });
+  if (!['axe', 'rod', 'book'].includes(kind) || isNaN(idx) || !price || price < 100) {
+    return msg.reply({ content: 'Usage: `.auction axe|rod|book index price`' });
   }
   const u = eco.get(msg.author.id);
   const list = u.inventory[kind + 's'];

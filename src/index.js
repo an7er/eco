@@ -5,7 +5,6 @@ const config = require('./config');
 const db = require('./db');
 const eco = require('./economy');
 const drops = require('./drops');
-const dungeons = require('./dungeons');
 const { commands, replies } = require('./commands');
 const games = require('./games');
 const { startPanel } = require('./panel');
@@ -120,16 +119,10 @@ client.on(Events.MessageCreate, async (message) => {
   }
 });
 
-// ---------- Dungeon buttons ----------
+// ---------- Game buttons ----------
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isButton()) return;
-  if (interaction.customId.startsWith('dg_')) {
-    try { await dungeons.handle(interaction); }
-    catch (err) {
-      console.error('Dungeon button failed:', err);
-      await interaction.reply({ content: 'Dungeon action failed.', ephemeral: true }).catch(() => {});
-    }
-  } else if (interaction.customId.startsWith('game_')) {
+  if (interaction.customId.startsWith('game_')) {
     try { await games.handleButton(interaction); }
     catch (err) {
       console.error('Game button failed:', err);
