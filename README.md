@@ -89,6 +89,7 @@ SQLite database is created automatically at `./data/economy.db`.
 - `.mine`/`.fish` use a fun bar UI with a live countdown, sweet-spot zone, combo streak, and flavor text on perfect hits. Free to play, no money spent, miss = smaller reward only.
 - Material sell prices: dirt 20$, stone 50$, sand 30$, copper 70$, iron 200$, **gold 1200$**, diamond 6000$, netherite 11000$ each.
 - **Every Thursday and Saturday (24h)**: double everything mined and double sell prices. Force-test with env `FORCE_MINING_EVENT=1`.
+- Higher axe tiers are inherently stronger/luckier: iron +2, gold +5, diamond +9, netherite +14 power, with more loot rolls and more material variety.
 - `.durability axe name|#` adds +20 max durability and fills it: iron/gold 3500$, diamond 7000$, netherite 12000$.
 - `.equip` and `.repair` accept a name/tier or an index (e.g. `.equip axe iron`, `.repair iron axe`).
 - Pets in shop: Cat, Wolf, Fox, Turtle, Hawk, Dragon — used by `.petbattle`.

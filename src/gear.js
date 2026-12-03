@@ -4,6 +4,8 @@ const { randInt, pick } = require('./utils');
 
 const AXE_TIERS = ['copper', 'iron', 'gold', 'diamond', 'netherite'];
 const ROD_TIERS = ['wood', 'iron', 'diamond', 'netherite'];
+// Higher tiers are naturally stronger and luckier, even with no upgrades.
+const TIER_POWER = { wood: 0, copper: 0, iron: 2, gold: 5, diamond: 9, netherite: 14 };
 const BOOKS = ['luck', 'durability', 'power', 'critical'];
 const MATERIALS = ['stone', 'dirt', 'sand', 'gravel', 'copper', 'iron', 'gold', 'diamond', 'netherite', 'special', 'fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'];
 const FISH = ['fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'];
@@ -75,21 +77,31 @@ function miningYield(u, perfect) {
   }
 
   const luck = axe.enchants?.luck || 0;
-  const power = enchantPower(axe) + luck * 2;
-  const rolls = perfect ? 2 + Math.floor(power / 4) : 1 + Math.floor(power / 8);
+  const tierBonus = TIER_POWER[axe.tier] || 0;
+  const power = enchantPower(axe) + luck * 2 + tierBonus;
+  const rolls = perfect ? 2 + Math.floor(power / 3) : 1 + Math.floor(power / 6);
   const loot = {};
+  const chosen = new Set();
+  const pickMaterial = () => {
+    const tierRoll = Math.random() + power * 0.012 + luck * 0.004 + tierBonus * 0.03;
+    if (tierRoll > 0.998) return 'special';
+    if (tierRoll > 0.99) return 'netherite';
+    if (tierRoll > 0.97) return 'diamond';
+    if (tierRoll > 0.88) return 'gold';
+    if (tierRoll > 0.65) return 'iron';
+    if (tierRoll > 0.35) return 'copper';
+    return pick(['stone', 'dirt', 'sand', 'gravel']);
+  };
   for (let i = 0; i < rolls; i++) {
-    const tierRoll = Math.random() + power * 0.012 + luck * 0.004;
-    let mat;
-    const mult = config.isMiningEvent() ? 2 : 1;
-    if (tierRoll > 0.998) mat = 'special';
-    else if (tierRoll > 0.99) mat = 'netherite';
-    else if (tierRoll > 0.97) mat = 'diamond';
-    else if (tierRoll > 0.88) mat = 'gold';
-    else if (tierRoll > 0.65) mat = 'iron';
-    else if (tierRoll > 0.35) mat = 'copper';
-    else mat = pick(['stone', 'dirt', 'sand', 'gravel']);
-    loot[mat] = (loot[mat] || 0) + randInt(1, perfect ? 3 : 2) * mult;
+    let mat = null;
+    // Prefer a different material each roll so better axes give more variety.
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const candidate = pickMaterial();
+      mat = candidate;
+      if (!chosen.has(candidate) || attempt === 5) break;
+    }
+    chosen.add(mat);
+    loot[mat] = (loot[mat] || 0) + randInt(1, perfect ? 3 : 2) * (config.isMiningEvent() ? 2 : 1);
   }
   if (luck > 0) {
     const bigHit = (loot.diamond || 0) > 1 || (loot.netherite || 0) > 1;
@@ -112,8 +124,9 @@ function fishingYield(u, perfect) {
   const rod = getEquipped(u, 'rod');
   if (!rod) return { error: 'You need an equipped fishing rod! Use `.shop` to buy one.' };
   const luck = rod.enchants?.luck || 0;
-  const power = enchantPower(rod) + luck * 2;
-  const roll = Math.random() + power * 0.006 + luck * 0.006 + (perfect ? 0.12 : 0);
+  const tierBonus = TIER_POWER[rod.tier] || 0;
+  const power = enchantPower(rod) + luck * 2 + tierBonus;
+  const roll = Math.random() + power * 0.006 + luck * 0.006 + tierBonus * 0.01 + (perfect ? 0.12 : 0);
   let key;
   if (roll > 0.995) key = 'goldenfish';
   else if (roll > 0.975) key = 'shark';

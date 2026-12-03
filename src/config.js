@@ -58,12 +58,30 @@ module.exports = {
   durabilityBoostCost: { copper: 2000, iron: 3500, gold: 3500, diamond: 7000, netherite: 12000 },
   miningEventDays: [4, 6],
   forceMiningEvent: process.env.FORCE_MINING_EVENT === undefined ? null : process.env.FORCE_MINING_EVENT === '1',
+
+  // Virtual weed farm game
+  weed: {
+    basePlots: 4,
+    maxPlots: 12,
+    plotUpgradeCost: 20000,
+    lightMax: 5,
+    lightCost: 15000,
+    soilMax: 5,
+    soilCost: 25000,
+    strains: {
+      bud: { name: 'Green Bud', seedPrice: 1000, growMs: 5 * minute, minYield: 2, maxYield: 4 },
+      haze: { name: 'Purple Haze', seedPrice: 4000, growMs: 15 * minute, minYield: 2, maxYield: 4 },
+      skunk: { name: 'Skunk', seedPrice: 12000, growMs: 30 * minute, minYield: 2, maxYield: 3 },
+      kush: { name: 'OG Kush', seedPrice: 30000, growMs: 60 * minute, minYield: 1, maxYield: 3 }
+    }
+  },
   materialValue: {
     stone: 50, dirt: 20, sand: 30, gravel: 12,
     copper: 70, iron: 200, gold: 1200, diamond: 6000, netherite: 11000,
     special: 550,
     fish: 35, salmon: 60, tuna: 120, pufferfish: 250,
-    rarefish: 400, shark: 900, goldenfish: 3000
+    rarefish: 400, shark: 900, goldenfish: 3000,
+    bud: 600, haze: 2200, skunk: 5500, kush: 12000
   }
 };
 
