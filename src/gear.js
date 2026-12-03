@@ -91,11 +91,12 @@ function miningYield(u, perfect) {
     }
   }
 
-  const power = enchantPower(axe) + (axe.enchants?.luck || 0) * 2;
+  const luck = axe.enchants?.luck || 0;
+  const power = enchantPower(axe) + luck * 2;
   const rolls = perfect ? 2 + Math.floor(power / 4) : 1 + Math.floor(power / 8);
   const loot = {};
   for (let i = 0; i < rolls; i++) {
-    const tierRoll = Math.random() + power * 0.012;
+    const tierRoll = Math.random() + power * 0.012 + luck * 0.004;
     let mat;
     if (tierRoll > 0.998) mat = 'special';
     else if (tierRoll > 0.99) mat = 'netherite';
@@ -114,8 +115,9 @@ function miningYield(u, perfect) {
 function fishingYield(u, perfect) {
   const rod = getEquipped(u, 'rod');
   if (!rod) return { error: 'You need an equipped fishing rod! Use `.shop` to buy one.' };
-  const power = enchantPower(rod) + (rod.enchants?.luck || 0) * 2;
-  const rare = Math.random() < 0.05 + power * 0.01 + (perfect ? 0.15 : 0);
+  const luck = rod.enchants?.luck || 0;
+  const power = enchantPower(rod) + luck * 2;
+  const rare = Math.random() < 0.05 + power * 0.01 + luck * 0.01 + (perfect ? 0.15 : 0);
   const key = rare ? 'rarefish' : 'fish';
   const count = perfect ? randInt(2, 4) : randInt(1, 2);
   u.inventory.materials[key] = (u.inventory.materials[key] || 0) + count;
@@ -172,6 +174,12 @@ function enchantItem(u, kind, itemIndex, bookIndex) {
   const item = u.inventory[kind + 's'][itemIndex];
   const book = u.inventory.books[bookIndex];
   if (!item || !book) return { error: 'Item or book not found.' };
+  if (book.type === 'durability') {
+    if (typeof item.maxDurability !== 'number') return { error: 'This item has no durability.' };
+    item.durability = item.maxDurability;
+    u.inventory.books.splice(bookIndex, 1);
+    return { ok: true, type: 'durability', restored: item.maxDurability };
+  }
   item.enchants = item.enchants || {};
   item.enchants[book.type] = Math.min(16, (item.enchants[book.type] || 0) + book.level);
   u.inventory.books.splice(bookIndex, 1);

@@ -85,6 +85,7 @@ SQLite database is created automatically at `./data/economy.db`.
 - In `#chat` (1476370453722300609), **every command and bot reply** self-deletes after 5s — except `.shop`, which stays until `.buy <number>` is used, then both `.shop` and `.buy` are deleted. In `#commands` (1476395143417434254), messages stay normal.
 - `.daily` pays **700–2000$** (24h), `.work` pays **500–1200$** (1h).
 - Craft axes with `.craft diamond` (300 diamond) or `.craft netherite` (500 netherite); diamond/netherite mining is now rarer.
+- `Luck` books now boost ore rarity and rare-fish chance more strongly; `Durability` books instantly restore an axe/sword to full durability via `.enchant axe itemIndex bookIndex`.
 - Material sell prices: dirt 20$, stone 50$, sand 30$, copper 70$, iron 200$, diamond 6000$, netherite 11000$ each.
 - `.equip` and `.repair` accept a name/tier or an index (e.g. `.equip axe iron`, `.repair iron axe`).
 - Pets in shop: Cat, Wolf, Fox, Turtle, Hawk, Dragon — used by `.petbattle`.

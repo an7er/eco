@@ -689,6 +689,7 @@ commands.enchant = async (msg, args) => {
   const res = gear.enchantItem(u, kind, itemIdx, bookIdx);
   if (res.error) return replies.err(msg, res.error);
   eco.save(u);
+  if (res.restored) return replies.ok(msg, `🔧 Durability restored to **${res.restored}**!`);
   replies.ok(msg, `✨ Enchanted with **${res.type} +${res.level}**!`);
 };
 
