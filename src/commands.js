@@ -60,7 +60,7 @@ commands.help = async (msg) => {
     `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` \`.duel @user amt\` \`.lottery buy|draw\`\n` +
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.tax %\` (admin), \`.treasury\`\n` +
     `**Shop:** \`.shop\` \`.buy name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
-    `**Gear:** \`.equip axe|rod|sword #\` \`.repair #\` \`.combine # #\` \`.upgrade axe|rod|sword #\` \`.enchant kind # #\` \`.open\`\n` +
+    `**Gear:** \`.equip axe|rod|sword name|#\` \`.repair name|#\` \`.combine # #\` \`.upgrade axe|rod|sword name|#\` \`.enchant kind item book\` \`.open\`\n` +
     `**Passive:** \`.collect\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
     `**Games:** \`.slots amt\` \`.dice amt\` \`.roulette red|black|num amt\` \`.rps @user move amt\` \`.flagquiz\` \`.treasure\` \`.raid\` \`.petbattle @user amt\`\n` +
     `**Weekly:** \`.tournament\` \`.tournamentpay\` (admin) · **Auction:** \`.auction kind # price\` \`.auctions\` \`.bid # amount\`\n` +
@@ -670,9 +670,10 @@ commands.combine = async (msg, args) => {
 
 commands.upgrade = async (msg, args) => {
   const kind = (args[0] || '').toLowerCase();
-  const idx = parseInt(args[1]);
-  if (!['axe', 'rod', 'sword'].includes(kind) || isNaN(idx)) return replies.err(msg, 'Usage: `.upgrade axe|rod|sword index`');
+  if (!['axe', 'rod', 'sword'].includes(kind)) return replies.err(msg, 'Usage: `.upgrade axe|rod|sword name|index`');
   const u = eco.get(msg.author.id);
+  const idx = findItemIndex(u.inventory[kind + 's'], args.slice(1).join(' ').trim());
+  if (idx < 0) return replies.err(msg, 'Item not found. Check `.inventory`.');
   const res = gear.upgradePower(u, kind, idx);
   if (res.error) return replies.err(msg, res.error);
   eco.save(u);
@@ -681,11 +682,23 @@ commands.upgrade = async (msg, args) => {
 
 commands.enchant = async (msg, args) => {
   const kind = (args[0] || '').toLowerCase();
-  const itemIdx = parseInt(args[1]), bookIdx = parseInt(args[2]);
-  if (!['axe', 'rod', 'sword'].includes(kind) || isNaN(itemIdx) || isNaN(bookIdx)) {
-    return replies.err(msg, 'Usage: `.enchant axe|rod|sword itemIndex bookIndex`');
-  }
+  if (!['axe', 'rod', 'sword'].includes(kind)) return replies.err(msg, 'Usage: `.enchant axe|rod|sword item book`');
   const u = eco.get(msg.author.id);
+  const list = u.inventory[kind + 's'];
+  let itemIdx, bookRaw;
+  if (args.length === 2 && !/^\d+$/.test(args[1])) {
+    itemIdx = list.findIndex(x => x.id === u.gear[kind]);
+    bookRaw = args[1];
+  } else {
+    itemIdx = findItemIndex(list, args[1]);
+    bookRaw = args.slice(2).join(' ').trim();
+  }
+  if (itemIdx < 0) return replies.err(msg, 'Item not found. Check `.inventory` or equip one first.');
+  const books = u.inventory.books;
+  const bookIdx = /^\d+$/.test(bookRaw)
+    ? parseInt(bookRaw)
+    : books.findIndex(b => b.type === bookRaw.toLowerCase() || b.type.includes(bookRaw.toLowerCase()));
+  if (bookIdx < 0 || !books[bookIdx]) return replies.err(msg, 'Book not found. Check `.inventory`.');
   const res = gear.enchantItem(u, kind, itemIdx, bookIdx);
   if (res.error) return replies.err(msg, res.error);
   eco.save(u);
