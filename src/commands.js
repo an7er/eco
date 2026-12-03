@@ -378,7 +378,10 @@ commands.coinflip = async (msg, args) => {
   if (Math.random() < 0.5) {
     eco.addCash(msg.author.id, amt * 2, 'win', 'coinflip win');
     replies.ok(msg, `🪙 Heads! You won **${money(amt * 2)}**!`);
-  } else replies.ok(msg, `🪙 Tails! You lost **${money(amt)}**.`);
+  } else {
+    eco.addToTreasury(amt, 'coinflip loss');
+    replies.ok(msg, `🪙 Tails! You lost **${money(amt)}** to the server treasury.`);
+  }
 };
 
 commands.gamble = async (msg, args) => {
@@ -395,7 +398,10 @@ commands.gamble = async (msg, args) => {
   else if (r < 0.75) mult = 1.2;
   else if (r < 0.92) mult = 1.6;
   else mult = 2.5;
-  if (mult === 0) return replies.ok(msg, `🎲 You lost **${money(amt)}**.`);
+  if (mult === 0) {
+    eco.addToTreasury(amt, 'gamble loss');
+    return replies.ok(msg, `🎲 You lost **${money(amt)}** to the server treasury.`);
+  }
   const win = Math.floor(amt * mult);
   eco.addCash(msg.author.id, win, 'win', 'gamble win');
   replies.ok(msg, `🎲 You won **${money(win)}** (×${mult})!`);
@@ -415,9 +421,10 @@ commands.duel = async (msg, args) => {
     }
     // The challenger already paid when creating the duel, so only charge the acceptor.
     const winner = Math.random() < 0.5 ? msg.author.id : d.challenger;
-    eco.addCash(winner, d.amount * 2, 'win', 'duel win');
+    eco.addCash(winner, d.amount, 'duel', 'bet returned');
+    eco.addToTreasury(d.amount, 'duel loss');
     db.db.prepare('UPDATE duels SET status=? WHERE id=?').run('done', d.id);
-    return replies.ok(msg, `⚔️ Duel winner: <@${winner}> takes **${money(d.amount * 2)}**!`);
+    return replies.ok(msg, `⚔️ Duel winner: <@${winner}> keeps their **${money(d.amount)}** bet — the loser's bet went to the treasury.`);
   }
   if (id === msg.author.id) return replies.err(msg, 'Cannot duel yourself.');
   if (amt < config.duelMinBet || amt > config.duelMaxBet) return replies.err(msg, `Bet must be ${money(config.duelMinBet)}–${money(config.duelMaxBet)}.`);

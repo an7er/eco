@@ -51,7 +51,8 @@ commands.slots = async (msg, args) => {
   const mult = triple ? (reels[0] === '💎' ? 25 : 10) : pair ? 2 : 0;
   const win = Math.floor(bet * mult);
   if (win) eco.addCash(msg.author.id, win, 'slots', 'win');
-  return msg.reply({ content: `🎰 **${reels.join(' ')}**\n${win ? `You won **${money(win)}** (×${mult})!` : 'No win — try again!'}` });
+  else eco.addToTreasury(bet, 'slots loss');
+  return msg.reply({ content: `🎰 **${reels.join(' ')}**\n${win ? `You won **${money(win)}** (×${mult})!` : `No win — ${money(bet)} went to the server treasury.`}` });
 };
 
 // ---------- Dice ----------
@@ -62,7 +63,7 @@ commands.dice = async (msg, args) => {
   const you = randInt(1, 6), bot = randInt(1, 6);
   let result;
   if (you > bot) { const win = bet * 2; eco.addCash(msg.author.id, win, 'dice', 'win'); result = `You win **${money(win)}**!`; }
-  else if (you < bot) result = `You lose **${money(bet)}**.`;
+  else if (you < bot) { eco.addToTreasury(bet, 'dice loss'); result = `You lose **${money(bet)}** to the server treasury.`; }
   else { eco.addCash(msg.author.id, bet, 'dice', 'push'); result = `Tie — **${money(bet)}** returned.`; }
   return msg.reply({ content: `🎲 You: **${you}** · Bot: **${bot}**\n${result}` });
 };
@@ -82,8 +83,9 @@ commands.roulette = async (msg, args) => {
   if (isNumber && Number(choice) === spin) win = bet * 36;
   else if (!isNumber && color === choice && spin !== 0) win = bet * 2;
   if (win) eco.addCash(msg.author.id, win, 'roulette', 'win');
+  else eco.addToTreasury(bet, 'roulette loss');
   const icon = color === 'red' ? '🔴' : color === 'black' ? '⚫' : '🟢';
-  return msg.reply({ content: `🎡 ${icon} **${spin} ${color}**\n${win ? `You won **${money(win)}**!` : 'No win — better luck next spin.'}` });
+  return msg.reply({ content: `🎡 ${icon} **${spin} ${color}**\n${win ? `You won **${money(win)}**!` : `No win — ${money(bet)} went to the server treasury.`}` });
 };
 
 // ---------- Rock paper scissors ----------
@@ -303,11 +305,15 @@ async function handleButton(interaction) {
     let winner = null;
     if (beats[game.move] === move) winner = game.challenger;
     else if (beats[move] === game.move) winner = game.target;
-    const pot = game.bet * 2;
-    if (winner) eco.addCash(winner, pot, 'rps', 'win');
-    else { eco.addCash(game.challenger, game.bet, 'rps', 'push'); eco.addCash(game.target, game.bet, 'rps', 'push'); }
+    if (winner) {
+      eco.addCash(winner, game.bet, 'rps', 'bet returned');
+      eco.addToTreasury(game.bet, 'rps loss');
+    } else {
+      eco.addCash(game.challenger, game.bet, 'rps', 'push');
+      eco.addCash(game.target, game.bet, 'rps', 'push');
+    }
     rpsGames.delete(interaction.message.id);
-    const text = winner ? `<@${winner}> wins **${money(pot)}**!` : `Tie — both bets returned.`;
+    const text = winner ? `<@${winner}> wins — their **${money(game.bet)}** bet is returned and the loser's bet went to the treasury.` : `Tie — both bets returned.`;
     return interaction.update({ content: `🎮 ${game.move} vs ${move} — ${text}`, components: [] });
   }
 
@@ -335,8 +341,9 @@ async function handleButton(interaction) {
       log += `**${b.name}** hits back!\n`;
     }
     const winner = bhp <= 0 ? game.challenger : game.target;
-    eco.addCash(winner, game.bet * 2, 'petbattle', 'win');
-    return interaction.update({ content: `🐾 **${winner === game.challenger ? a.name : b.name}** wins **${money(game.bet * 2)}**!\n${log.slice(0, 1500)}`, components: [] });
+    eco.addCash(winner, game.bet, 'petbattle', 'bet returned');
+    eco.addToTreasury(game.bet, 'petbattle loss');
+    return interaction.update({ content: `🐾 **${winner === game.challenger ? a.name : b.name}** wins — their bet is returned, loser's bet went to the treasury.\n${log.slice(0, 1500)}`, components: [] });
   }
 
   if (id.startsWith('game_raid_')) {

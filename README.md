@@ -91,7 +91,7 @@ SQLite database is created automatically at `./data/economy.db`.
 - `.durability axe|sword name|#` adds +20 max durability and fills it: iron/gold 3500$, diamond 7000$, netherite 12000$.
 - `.equip` and `.repair` accept a name/tier or an index (e.g. `.equip axe iron`, `.repair iron axe`).
 - Pets in shop: Cat, Wolf, Fox, Turtle, Hawk, Dragon — used by `.petbattle`.
-- Server treasury collects `.tax` and all jail fines; normal users cannot touch it. Admins can pay out with `.treasury give @user amt`.
+- Server treasury collects `.tax`, all jail fines, and **every losing bet** (coinflip, gamble, slots, dice, roulette, duel, RPS, pet battles). Admins can pay out with `.treasury give @user amt`.
 - `.rob @user` has a 1h cooldown **per target** — rob one user, then another immediately.
 - `.bankrob` has a 2h cooldown, a **50/50 success chance**, and steals **10–50%** of the bank on success.
 - **Bank Protection (3d)** is in `.shop` for 10000$ — blocks all `.bankrob` attempts on your bank for 3 days.
