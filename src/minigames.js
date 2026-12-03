@@ -2,10 +2,10 @@ const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder
 } = require('discord.js');
 
-const WIDTH = 16;
-const SWEET_START = 6;
-const SWEET_END = 9;
-const STEP_MS = 200;
+const WIDTH = 12;
+const SWEET_START = 4;
+const SWEET_END = 6;
+const STEP_MS = 250;
 const DURATION_MS = 6000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -35,12 +35,17 @@ async function runTiming(interaction, { title, description, color = 0xf0b232, on
   );
 
   const prompt = marker =>
-    `${description}\n\n${renderBar(marker)}\n\nPress the button when the 🔴 marker is in the 🟩 sweet spot!`;
+    `${description}\n\n` +
+    `🎯 **Sweet spot:** ${'🟩'.repeat(SWEET_END - SWEET_START + 1)}\n` +
+    `${renderBar(marker)}\n\n` +
+    `Press **⏹ HIT!** when 🔴 is on 🟩 — perfect gives double rewards.\n` +
+    `🆓 Free to play: no money is spent, a miss only gives a smaller reward.`;
 
   const embed = new EmbedBuilder()
     .setTitle(title)
     .setDescription(prompt(pos))
-    .setColor(color);
+    .setColor(color)
+    .setFooter({ text: 'No entry fee • No money lost on a miss' });
 
   const reply = await interaction.reply({ embeds: [embed], components: [row], fetchReply: true });
 

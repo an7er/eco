@@ -12,8 +12,8 @@ const SWORD_ROLES = [
   { role: 'assassin', name: 'Nightedge', desc: 'High critical burst' }
 ];
 const BOOKS = ['luck', 'durability', 'power', 'critical'];
-const MATERIALS = ['stone', 'dirt', 'sand', 'gravel', 'copper', 'iron', 'gold', 'diamond', 'netherite', 'special'];
-const FISH = ['fish', 'rarefish'];
+const MATERIALS = ['stone', 'dirt', 'sand', 'gravel', 'copper', 'iron', 'gold', 'diamond', 'netherite', 'special', 'fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'];
+const FISH = ['fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'];
 
 function newAxe(tier, rented = false) {
   const max = config.axeDurability[tier] || 40;
@@ -130,9 +130,16 @@ function fishingYield(u, perfect) {
   if (!rod) return { error: 'You need an equipped fishing rod! Use `.shop` to buy one.' };
   const luck = rod.enchants?.luck || 0;
   const power = enchantPower(rod) + luck * 2;
-  const rare = Math.random() < 0.05 + power * 0.01 + luck * 0.01 + (perfect ? 0.15 : 0);
-  const key = rare ? 'rarefish' : 'fish';
-  const count = perfect ? randInt(2, 4) : randInt(1, 2);
+  const roll = Math.random() + power * 0.006 + luck * 0.006 + (perfect ? 0.12 : 0);
+  let key;
+  if (roll > 0.995) key = 'goldenfish';
+  else if (roll > 0.975) key = 'shark';
+  else if (roll > 0.93) key = 'rarefish';
+  else if (roll > 0.85) key = 'pufferfish';
+  else if (roll > 0.65) key = 'tuna';
+  else if (roll > 0.38) key = 'salmon';
+  else key = 'fish';
+  const count = (key === 'goldenfish' || key === 'shark') ? 1 : (perfect ? randInt(2, 4) : randInt(1, 2));
   u.inventory.materials[key] = (u.inventory.materials[key] || 0) + count;
   return { loot: { [key]: count } };
 }
