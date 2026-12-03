@@ -23,10 +23,13 @@ async function runTiming(interaction, { title, description, color = 0xf0b232, on
   let pos = 0;
   let dir = 1;
   let stopped = false;
+  const userId = interaction.user.id;
+  const gameId = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const customId = `timing_${gameId}_${userId}`;
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId('timing_hit')
+      .setCustomId(customId)
       .setLabel('⏹ HIT!')
       .setStyle(ButtonStyle.Success)
   );
@@ -60,7 +63,7 @@ async function runTiming(interaction, { title, description, color = 0xf0b232, on
   let resultText = 'You did not press in time.';
   try {
     const collected = await reply.awaitMessageComponent({
-      filter: i => i.customId === 'timing_hit' && i.user.id === interaction.user.id,
+      filter: i => i.customId === customId && i.user.id === userId,
       time: DURATION_MS
     });
     await collected.deferUpdate().catch(() => {});

@@ -135,6 +135,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       console.error('Game button failed:', err);
       await interaction.reply({ content: 'Game action failed.', ephemeral: true }).catch(() => {});
     }
+  } else if (interaction.customId.startsWith('timing_')) {
+    await interaction.reply({ content: 'That is not your minigame.', ephemeral: true }).catch(() => {});
   }
 });
 
