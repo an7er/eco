@@ -106,6 +106,17 @@ function miningYield(u, perfect) {
     else mat = pick(['stone', 'dirt', 'sand', 'gravel']);
     loot[mat] = (loot[mat] || 0) + randInt(1, perfect ? 3 : 2);
   }
+  if (luck > 0) {
+    const bigHit = (loot.diamond || 0) > 1 || (loot.netherite || 0) > 1;
+    u.stats.luckPity = (u.stats.luckPity || 0) + 1;
+    if (bigHit || u.stats.luckPity >= 10) {
+      if (!bigHit) {
+        const mat = Math.random() < 0.3 ? 'netherite' : 'diamond';
+        loot[mat] = (loot[mat] || 0) + 2;
+      }
+      u.stats.luckPity = 0;
+    }
+  }
   for (const [k, v] of Object.entries(loot)) {
     u.inventory.materials[k] = (u.inventory.materials[k] || 0) + v;
   }
