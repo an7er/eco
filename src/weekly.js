@@ -23,7 +23,7 @@ function board(limit = 5) {
 }
 
 commands.minelb = async (msg) => {
-  const list = board(5);
+  const list = board(10);
   const text = list.map((p, i) =>
     `**${i + 1}.** <@${p.id}> — ${p.score} pts (⛏️${p.mines} · ${money(p.value)} mined)`
   ).join('\n') || 'No mining activity this week yet.';
