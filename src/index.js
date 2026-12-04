@@ -13,6 +13,12 @@ const { trackReplies, rememberShopMessage, clearShopMessages } = require('./clea
 
 Object.assign(commands, games.commands, weekly.commands);
 
+const GAME_COMMANDS = new Set([
+  'slots', 'dice', 'roulette', 'coinflip', 'gamble', 'duel', 'lottery',
+  'rps', 'flagquiz', 'treasure', 'raid', 'petbattle',
+  'auction', 'auctions', 'bid', 'tournament'
+]);
+
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -104,6 +110,14 @@ client.on(Events.MessageCreate, async (message) => {
 
   const cmd = commands[name];
   if (!cmd) return;
+
+  if (GAME_COMMANDS.has(name)) {
+    const gu = eco.get(message.author.id);
+    const spamKey = 'spam_' + name;
+    if (eco.onCooldown(gu, spamKey, config.gameSpamCooldown)) return;
+    eco.setCooldown(gu, spamKey);
+    eco.save(gu);
+  }
 
   const tracker = message.channel.id === config.chatCleanupChannelId ? trackReplies(message) : null;
   try {
