@@ -182,6 +182,8 @@ commands.beg = async (msg) => {
 commands.fish = async (msg) => {
   const u = eco.get(msg.author.id);
   if (!gear.getEquipped(u, 'rod')) return replies.err(msg, 'You need an equipped rod! Use `.shop` to buy one.');
+  if (eco.onCooldown(u, 'spam_fish', config.gameSpamCooldown)) return;
+  eco.setCooldown(u, 'spam_fish'); eco.save(u);
   await minigames.runTiming(adapter(msg), {
     title: '🎣 Fishing!',
     description: 'Catch the sweet spot for a big fish!',
@@ -200,6 +202,8 @@ commands.fish = async (msg) => {
 
 commands.mine = async (msg) => {
   const u = eco.get(msg.author.id);
+  if (eco.onCooldown(u, 'spam_mine', config.gameSpamCooldown)) return;
+  eco.setCooldown(u, 'spam_mine'); eco.save(u);
   await minigames.runTiming(adapter(msg), {
     title: '⛏️ Mining!',
     description: config.isMiningEvent() ? '🎉 DOUBLE MINING EVENT! Everything mined and sold is doubled!' : 'Hit the sweet spot for better ore!',

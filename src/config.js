@@ -49,6 +49,7 @@ module.exports = {
   duelMinBet: 100, duelMaxBet: 5000,
 
   // Mining
+  gameSpamCooldown: 2000,
   axeRentMines: 10,
   axePowerMax: 16,
   axeDurability: { copper: 40, iron: 80, gold: 100, diamond: 140, netherite: 220 },
