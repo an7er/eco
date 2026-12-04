@@ -317,8 +317,24 @@ async function handleMessage(message) {
   return true;
 }
 
+async function cleanupStaleDrops() {
+  if (!client || !config.generalChannelId) return;
+  const channel = await client.channels.fetch(config.generalChannelId).catch(() => null);
+  if (!channel || !channel.messages) return;
+  const messages = await channel.messages.fetch({ limit: 25 }).catch(() => null);
+  if (!messages) return;
+  for (const msg of messages.values()) {
+    if (msg.author.id !== client.user?.id) continue;
+    const title = msg.embeds?.[0]?.title || '';
+    if (title.includes('DROP!') || title === '✅ Claimed!') {
+      await msg.delete().catch(() => {});
+    }
+  }
+}
+
 function start(clientInstance) {
   client = clientInstance;
+  cleanupStaleDrops().catch(() => {});
   scheduleNext();
 }
 
