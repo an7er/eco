@@ -89,7 +89,7 @@ SQLite database is created automatically at `./data/economy.db`.
 - `.mine`/`.fish` use a fun bar UI with a live countdown, sweet-spot zone, combo streak, and flavor text on perfect hits. Free to play, no money spent, miss = smaller reward only.
 - Material sell prices: dirt 20$, stone 50$, sand 30$, copper 70$, iron 200$, **gold 1200$**, diamond 6000$, netherite 11000$ each.
 - **Every Thursday and Saturday (24h)**: double everything mined and double sell prices. Force-test with env `FORCE_MINING_EVENT=1`.
-- Higher axe tiers are inherently stronger/luckier: iron +2, gold +5, diamond +9, netherite +14 power, with more loot rolls and more material variety.
+- Higher axe tiers are stronger: iron +2, gold +5, diamond +9, netherite +14 power, with more loot rolls. Base yield per roll: iron 2–3, gold 3–5, diamond 5–8, netherite 8–10. Big yields outside events come from tiers, not the double event; doubling only runs Thursday/Saturday.
 - `.durability axe name|#` adds +20 max durability and fills it: iron/gold 3500$, diamond 25000$, netherite 40000$. Netherite Axe now costs 200000$, Netherite Rod 180000$.
 - `.minelb` shows the weekly mining leaderboard (score = mines × 100 + mined value). Every Sunday 00:00 UTC the #1 gets 95000$ and all banks over 10000$ pay a random 1–10% weekend tax into the treasury.
 - `.slots`, `.dice`, `.gamble` accept any bet from 100$ upward. `special` ore only spawns during the Thursday/Saturday double event.

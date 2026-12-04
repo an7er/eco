@@ -6,6 +6,11 @@ const AXE_TIERS = ['copper', 'iron', 'gold', 'diamond', 'netherite'];
 const ROD_TIERS = ['wood', 'iron', 'diamond', 'netherite'];
 // Higher tiers are naturally stronger and luckier, even with no upgrades.
 const TIER_POWER = { wood: 0, copper: 0, iron: 2, gold: 5, diamond: 9, netherite: 14 };
+// Base ore yield per roll — each tier strictly beats the one before it.
+const TIER_YIELD = {
+  wood: [1, 2], copper: [1, 2], iron: [2, 3],
+  gold: [3, 5], diamond: [5, 8], netherite: [8, 10]
+};
 const BOOKS = ['luck', 'durability', 'power', 'critical'];
 const MATERIALS = ['stone', 'dirt', 'sand', 'gravel', 'copper', 'iron', 'gold', 'diamond', 'netherite', 'special', 'fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'];
 const FISH = ['fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'];
@@ -101,7 +106,8 @@ function miningYield(u, perfect) {
       if (!chosen.has(candidate) || attempt === 5) break;
     }
     chosen.add(mat);
-    const yieldAmount = randInt(1, perfect ? 3 : 2) + Math.floor(luck / 4);
+    const [minYield, maxYield] = TIER_YIELD[axe.tier] || [1, 2];
+    const yieldAmount = (perfect ? maxYield : randInt(minYield, maxYield)) + Math.floor(luck / 4);
     loot[mat] = (loot[mat] || 0) + yieldAmount * (config.isMiningEvent() ? 2 : 1);
   }
   if (luck > 0) {

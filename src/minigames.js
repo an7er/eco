@@ -1,9 +1,9 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
 
-const WIDTH = 10;
-const SWEET_START = 4;
-const SWEET_END = 5;
-const STEP_MS = 300;
+const WIDTH = 14;
+const SWEET_START = 5;
+const SWEET_END = 8;
+const STEP_MS = 220;
 const DURATION_MS = 6000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const combos = new Map();
