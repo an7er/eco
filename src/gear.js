@@ -156,7 +156,7 @@ function fishingYield(u, perfect) {
   else if (roll > 0.65) key = 'tuna';
   else if (roll > 0.38) key = 'salmon';
   else key = 'fish';
-  const count = (key === 'goldenfish' || key === 'shark') ? 1 : (perfect ? randInt(2, 4) : randInt(1, 2));
+  const count = ((key === 'goldenfish' || key === 'shark') ? 1 : (perfect ? randInt(2, 4) : randInt(1, 2))) * (config.isMiningEvent() ? 2 : 1);
   u.inventory.materials[key] = (u.inventory.materials[key] || 0) + count;
   return { loot: { [key]: count } };
 }

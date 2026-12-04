@@ -92,7 +92,7 @@ SQLite database is created automatically at `./data/economy.db`.
 - Higher axe tiers are stronger and drop more **per mine**: iron 2–3, gold 3–5, diamond 5–8, netherite 8–10 total materials. Diamond and netherite stay the rarest ores. Blocks (stone/dirt/sand/gravel), coal, copper, silver and gold are back in the loot table. Doubling only runs Thursday/Saturday.
 - `.durability axe name|#` adds +20 max durability and fills it: iron/gold 3500$, diamond 25000$, netherite 40000$. Netherite Axe now costs 200000$, Netherite Rod 180000$.
 - `.minelb` shows the weekly mining leaderboard (score = mines × 100 + mined value). Every Sunday 00:00 UTC the #1 gets 95000$ and all banks over 10000$ pay a random 1–10% weekend tax into the treasury.
-- `.slots`, `.dice`, `.gamble` accept any bet from 100$ upward. `special` ore only spawns during the Thursday/Saturday double event.
+- `.slots`, `.dice`, `.gamble` accept any bet from 100$ upward. `special` ore only spawns during the Thursday/Saturday double event. Doubling applies only during that event — to mined materials, fish, and sell prices; Luck enchants work normally every day.
 - `.equip` and `.repair` accept a name/tier or an index (e.g. `.equip axe iron`, `.repair iron axe`).
 - Pets in shop: Cat, Wolf, Fox, Turtle, Hawk, Dragon — used by `.petbattle`.
 - Server treasury collects `.tax`, all jail fines, and **every losing bet** (coinflip, gamble, slots, dice, roulette, duel, RPS, pet battles). Admins can pay out with `.treasury give @user amt`.
