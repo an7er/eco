@@ -82,6 +82,11 @@ setInterval(() => {
 client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot) return;
 
+  // Chat cleanup deletes command messages. Discord rejects replies that reference
+  // a deleted message, so send replies to the channel without a message reference.
+  message.reply = async options =>
+    message.channel.send(typeof options === 'string' ? { content: options } : options);
+
   // Drop code claims happen first so a code is never treated as a command.
   const claimed = await drops.handleMessage(message);
   if (claimed) return;
