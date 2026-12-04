@@ -11,8 +11,11 @@ const TIER_YIELD = {
   wood: [1, 2], copper: [1, 2], iron: [2, 3],
   gold: [3, 5], diamond: [5, 8], netherite: [8, 10]
 };
+function luckyRolls(luck, perfect) {
+  return perfect ? 2 + Math.floor(luck / 4) : 1 + Math.floor(luck / 8);
+}
 const BOOKS = ['luck', 'durability', 'power', 'critical'];
-const MATERIALS = ['stone', 'dirt', 'sand', 'gravel', 'copper', 'iron', 'gold', 'diamond', 'netherite', 'special', 'fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'];
+const MATERIALS = ['stone', 'dirt', 'sand', 'gravel', 'coal', 'copper', 'iron', 'silver', 'gold', 'diamond', 'netherite', 'special', 'fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'];
 const FISH = ['fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'];
 
 function newAxe(tier, rented = false) {
@@ -84,31 +87,40 @@ function miningYield(u, perfect) {
   const luck = axe.enchants?.luck || 0;
   const tierBonus = TIER_POWER[axe.tier] || 0;
   const power = enchantPower(axe) + luck * 2 + tierBonus;
-  const rolls = perfect ? 2 + Math.floor(power / 3) : 1 + Math.floor(power / 6);
+  const [minYield, maxYield] = TIER_YIELD[axe.tier] || [1, 2];
+  // Total per mine stays inside the tier range. Events double it; luck adds a little.
+  const total = (perfect ? maxYield : randInt(minYield, maxYield)) + Math.floor(luck / 5);
+  const rolls = Math.min(total, luckyRolls(luck, perfect));
   const loot = {};
   const chosen = new Set();
+  const mats = [];
   const pickMaterial = () => {
-    const tierRoll = Math.random() + power * 0.012 + luck * 0.004 + tierBonus * 0.03;
+    const tierRoll = Math.random() + power * 0.004 + luck * 0.002;
     if (tierRoll > 0.998) return config.isMiningEvent() ? 'special' : 'netherite';
-    if (tierRoll > 0.99) return 'netherite';
-    if (tierRoll > 0.97) return 'diamond';
-    if (tierRoll > 0.88) return 'gold';
-    if (tierRoll > 0.65) return 'iron';
-    if (tierRoll > 0.35) return 'copper';
+    if (tierRoll > 0.995) return 'netherite';
+    if (tierRoll > 0.975) return 'diamond';
+    if (tierRoll > 0.90) return 'gold';
+    if (tierRoll > 0.75) return 'iron';
+    if (tierRoll > 0.60) return 'silver';
+    if (tierRoll > 0.40) return 'copper';
+    if (tierRoll > 0.25) return 'coal';
     return pick(['stone', 'dirt', 'sand', 'gravel']);
   };
   for (let i = 0; i < rolls; i++) {
     let mat = null;
-    // Prefer a different material each roll so better axes give more variety.
     for (let attempt = 0; attempt < 6; attempt++) {
       const candidate = pickMaterial();
       mat = candidate;
       if (!chosen.has(candidate) || attempt === 5) break;
     }
     chosen.add(mat);
-    const [minYield, maxYield] = TIER_YIELD[axe.tier] || [1, 2];
-    const yieldAmount = (perfect ? maxYield : randInt(minYield, maxYield)) + Math.floor(luck / 4);
-    loot[mat] = (loot[mat] || 0) + yieldAmount * (config.isMiningEvent() ? 2 : 1);
+    mats.push(mat);
+  }
+  const share = Math.floor(total / rolls);
+  const extra = total - share * rolls;
+  for (let i = 0; i < rolls; i++) {
+    const amount = share + (i < extra ? 1 : 0);
+    loot[mats[i]] = (loot[mats[i]] || 0) + amount * (config.isMiningEvent() ? 2 : 1);
   }
   if (luck > 0) {
     const bigHit = (loot.diamond || 0) > 1 || (loot.netherite || 0) > 1;

@@ -78,8 +78,8 @@ module.exports = {
     }
   },
   materialValue: {
-    stone: 50, dirt: 20, sand: 30, gravel: 12,
-    copper: 70, iron: 200, gold: 1200, diamond: 6000, netherite: 11000,
+    stone: 50, dirt: 20, sand: 30, gravel: 12, coal: 100,
+    copper: 70, iron: 200, silver: 500, gold: 1200, diamond: 6000, netherite: 11000,
     special: 550,
     fish: 35, salmon: 60, tuna: 120, pufferfish: 250,
     rarefish: 400, shark: 900, goldenfish: 3000,

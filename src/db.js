@@ -82,8 +82,8 @@ function defaults(id) {
     bank: 0,
     inventory: {
       materials: {
-        stone: 0, dirt: 0, sand: 0, gravel: 0,
-        copper: 0, iron: 0, gold: 0, diamond: 0, netherite: 0,
+        stone: 0, dirt: 0, sand: 0, gravel: 0, coal: 0,
+        copper: 0, iron: 0, silver: 0, gold: 0, diamond: 0, netherite: 0,
         special: 0, fish: 0, salmon: 0, tuna: 0, pufferfish: 0,
         rarefish: 0, shark: 0, goldenfish: 0
       },
