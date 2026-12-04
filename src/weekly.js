@@ -1,0 +1,82 @@
+const config = require('./config');
+const db = require('./db');
+const eco = require('./economy');
+const { randInt, money, baseEmbed } = require('./utils');
+
+const commands = {};
+
+function sundayKey(date = new Date()) {
+  const diff = date.getUTCDay();
+  const start = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - diff));
+  return start.toISOString().slice(0, 10);
+}
+
+function score(u) {
+  return (u.stats.weekMines || 0) * 100 + (u.stats.weekValue || 0);
+}
+
+function board(limit = 5) {
+  return db.allUsers().map(id => {
+    const u = eco.get(id);
+    return { id, mines: u.stats.weekMines || 0, value: u.stats.weekValue || 0, score: score(u) };
+  }).filter(p => p.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
+}
+
+commands.minelb = async (msg) => {
+  const list = board(5);
+  const text = list.map((p, i) =>
+    `**${i + 1}.** <@${p.id}> — ${p.score} pts (⛏️${p.mines} · ${money(p.value)} mined)`
+  ).join('\n') || 'No mining activity this week yet.';
+  return msg.reply({ embeds: [baseEmbed('🏆 Weekly Mining Leaderboard', text, 0xf0b232)] });
+};
+
+async function tick(client) {
+  const now = new Date();
+  if (now.getUTCDay() !== 0) return;
+  const currentKey = sundayKey(now);
+  const previousKey = sundayKey(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+  const flag = `weekly_done_${previousKey}`;
+  if (db.getSetting(flag)) return;
+  db.setSetting(flag, '1');
+
+  // Weekend bank tax: everyone with more than 10k in bank pays a random 1-10%.
+  const pct = randInt(1, 10);
+  let taxed = 0, taxedUsers = 0;
+  for (const id of db.allUsers()) {
+    const u = eco.get(id);
+    if (u.bank <= config.weekendTaxMinBank) continue;
+    const amount = Math.floor(u.bank * pct / 100);
+    if (amount <= 0) continue;
+    u.bank -= amount;
+    eco.save(u);
+    eco.addToTreasury(amount, 'weekend bank tax');
+    taxed += amount;
+    taxedUsers++;
+  }
+
+  // Pay the single #1 for the finished week.
+  const top = board(1)[0];
+  if (top) eco.addCash(top.id, config.weeklyPrize, 'weekly', 'mining leaderboard');
+
+  // Reset weekly stats for the new week.
+  for (const id of db.allUsers()) {
+    const u = eco.get(id);
+    u.stats.weekKey = currentKey;
+    u.stats.weekMines = 0;
+    u.stats.weekFish = 0;
+    u.stats.weekValue = 0;
+    eco.save(u);
+  }
+
+  if (!client || !config.generalChannelId) return;
+  const channel = await client.channels.fetch(config.generalChannelId).catch(() => null);
+  if (!channel) return;
+  const lines = [
+    `🏆 **Weekly mining winner:** ${top ? `<@${top.id}> — ${money(config.weeklyPrize)}` : 'no one'}`,
+    `💼 Weekend bank tax: **${pct}%** from ${taxedUsers} players → treasury: **${money(taxed)}**`,
+    `📊 New week started — use \`.minelb\` to follow the race.`
+  ];
+  await channel.send({ embeds: [baseEmbed('📅 New Week', lines.join('\n'), 0xf0b232)] }).catch(() => {});
+}
+
+module.exports = { commands, tick, board, sundayKey };

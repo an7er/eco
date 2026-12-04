@@ -54,6 +54,10 @@ CREATE TABLE IF NOT EXISTS duels (
   amount INTEGER NOT NULL,
   status TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS treasury (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   amount INTEGER NOT NULL DEFAULT 0
@@ -91,6 +95,7 @@ function defaults(id) {
       dropsClaimed: 0, streak: 0, streakTotal: 0,
       flagStreak: 0, flagStreakTotal: 0, boxStreak: 0, boxStreakTotal: 0,
       luckPity: 0,
+      weekKey: '', weekMines: 0, weekFish: 0, weekValue: 0,
       robWins: 0, crimes: 0
     },
     gear: { axe: null, rod: null },
@@ -167,11 +172,11 @@ const SHOP_ITEMS = [
   ['Iron Axe', 22000, 'axe_buy', { tier: 'iron' }],
   ['Gold Axe', 35000, 'axe_buy', { tier: 'gold' }],
   ['Diamond Axe', 60000, 'axe_buy', { tier: 'diamond' }],
-  ['Netherite Axe', 150000, 'axe_buy', { tier: 'netherite' }],
+  ['Netherite Axe', 200000, 'axe_buy', { tier: 'netherite' }],
   ['Wood Rod', 5000, 'rod_buy', { tier: 'wood' }],
   ['Iron Rod', 18000, 'rod_buy', { tier: 'iron' }],
   ['Diamond Rod', 50000, 'rod_buy', { tier: 'diamond' }],
-  ['Netherite Rod', 120000, 'rod_buy', { tier: 'netherite' }],
+  ['Netherite Rod', 180000, 'rod_buy', { tier: 'netherite' }],
   ['Loot Box Key', 3000, 'key', {}],
   ['Enchant Book: Luck', 12000, 'book', { type: 'luck' }],
   ['Enchant Book: Durability', 12000, 'book', { type: 'durability' }],
@@ -230,10 +235,20 @@ function takeFromTreasury(amount, note) {
   return true;
 }
 
+function getSetting(key) {
+  return db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value || null;
+}
+
+function setSetting(key, value) {
+  db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+    .run(key, String(value));
+}
+
 seedShop();
 
 module.exports = {
   db, getUser, saveUser, addTransaction, getTransactions,
   allUsers, getShop, setShopItem,
-  getTreasury, addToTreasury, takeFromTreasury
+  getTreasury, addToTreasury, takeFromTreasury,
+  getSetting, setSetting
 };

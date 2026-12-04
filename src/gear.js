@@ -84,7 +84,7 @@ function miningYield(u, perfect) {
   const chosen = new Set();
   const pickMaterial = () => {
     const tierRoll = Math.random() + power * 0.012 + luck * 0.004 + tierBonus * 0.03;
-    if (tierRoll > 0.998) return 'special';
+    if (tierRoll > 0.998) return config.isMiningEvent() ? 'special' : 'netherite';
     if (tierRoll > 0.99) return 'netherite';
     if (tierRoll > 0.97) return 'diamond';
     if (tierRoll > 0.88) return 'gold';
@@ -101,12 +101,14 @@ function miningYield(u, perfect) {
       if (!chosen.has(candidate) || attempt === 5) break;
     }
     chosen.add(mat);
-    loot[mat] = (loot[mat] || 0) + randInt(1, perfect ? 3 : 2) * (config.isMiningEvent() ? 2 : 1);
+    const yieldAmount = randInt(1, perfect ? 3 : 2) + Math.floor(luck / 4);
+    loot[mat] = (loot[mat] || 0) + yieldAmount * (config.isMiningEvent() ? 2 : 1);
   }
   if (luck > 0) {
     const bigHit = (loot.diamond || 0) > 1 || (loot.netherite || 0) > 1;
     u.stats.luckPity = (u.stats.luckPity || 0) + 1;
-    if (bigHit || u.stats.luckPity >= 10) {
+    const pityAt = Math.max(3, 10 - Math.floor(luck / 3));
+    if (bigHit || u.stats.luckPity >= pityAt) {
       if (!bigHit) {
         const mat = Math.random() < 0.3 ? 'netherite' : 'diamond';
         loot[mat] = (loot[mat] || 0) + (config.isMiningEvent() ? 4 : 2);
@@ -116,6 +118,7 @@ function miningYield(u, perfect) {
   }
   for (const [k, v] of Object.entries(loot)) {
     u.inventory.materials[k] = (u.inventory.materials[k] || 0) + v;
+    u.stats.weekValue = (u.stats.weekValue || 0) + (config.materialValue[k] || 0) * v;
   }
   return { loot };
 }
@@ -192,6 +195,7 @@ function enchantItem(u, kind, itemIndex, bookIndex) {
   if (!item || !book) return { error: 'Item or book not found.' };
   if (book.type === 'durability') {
     if (typeof item.maxDurability !== 'number') return { error: 'This item has no durability.' };
+    item.maxDurability += config.durabilityBoostAmount;
     item.durability = item.maxDurability;
     u.inventory.books.splice(bookIndex, 1);
     return { ok: true, type: 'durability', restored: item.maxDurability };

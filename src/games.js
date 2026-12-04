@@ -27,6 +27,7 @@ function trackAction(userId, kind) {
     u.stats.weekKey = weekKey();
     u.stats.weekMines = 0;
     u.stats.weekFish = 0;
+    u.stats.weekValue = 0;
   }
   u.stats[kind === 'mine' ? 'weekMines' : 'weekFish'] = (u.stats[kind === 'mine' ? 'weekMines' : 'weekFish'] || 0) + 1;
   eco.save(u);
@@ -41,7 +42,7 @@ function betFrom(raw, id, min, max) {
 
 // ---------- Slots ----------
 commands.slots = async (msg, args) => {
-  const bet = betFrom(args[0], msg.author.id, 100, 20000);
+  const bet = betFrom(args[0], msg.author.id, 100, Infinity);
   if (!bet) return msg.reply({ content: 'Usage: `.slots amount|all` (100–20000)' });
   if (!eco.takeCash(msg.author.id, bet, 'slots', 'bet')) return msg.reply({ content: 'Not enough cash.' });
   const icons = ['🍒', '🍋', '🔔', '⭐', '💎'];
@@ -57,7 +58,7 @@ commands.slots = async (msg, args) => {
 
 // ---------- Dice ----------
 commands.dice = async (msg, args) => {
-  const bet = betFrom(args[0], msg.author.id, 100, 10000);
+  const bet = betFrom(args[0], msg.author.id, 100, Infinity);
   if (!bet) return msg.reply({ content: 'Usage: `.dice amount|all` (100–10000)' });
   if (!eco.takeCash(msg.author.id, bet, 'dice', 'bet')) return msg.reply({ content: 'Not enough cash.' });
   const you = randInt(1, 6), bot = randInt(1, 6);
@@ -71,7 +72,7 @@ commands.dice = async (msg, args) => {
 // ---------- Roulette ----------
 commands.roulette = async (msg, args) => {
   const choice = (args[0] || '').toLowerCase();
-  const bet = betFrom(args[1], msg.author.id, 100, 10000);
+  const bet = betFrom(args[1], msg.author.id, 100, Infinity);
   const isNumber = /^\d{1,2}$/.test(choice) && Number(choice) <= 36;
   if ((!['red', 'black'].includes(choice) && !isNumber) || !bet) {
     return msg.reply({ content: 'Usage: `.roulette red|black|number amount|all`' });

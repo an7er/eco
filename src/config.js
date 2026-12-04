@@ -55,7 +55,9 @@ module.exports = {
   repairCost: { copper: 3, iron: 4, gold: 5, diamond: 5, netherite: 6 },
   craftCost: { diamond: 300, netherite: 500 },
   durabilityBoostAmount: 20,
-  durabilityBoostCost: { copper: 2000, iron: 3500, gold: 3500, diamond: 7000, netherite: 12000 },
+  durabilityBoostCost: { copper: 2000, iron: 3500, gold: 3500, diamond: 25000, netherite: 40000 },
+  weeklyPrize: 95000,
+  weekendTaxMinBank: 10000,
   miningEventDays: [4, 6],
   forceMiningEvent: process.env.FORCE_MINING_EVENT === undefined ? null : process.env.FORCE_MINING_EVENT === '1',
 

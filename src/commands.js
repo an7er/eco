@@ -56,12 +56,12 @@ commands.help = async (msg) => {
   const e = baseEmbed('📖 Economy Bot Commands',
     `**Core:** \`.balance\`/\`.bal\` [@user] \`.daily\` \`.work\` \`.donate @user amt\` \`.leaderboard\`/\`.lb\` \`.stats\` \`.history\`\n` +
     `**Earn:** \`.beg\` \`.fish\` \`.mine\` \`.crime\` \`.rob @user\` \`.bankrob @user\` \`.quest\` \`.streak flag|box\` \`.voice\`\n` +
-    `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` \`.duel @user amt\` \`.lottery buy|draw\`\n` +
+    `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` (100$+) \`.duel @user amt\` \`.lottery buy|draw\`\n` +
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.tax %\` (admin), \`.treasury\`\n` +
     `**Shop:** \`.shop\` \`.buy name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
     `**Gear:** \`.equip axe|rod name|#\` \`.repair name|#\` \`.durability axe name|#\` \`.combine # #\` \`.upgrade axe|rod name|#\` \`.enchant kind item book\` \`.open\` \`.inv\`\n` +
     `**Passive:** \`.collect\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
-    `**Games:** \`.slots amt\` \`.dice amt\` \`.roulette red|black|num amt\` \`.rps @user move amt\` \`.flagquiz\` \`.treasure\` \`.raid\` \`.petbattle @user amt\`\n` +
+    `**Games:** \`.slots amt\` \`.dice amt\` \`.roulette red|black|num amt\` \`.rps @user move amt\` \`.flagquiz\` \`.treasure\` \`.raid\` \`.petbattle @user amt\` \`.minelb\`\n` +
     `**Weekly:** \`.tournament\` \`.tournamentpay\` (admin) · **Auction:** \`.auction kind # price\` \`.auctions\` \`.bid # amount\`\n` +
     `**Other:** \`.say [channel] message\` (admin) \`.ask question\` \`.notify\` \`.help\``,
     0x5865f2);
@@ -383,7 +383,7 @@ commands.gamble = async (msg, args) => {
   const raw = (args[0] || '').toLowerCase();
   const isAll = raw === 'all';
   const amt = isAll ? eco.get(msg.author.id).cash : parseInt(raw);
-  if (!amt || amt < config.gambleMinBet || (!isAll && amt > config.gambleMaxBet)) {
+  if (!amt || amt < config.gambleMinBet) {
     return replies.err(msg, `Usage: \`.gamble amount|all\` (${money(config.gambleMinBet)}–${money(config.gambleMaxBet)})`);
   }
   if (!eco.takeCash(msg.author.id, amt, 'bet', 'gamble')) return replies.err(msg, 'Not enough cash.');

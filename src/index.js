@@ -7,10 +7,11 @@ const eco = require('./economy');
 const drops = require('./drops');
 const { commands, replies } = require('./commands');
 const games = require('./games');
+const weekly = require('./weekly');
 const { startPanel } = require('./panel');
 const { trackReplies, rememberShopMessage, clearShopMessages } = require('./cleanup');
 
-Object.assign(commands, games.commands);
+Object.assign(commands, games.commands, weekly.commands);
 
 const client = new Client({
   intents: [
@@ -156,6 +157,8 @@ client.once(Events.ClientReady, (c) => {
   });
   drops.start(client);
   startPanel(client);
+  weekly.tick(client).catch(err => console.error('Weekly job failed:', err));
+  setInterval(() => weekly.tick(client).catch(err => console.error('Weekly job failed:', err)), 10 * 60 * 1000).unref();
 });
 
 if (!config.token) {
