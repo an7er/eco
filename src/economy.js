@@ -5,7 +5,30 @@ const { money } = require('./utils');
 function get(id) { return db.getUser(id); }
 function save(u) { db.saveUser(u); }
 
-function addCash(id, amount, type = 'earn', note = '') {
+// ---------- Treasury / central bank settings ----------
+function getBankMode() {
+  const mode = db.getSetting('bank_mode');
+  return ['hybrid', 'strict', 'overdraft'].includes(mode) ? mode : 'hybrid';
+}
+
+function setBankMode(mode) {
+  if (!['hybrid', 'strict', 'overdraft'].includes(mode)) return false;
+  db.setSetting('bank_mode', mode);
+  return true;
+}
+
+function getOverdraftLimit() {
+  const v = parseInt(db.getSetting('cfg_bankOverdraftLimit'));
+  return Number.isFinite(v) ? v : config.bankOverdraftLimit;
+}
+
+function getTargetReserve() {
+  const v = parseInt(db.getSetting('cfg_bankTargetReserve'));
+  return Number.isFinite(v) ? v : config.bankTargetReserve;
+}
+
+// ---------- Raw wallet operations (no treasury movement) ----------
+function credit(id, amount, type = 'earn', note = '') {
   const u = get(id);
   u.cash += amount;
   if (amount > 0) u.stats.earned += amount;
@@ -15,7 +38,7 @@ function addCash(id, amount, type = 'earn', note = '') {
   return u.cash;
 }
 
-function takeCash(id, amount, type = 'spend', note = '') {
+function debit(id, amount, type = 'spend', note = '') {
   const u = get(id);
   if (u.cash < amount) return false;
   u.cash -= amount;
@@ -25,13 +48,89 @@ function takeCash(id, amount, type = 'spend', note = '') {
   return true;
 }
 
+// ---------- Can the bank pay? ----------
+function canPay(amount, essential = false) {
+  if (amount <= 0) return true;
+  const mode = getBankMode();
+  const reserve = db.getTreasury();
+  if (reserve >= amount) return true;
+  const limit = getOverdraftLimit();
+  if (mode === 'overdraft') return reserve - amount >= -limit;
+  if (mode === 'hybrid' && essential) return reserve - amount >= -limit;
+  return false;
+}
+
+// Pay a user FROM the treasury. Returns { ok, paid, reason }.
+function pay(id, amount, type = 'earn', note = '', opts = {}) {
+  amount = Math.floor(Number(amount) || 0);
+  if (amount <= 0) return { ok: true, paid: 0 };
+  const essential = !!opts.essential;
+  if (!canPay(amount, essential)) return { ok: false, paid: 0, reason: 'reserve' };
+  db.addToTreasury(-amount, `payout:${type}${note ? ':' + note : ''}`);
+  credit(id, amount, type, note);
+  return { ok: true, paid: amount };
+}
+
+function payEssential(id, amount, type = 'earn', note = '') {
+  return pay(id, amount, type, note, { essential: true });
+}
+
+// Pay as much as the bank can safely afford (never overdrafts for non-essential).
+function payCapped(id, amount, type = 'earn', note = '', opts = {}) {
+  amount = Math.floor(Number(amount) || 0);
+  if (amount <= 0) return { ok: true, paid: 0 };
+  if (canPay(amount, !!opts.essential)) return pay(id, amount, type, note, opts);
+  const mode = getBankMode();
+  const reserve = db.getTreasury();
+  const limit = getOverdraftLimit();
+  let available;
+  if (mode === 'overdraft' || (mode === 'hybrid' && opts.essential)) {
+    available = Math.max(0, reserve + limit);
+  } else {
+    available = Math.max(0, reserve);
+  }
+  const paid = Math.min(amount, available);
+  if (paid <= 0) return { ok: false, paid: 0, reason: 'reserve' };
+  return pay(id, paid, type, note, opts);
+}
+
+// Take money FROM a user and move it TO the treasury.
+function collect(id, amount, type = 'spend', note = '') {
+  amount = Math.floor(Number(amount) || 0);
+  if (amount <= 0) return true;
+  const u = get(id);
+  if (u.cash < amount) return false;
+  u.cash -= amount;
+  u.stats.spent += amount;
+  save(u);
+  db.addToTreasury(amount, `collect:${type}${note ? ':' + note : ''}`);
+  db.addTransaction(id, type, -amount, note);
+  return true;
+}
+
+// Backwards-compatible wrappers. addCash/takeCash now route through the treasury.
+function addCash(id, amount, type = 'earn', note = '') {
+  const res = pay(id, amount, type, note);
+  return res.ok ? get(id).cash : false;
+}
+
+function takeCash(id, amount, type = 'spend', note = '') {
+  return collect(id, amount, type, note);
+}
+
+// Player-to-player transfer — neutral for the money supply.
 function transfer(from, to, amount) {
+  if (!amount || amount <= 0) return false;
   const a = get(from);
   if (a.cash < amount) return false;
   a.cash -= amount;
   save(a);
-  addCash(to, amount, 'donate', `from ${from}`);
+  const b = get(to);
+  b.cash += amount;
+  b.stats.earned += amount;
+  save(b);
   db.addTransaction(from, 'donate', -amount, `to ${to}`);
+  db.addTransaction(to, 'donate', amount, `from ${from}`);
   return true;
 }
 
@@ -101,6 +200,42 @@ function getTreasury() { return db.getTreasury(); }
 function addToTreasury(amount, note) { db.addToTreasury(amount, note); }
 function takeFromTreasury(amount, note) { return db.takeFromTreasury(amount, note); }
 
+function moneySupply() {
+  const row = db.db.prepare('SELECT COALESCE(SUM(cash),0) AS cash, COALESCE(SUM(bank),0) AS bank, COUNT(*) AS players FROM users').get();
+  return {
+    treasury: getTreasury(),
+    cash: row.cash,
+    bank: row.bank,
+    players: row.players,
+    total: getTreasury() + row.cash + row.bank
+  };
+}
+
+// Dynamic sell price: 100% at/above target reserve, down to 50% when the bank is empty.
+function sellMultiplier() {
+  const target = getTargetReserve();
+  if (!target || target <= 0) return 1;
+  const reserve = getTreasury();
+  return Math.max(0.5, Math.min(1, 0.5 + 0.5 * (reserve / target)));
+}
+
+// Betting guard: the bank must be able to cover the maximum possible win once the bet is in.
+function canCoverBet(bet, maxMult) {
+  if (getBankMode() === 'overdraft') return true;
+  const gross = Math.floor(bet * maxMult);
+  return getTreasury() + bet >= gross;
+}
+
+// Admin "set balance": route the difference through the treasury so the money supply stays honest.
+function adminSetCash(id, amount) {
+  const target = Math.max(0, Math.floor(Number(amount) || 0));
+  const u = get(id);
+  const diff = target - u.cash;
+  if (diff === 0) return { ok: true };
+  if (diff > 0) return pay(id, diff, 'admin', 'admin set');
+  return collect(id, -diff, 'admin', 'admin set') ? { ok: true } : { ok: false };
+}
+
 function inJail(u) { return u.jailUntil > Date.now(); }
 
 function jail(u, ms) {
@@ -111,8 +246,10 @@ function jail(u, ms) {
 function hasInsurance(u) { return u.insuranceUntil > Date.now(); }
 
 module.exports = {
-  get, save, addCash, takeCash, transfer, deposit, withdraw,
+  get, save, credit, debit, addCash, takeCash, pay, payEssential, payCapped, collect,
+  canPay, canCoverBet, transfer, deposit, withdraw,
   onCooldown, setCooldown, netWorth, leaderboard, taxAll,
-  getTreasury, addToTreasury, takeFromTreasury,
+  getTreasury, addToTreasury, takeFromTreasury, moneySupply, sellMultiplier,
+  getBankMode, setBankMode, getOverdraftLimit, getTargetReserve, adminSetCash,
   inJail, jail, hasInsurance, money
 };

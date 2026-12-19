@@ -60,7 +60,14 @@ module.exports = {
   weeklyPrize: 95000,
   weekendTaxMinBank: 10000,
   miningEventDays: [4, 6],
+  fishingEventDays: [4, 6],
+  eventMultiplierDefault: 2,
   forceMiningEvent: process.env.FORCE_MINING_EVENT === undefined ? null : process.env.FORCE_MINING_EVENT === '1',
+
+  // Closed-loop treasury (central bank)
+  treasurySeed: 1000000,
+  bankOverdraftLimit: 100000,
+  bankTargetReserve: 1000000,
 
   // Virtual weed farm game
   weed: {
@@ -88,10 +95,73 @@ module.exports = {
   }
 };
 
-function isMiningEvent() {
+// Runtime event overrides set by the admin panel / .event command.
+// { active: boolean, until: timestamp|null } — until=null means "no auto-expiry".
+const runtimeEvents = { mining: null, fishing: null };
+
+function overrideValue(ov) {
+  if (!ov) return null;
+  if (ov.until && Date.now() >= ov.until) return null;
+  return ov.active;
+}
+
+function setRuntimeEvent(kind, active, until = null, multiplier = null) {
   const cfg = module.exports;
+  const next = active === null || active === undefined ? null : { active: !!active, until: until || null };
+  if (kind === 'mining' || kind === 'all') runtimeEvents.mining = next;
+  if (kind === 'fishing' || kind === 'all') runtimeEvents.fishing = next;
+  if (multiplier !== null && multiplier !== undefined) cfg.eventMultiplier = Math.max(1, Number(multiplier) || cfg.eventMultiplierDefault);
+  return module.exports;
+}
+
+function eventExpired() {
+  const now = Date.now();
+  let changed = false;
+  for (const kind of ['mining', 'fishing']) {
+    const ov = runtimeEvents[kind];
+    if (ov && ov.until && now >= ov.until) {
+      runtimeEvents[kind] = null;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function isMiningEvent() {
+  eventExpired();
+  const cfg = module.exports;
+  const ov = overrideValue(runtimeEvents.mining);
+  if (ov !== null) return ov;
   if (cfg.forceMiningEvent !== null) return cfg.forceMiningEvent;
   return cfg.miningEventDays.includes(new Date().getDay());
 }
 
+function isFishingEvent() {
+  eventExpired();
+  const cfg = module.exports;
+  const ov = overrideValue(runtimeEvents.fishing);
+  if (ov !== null) return ov;
+  if (cfg.forceMiningEvent !== null) return cfg.forceMiningEvent;
+  return cfg.fishingEventDays.includes(new Date().getDay());
+}
+
+function eventMultiplier(kind) {
+  const active = kind === 'fish' ? isFishingEvent() : isMiningEvent();
+  return active ? (Number(module.exports.eventMultiplier) || module.exports.eventMultiplierDefault) : 1;
+}
+
+function getRuntimeEvents() {
+  eventExpired();
+  return {
+    mining: runtimeEvents.mining ? { ...runtimeEvents.mining } : null,
+    fishing: runtimeEvents.fishing ? { ...runtimeEvents.fishing } : null
+  };
+}
+
+module.exports.eventMultiplier = module.exports.eventMultiplierDefault;
 module.exports.isMiningEvent = isMiningEvent;
+module.exports.isFishingEvent = isFishingEvent;
+module.exports.eventMultiplierFor = eventMultiplier;
+module.exports.setRuntimeEvent = setRuntimeEvent;
+module.exports.eventExpired = eventExpired;
+module.exports.getRuntimeEvents = getRuntimeEvents;

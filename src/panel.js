@@ -2,6 +2,10 @@ const express = require('express');
 const path = require('path');
 const { EmbedBuilder } = require('discord.js');
 const config = require('./config');
+const db = require('./db');
+const eco = require('./economy');
+const events = require('./events');
+const runtime = require('./runtime');
 
 function requireAuth(req, res, next) {
   if (!config.panelPassword) return res.status(500).json({ error: 'PANEL_PASSWORD is not set' });
@@ -11,10 +15,23 @@ function requireAuth(req, res, next) {
   next();
 }
 
+// Simple in-memory rate limit for admin endpoints.
+const rateBuckets = new Map();
+function adminRateLimit(req, res, next) {
+  const ip = req.ip || 'unknown';
+  const now = Date.now();
+  let b = rateBuckets.get(ip);
+  if (!b || now - b.start > 60000) { b = { start: now, count: 0 }; rateBuckets.set(ip, b); }
+  b.count++;
+  if (b.count > 240) return res.status(429).json({ error: 'Too many requests, slow down.' });
+  next();
+}
+
 function startPanel(client) {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '1mb' }));
   app.use(express.static(path.join(__dirname, '..', 'public')));
+  app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'admin.html')));
 
   app.get('/api/channels', requireAuth, (req, res) => {
     const out = [];
@@ -89,6 +106,234 @@ function startPanel(client) {
     if (!sent) return res.status(500).json({ error: 'Send failed' });
     res.json({ ok: true, id: sent.id });
   });
+
+  // ---------- Admin API ----------
+  const admin = express.Router();
+  admin.use(requireAuth);
+  admin.use(adminRateLimit);
+
+  function userName(id) {
+    return client.users.cache.get(id)?.username || null;
+  }
+
+  admin.get('/overview', (req, res) => {
+    const ms = eco.moneySupply();
+    const since = Date.now() - 24 * 60 * 60 * 1000;
+    const flows = db.db.prepare(
+      "SELECT type, SUM(amount) AS total, COUNT(*) AS count FROM transactions WHERE time >= ? AND user != 'treasury' GROUP BY type ORDER BY ABS(total) DESC LIMIT 25"
+    ).all(since);
+    const treasuryFlow = db.db.prepare(
+      "SELECT COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END),0) AS inflow, COALESCE(SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END),0) AS outflow FROM transactions WHERE user = 'treasury' AND time >= ?"
+    ).get(since);
+    const top = db.allUsers().map(id => {
+      const u = eco.get(id);
+      return { id, name: userName(id), cash: u.cash, bank: u.bank, worth: u.cash + u.bank };
+    }).sort((a, b) => b.worth - a.worth).slice(0, 10);
+    res.json({
+      ...ms,
+      mode: eco.getBankMode(),
+      overdraftLimit: eco.getOverdraftLimit(),
+      targetReserve: eco.getTargetReserve(),
+      sellMultiplier: eco.sellMultiplier(),
+      events: events.state(),
+      flows,
+      treasuryFlow,
+      top
+    });
+  });
+
+  admin.get('/events', (req, res) => res.json(events.state()));
+
+  admin.post('/events', (req, res) => {
+    const { kind = 'all', mode, minutes = 0, multiplier = null } = req.body || {};
+    const mult = multiplier === '' || multiplier === null || multiplier === undefined ? null : Number(multiplier);
+    const result = events.set(kind, mode, minutes, mult);
+    if (!result.ok) return res.status(400).json({ error: result.error });
+    db.logAdmin('panel', 'event', `${kind} ${mode} minutes=${minutes} mult=${mult ?? ''}`);
+    res.json(result.state);
+  });
+
+  admin.get('/treasury', (req, res) => {
+    const ledger = db.db.prepare("SELECT * FROM transactions WHERE user = 'treasury' ORDER BY id DESC LIMIT 80").all();
+    res.json({
+      treasury: eco.getTreasury(),
+      mode: eco.getBankMode(),
+      overdraftLimit: eco.getOverdraftLimit(),
+      targetReserve: eco.getTargetReserve(),
+      sellMultiplier: eco.sellMultiplier(),
+      supply: eco.moneySupply(),
+      ledger
+    });
+  });
+
+  admin.post('/treasury', (req, res) => {
+    const body = req.body || {};
+    const action = body.action;
+    const amount = Math.floor(Number(body.amount) || 0);
+    if (action === 'add' || action === 'remove') {
+      if (amount <= 0) return res.status(400).json({ error: 'Amount must be positive.' });
+      if (action === 'add') db.addToTreasury(amount, 'panel bank add');
+      else if (!db.takeFromTreasury(amount, 'panel bank remove')) return res.status(400).json({ error: 'Treasury does not have that much.' });
+      db.logAdmin('panel', 'treasury_' + action, `amount=${amount}`);
+      return res.json({ ok: true, treasury: eco.getTreasury() });
+    }
+    if (action === 'pay') {
+      const userId = String(body.userId || '').trim();
+      if (!userId || amount <= 0) return res.status(400).json({ error: 'Missing user or amount.' });
+      if (!/^\d{5,25}$/.test(userId)) return res.status(400).json({ error: 'Invalid user ID.' });
+      const result = eco.pay(userId, amount, 'treasury', 'panel payout');
+      if (!result.ok) return res.status(400).json({ error: 'Treasury does not have enough reserve.' });
+      db.logAdmin('panel', 'treasury_pay', `user=${userId} amount=${amount}`);
+      return res.json({ ok: true, treasury: eco.getTreasury() });
+    }
+    if (action === 'mode') {
+      if (!eco.setBankMode(body.mode)) return res.status(400).json({ error: 'Mode must be hybrid, strict or overdraft.' });
+      db.logAdmin('panel', 'bank_mode', body.mode);
+      return res.json({ ok: true, mode: eco.getBankMode() });
+    }
+    if (action === 'limit' || action === 'target') {
+      const key = action === 'limit' ? 'bankOverdraftLimit' : 'bankTargetReserve';
+      const result = runtime.set(key, amount);
+      if (!result.ok) return res.status(400).json({ error: result.error });
+      db.logAdmin('panel', 'bank_' + action, String(amount));
+      return res.json({ ok: true, value: result.value });
+    }
+    res.status(400).json({ error: 'Unknown treasury action.' });
+  });
+
+  admin.get('/economy', (req, res) => {
+    res.json({
+      settings: runtime.describe(),
+      shop: db.getShop(),
+      materialValue: config.materialValue,
+      prices: Object.fromEntries(Object.keys(config.materialValue).map(k => [k, {
+        base: config.materialValue[k],
+        now: Math.max(1, Math.round(config.materialValue[k]
+          * config.eventMultiplierFor(['fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'].includes(k) ? 'fish' : 'mine')
+          * eco.sellMultiplier()))
+      }])),
+      sellMultiplier: eco.sellMultiplier(),
+      eventMultiplier: config.eventMultiplier,
+      events: events.state()
+    });
+  });
+
+  admin.post('/economy', (req, res) => {
+    const body = req.body || {};
+    if (body.action === 'shop') {
+      const name = String(body.name || '');
+      const price = Math.floor(Number(body.price) || 0);
+      if (!name || price <= 0) return res.status(400).json({ error: 'Missing item or invalid price.' });
+      const item = db.getShop().find(i => i.name === name);
+      if (!item) return res.status(404).json({ error: 'Shop item not found.' });
+      db.setShopItem(item.name, price, item.type, item.data);
+      db.logAdmin('panel', 'shop_price', `${name}=${price}`);
+      return res.json({ ok: true });
+    }
+    if (body.action === 'setting') {
+      const result = runtime.set(String(body.key || ''), body.value);
+      if (!result.ok) return res.status(400).json({ error: result.error });
+      db.logAdmin('panel', 'econ_set', `${body.key}=${result.value}`);
+      return res.json({ ok: true, value: result.value });
+    }
+    res.status(400).json({ error: 'Unknown economy action.' });
+  });
+
+  admin.get('/players', (req, res) => {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const rows = db.allUsers().map(id => {
+      const u = eco.get(id);
+      const name = userName(id);
+      return {
+        id, name,
+        cash: u.cash, bank: u.bank, worth: u.cash + u.bank,
+        mines: u.stats.weekMines || 0, fish: u.stats.weekFish || 0,
+        jailUntil: u.jailUntil || 0,
+        cooldownKeys: Object.keys(u.cooldowns || {}).length
+      };
+    });
+    const filtered = q
+      ? rows.filter(r => r.id.includes(q) || (r.name || '').toLowerCase().includes(q))
+      : rows;
+    filtered.sort((a, b) => b.worth - a.worth);
+    res.json(filtered.slice(0, 100));
+  });
+
+  admin.post('/player', (req, res) => {
+    const body = req.body || {};
+    const userId = String(body.userId || '').trim();
+    const amount = Math.floor(Number(body.amount) || 0);
+    if (!/^\d{5,25}$/.test(userId)) return res.status(400).json({ error: 'Invalid user ID.' });
+    const action = body.action;
+    if (action === 'give' || action === 'take') {
+      if (amount <= 0) return res.status(400).json({ error: 'Amount must be positive.' });
+      if (action === 'give') {
+        const result = eco.pay(userId, amount, 'admin', 'panel give');
+        if (!result.ok) return res.status(400).json({ error: 'Treasury does not have enough reserve.' });
+      } else if (!eco.collect(userId, amount, 'admin', 'panel take')) {
+        return res.status(400).json({ error: 'User does not have that much cash.' });
+      }
+      db.logAdmin('panel', 'player_' + action, `user=${userId} amount=${amount}`);
+      return res.json({ ok: true, cash: eco.get(userId).cash });
+    }
+    if (action === 'resetcooldown') {
+      const u = eco.get(userId);
+      u.cooldowns = {};
+      eco.save(u);
+      db.logAdmin('panel', 'player_resetcooldown', `user=${userId}`);
+      return res.json({ ok: true });
+    }
+    if (action === 'jail' || action === 'unjail') {
+      const u = eco.get(userId);
+      const minutes = Math.max(1, Math.floor(Number(body.minutes) || 5));
+      u.jailUntil = action === 'jail' ? Date.now() + minutes * 60000 : 0;
+      eco.save(u);
+      db.logAdmin('panel', 'player_' + action, `user=${userId} minutes=${minutes}`);
+      return res.json({ ok: true });
+    }
+    res.status(400).json({ error: 'Unknown player action.' });
+  });
+
+  admin.post('/announce', async (req, res) => {
+    const { channelId, title, message, color } = req.body || {};
+    if (!channelId || !message) return res.status(400).json({ error: 'Missing channel or message.' });
+    const ch = await client.channels.fetch(channelId).catch(() => null);
+    if (!ch || typeof ch.send !== 'function') return res.status(400).json({ error: 'Bad channel.' });
+    const col = Number.isFinite(Number(color)) ? Number(color) : 0xf0b232;
+    const embed = new EmbedBuilder()
+      .setTitle((title || '📣 Announcement').slice(0, 256))
+      .setDescription(String(message).slice(0, 4000))
+      .setColor(col)
+      .setTimestamp();
+    const sent = await ch.send({ embeds: [embed] }).catch(() => null);
+    if (!sent) return res.status(500).json({ error: 'Send failed.' });
+    db.logAdmin('panel', 'announce', `channel=${channelId} title=${title || ''}`);
+    res.json({ ok: true, id: sent.id });
+  });
+
+  admin.get('/logs', (req, res) => {
+    res.json({
+      admin: db.getAdminLog(100),
+      transactions: db.db.prepare('SELECT * FROM transactions ORDER BY id DESC LIMIT 100').all()
+    });
+  });
+
+  admin.get('/backup', (req, res) => {
+    const users = db.allUsers().map(id => eco.get(id));
+    const settings = {};
+    for (const row of db.db.prepare('SELECT key, value FROM settings').all()) settings[row.key] = row.value;
+    db.logAdmin('panel', 'backup_export', `users=${users.length}`);
+    res.setHeader('Content-Disposition', `attachment; filename="economy-backup-${new Date().toISOString().slice(0, 10)}.json"`);
+    res.json({
+      generatedAt: new Date().toISOString(),
+      treasury: eco.getTreasury(),
+      users,
+      shop: db.getShop(),
+      settings
+    });
+  });
+
+  app.use('/api/admin', admin);
 
   const port = process.env.PORT || 3000;
   const server = app.listen(port, () => console.log(`[panel] chat control open on port ${port}`));

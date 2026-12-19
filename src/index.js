@@ -8,6 +8,8 @@ const drops = require('./drops');
 const { commands, replies } = require('./commands');
 const games = require('./games');
 const weekly = require('./weekly');
+const events = require('./events');
+const runtime = require('./runtime');
 const { startPanel } = require('./panel');
 const { trackReplies, rememberShopMessage, clearShopMessages } = require('./cleanup');
 
@@ -76,11 +78,11 @@ setInterval(() => {
     const mins = (now - s.start) / 60000;
     if (mins >= 30 && !s.claimed30) {
       s.claimed30 = true;
-      eco.addCash(id, config.voice30, 'voice', '30 min in voice');
+      eco.payCapped(id, config.voice30, 'voice', '30 min in voice');
     }
     if (mins >= 60 && !s.claimed60) {
       s.claimed60 = true;
-      eco.addCash(id, config.voice60, 'voice', '60 min in voice');
+      eco.payCapped(id, config.voice60, 'voice', '60 min in voice');
     }
   }
 }, 30000).unref();
@@ -158,6 +160,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 client.once(Events.ClientReady, (c) => {
   console.log(`Logged in as ${c.user.tag}`);
+  runtime.load();
+  events.load();
+  setInterval(() => events.tick(), 60 * 1000).unref();
   drops.setNotifier(async (embed, type, channelName) => {
     for (const id of db.allUsers()) {
       if (!eco.get(id).notify) continue;

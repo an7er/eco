@@ -288,13 +288,14 @@ async function handleMessage(message) {
     }
   }
   const wu = eco.get(winner.id);
+  const dropPay = eco.payCapped(winner.id, amount, 'drop', `${type} drop claim`);
+  const won = dropPay.ok ? dropPay.paid : 0;
   wu.stats[streakKey] = (wu.stats[streakKey] || 0) + 1;
-  wu.stats[totalKey] = (wu.stats[totalKey] || 0) + amount;
+  wu.stats[totalKey] = (wu.stats[totalKey] || 0) + won;
   wu.stats[isFlag ? 'boxStreak' : 'flagStreak'] = 0;
   wu.stats[isFlag ? 'boxStreakTotal' : 'flagStreakTotal'] = 0;
   wu.stats.dropsClaimed = (wu.stats.dropsClaimed || 0) + 1;
   eco.save(wu);
-  eco.addCash(winner.id, amount, 'drop', `${type} drop claim`);
 
   const channel = await client.channels.fetch(activeDrop.channelId).catch(() => null);
   const oldMsg = channel ? await channel.messages.fetch(activeDrop.messageId).catch(() => null) : null;
@@ -306,7 +307,7 @@ async function handleMessage(message) {
     ? `was first to type \`.${country.names[0]}\``
     : 'claimed the code';
   const embed = baseEmbed('✅ Claimed!',
-    `<@${winner.id}> ${how} and won **${money(amount)}**!\n${streakLine}`,
+    `<@${winner.id}> ${how} and won **${money(won)}**!${won < amount ? ' (bank reserve was low)' : ''}\n${streakLine}`,
     0x23a55a
   ).setThumbnail(isFlag ? flagImage(country) : PIRATE_GIF);
   const popup = channel ? await channel.send({ embeds: [embed] }).catch(() => null) : null;

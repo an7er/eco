@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EconomyBot — Admin Panel</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Roboto,Arial,sans-serif;background:#313338;color:#dbdee1}
+  a{color:#00a8fc}
+  #login{position:fixed;inset:0;background:#1e1f22;display:flex;align-items:center;justify-content:center;z-index:20}
+  .card{background:#313338;padding:28px;border-radius:10px;width:340px;box-shadow:0 8px 30px #0008}
+  .card h1{margin:0 0 6px;font-size:20px;color:#f2f3f5}
+  .card p{margin:0 0 18px;font-size:13px;color:#949ba4}
+  input,textarea,select,button{font-family:inherit;font-size:14px}
+  .card input{width:100%;padding:10px;border-radius:5px;border:1px solid #1e1f22;background:#1e1f22;color:#fff;margin-bottom:12px}
+  .primary{padding:9px 14px;border:0;border-radius:5px;background:#5865f2;color:#fff;font-weight:600;cursor:pointer}
+  .primary:hover{filter:brightness(1.15)}
+  .green{background:#23a55a}
+  .red{background:#da373c}
+  .grey{background:#4e5058}
+  .small{padding:5px 9px;font-size:12px}
+  #app{display:none}
+  header{background:#1e1f22;padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header h1{font-size:17px;margin:0;color:#f2f3f5}
+  header .pill{background:#2b2d31;border-radius:999px;padding:4px 10px;font-size:12px;color:#b5bac1}
+  nav{display:flex;gap:4px;padding:10px 18px 0;background:#2b2d31;flex-wrap:wrap}
+  nav button{background:none;border:0;color:#949ba4;padding:9px 14px;border-radius:6px 6px 0 0;cursor:pointer;font-weight:600}
+  nav button:hover{background:#35373c;color:#dbdee1}
+  nav button.active{background:#313338;color:#f2f3f5}
+  main{padding:18px;max-width:1200px;margin:0 auto}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+  .stat{background:#2b2d31;border-radius:8px;padding:14px}
+  .stat .label{font-size:12px;color:#949ba4;text-transform:uppercase;letter-spacing:.5px}
+  .stat .value{font-size:21px;font-weight:700;color:#f2f3f5;margin-top:4px}
+  .stat .sub{font-size:12px;color:#949ba4;margin-top:4px}
+  section{display:none}
+  section.active{display:block}
+  .panel{background:#2b2d31;border-radius:8px;padding:14px 16px;margin-bottom:16px}
+  .panel h2{margin:0 0 12px;font-size:15px;color:#f2f3f5}
+  .panel h3{margin:14px 0 8px;font-size:13px;color:#b5bac1;text-transform:uppercase;letter-spacing:.5px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+  .row label{font-size:12px;color:#b5bac1}
+  input[type=text],input[type=number],input[type=password],select,textarea{background:#1e1f22;border:1px solid #404249;color:#fff;border-radius:5px;padding:8px 10px}
+  textarea{width:100%;min-height:110px;resize:vertical}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #35373c}
+  th{color:#949ba4;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+  td.num,th.num{text-align:right}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700}
+  .on{background:#1f5135;color:#57f287}
+  .off{background:#4e5058;color:#dbdee1}
+  .warn{background:#5c4412;color:#f0b232}
+  .muted{color:#949ba4;font-size:12px}
+  #toast{position:fixed;right:18px;bottom:18px;background:#1e1f22;border:1px solid #404249;border-radius:8px;padding:11px 14px;display:none;z-index:30;max-width:360px}
+  #toast.err{border-color:#da373c;color:#ff9a9a}
+  #toast.ok{border-color:#23a55a;color:#a5f3c4}
+  .flex-between{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  code{background:#1e1f22;padding:1px 5px;border-radius:4px;font-size:12px}
+  @media(max-width:700px){main{padding:12px}.card{width:90%}}
+</style>
+</head>
+<body>
+<div id="login">
+  <div class="card">
+    <h1>⚔️ Admin Panel</h1>
+    <p>Enter the panel password to control the economy.</p>
+    <input id="pw" type="password" placeholder="Password">
+    <button class="primary" id="unlock" style="width:100%">Unlock</button>
+  </div>
+</div>
+
+<div id="app">
+  <header>
+    <h1>⚔️ EconomyBot Admin</h1>
+    <span class="pill" id="hdrTreasury">Treasury —</span>
+    <span class="pill" id="hdrSupply">Money supply —</span>
+    <span class="pill" id="hdrMode">Mode —</span>
+    <span class="pill" id="hdrEvents">Events —</span>
+    <button class="primary small" id="refresh" style="margin-left:auto">↻ Refresh</button>
+    <button class="grey small" id="backup">⬇ Backup</button>
+  </header>
+  <nav id="tabs">
+    <button data-tab="overview" class="active">Overview</button>
+    <button data-tab="events">Events</button>
+    <button data-tab="treasury">Treasury</button>
+    <button data-tab="economy">Economy</button>
+    <button data-tab="players">Players</button>
+    <button data-tab="announce">Announce</button>
+    <button data-tab="logs">Logs</button>
+  </nav>
+  <main>
+    <section id="tab-overview" class="active">
+      <div class="grid" id="overviewCards"></div>
+      <div class="panel">
+        <h2>Last 24 hours — player flows</h2>
+        <div id="flowsBox" class="muted">Loading…</div>
+      </div>
+      <div class="panel">
+        <h2>Richest players</h2>
+        <div id="topBox" class="muted">Loading…</div>
+      </div>
+      <div class="panel">
+        <h2>Events at a glance</h2>
+        <div id="eventsQuick"></div>
+      </div>
+    </section>
+
+    <section id="tab-events">
+      <div class="panel">
+        <h2>🎉 Events</h2>
+        <p class="muted">Turn double mining / fishing on or off instantly. <b>Auto</b> follows the weekly schedule (Thursday &amp; Saturday). <b>On</b> forces the event; add minutes to auto-end it. The multiplier applies to mined materials, fish, and sell prices.</p>
+        <div id="eventsStatus"></div>
+        <h3>Multiplier &amp; timer</h3>
+        <div class="row">
+          <label>Multiplier ×</label><input id="evMult" type="number" min="1" max="20" value="2" style="width:90px">
+          <label>Duration (minutes, 0 = no auto-end)</label><input id="evMinutes" type="number" min="0" value="0" style="width:120px">
+        </div>
+        <h3>Mining event</h3>
+        <div class="row">
+          <button class="primary green" data-ev="mining" data-mode="on">On</button>
+          <button class="primary red" data-ev="mining" data-mode="off">Off</button>
+          <button class="grey" data-ev="mining" data-mode="auto">Auto schedule</button>
+        </div>
+        <h3>Fishing event</h3>
+        <div class="row">
+          <button class="primary green" data-ev="fishing" data-mode="on">On</button>
+          <button class="primary red" data-ev="fishing" data-mode="off">Off</button>
+          <button class="grey" data-ev="fishing" data-mode="auto">Auto schedule</button>
+        </div>
+        <h3>Both</h3>
+        <div class="row">
+          <button class="primary green" data-ev="all" data-mode="on">Both On</button>
+          <button class="primary red" data-ev="all" data-mode="off">Both Off</button>
+          <button class="grey" data-ev="all" data-mode="auto">Both Auto</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-treasury">
+      <div class="grid" id="treasuryCards"></div>
+      <div class="panel">
+        <h2>🏦 Bank settings</h2>
+        <div class="row">
+          <label>Mode</label>
+          <select id="bankMode">
+            <option value="hybrid">Hybrid — essentials always paid, luxuries need reserve</option>
+            <option value="strict">Strict — block any payout the reserve can't cover</option>
+            <option value="overdraft">Overdraft — allow negative up to the limit</option>
+          </select>
+          <button class="primary small" id="saveMode">Save mode</button>
+        </div>
+        <div class="row">
+          <label>Overdraft limit $</label><input id="bankLimit" type="number" min="0" style="width:150px">
+          <button class="primary small" id="saveLimit">Save limit</button>
+          <label>Target reserve $</label><input id="bankTarget" type="number" min="0" style="width:150px">
+          <button class="primary small" id="saveTarget">Save target</button>
+        </div>
+        <p class="muted">Sell price multiplier scales from ×0.50 (empty bank) to ×1.00 (at target reserve) automatically.</p>
+      </div>
+      <div class="panel">
+        <h2>Add / remove / pay</h2>
+        <div class="row">
+          <input id="trAmount" type="number" min="1" placeholder="Amount" style="width:150px">
+          <button class="primary green" id="trAdd">Add to treasury</button>
+          <button class="primary red" id="trRemove">Remove from treasury</button>
+        </div>
+        <div class="row">
+          <input id="trUser" type="text" placeholder="Discord user ID" style="width:220px">
+          <input id="trPay" type="number" min="1" placeholder="Payout amount" style="width:150px">
+          <button class="primary" id="trPayBtn">Pay from treasury</button>
+        </div>
+        <p class="muted">Adding/removing is an explicit admin mint/burn. Paying moves treasury → player and is refused if the reserve can't cover it.</p>
+      </div>
+      <div class="panel">
+        <h2>Treasury ledger</h2>
+        <div id="ledgerBox" class="muted">Loading…</div>
+      </div>
+    </section>
+
+    <section id="tab-economy">
+      <div class="panel">
+        <h2>💱 Economy settings</h2>
+        <div class="row" id="settingsRow"></div>
+        <button class="primary small" id="saveSettings">Save settings</button>
+      </div>
+      <div class="panel">
+        <h2>🧾 Sell prices (current)</h2>
+        <div id="pricesBox" class="muted">Loading…</div>
+      </div>
+      <div class="panel">
+        <h2>🛒 Shop prices</h2>
+        <div id="shopBox" class="muted">Loading…</div>
+      </div>
+    </section>
+
+    <section id="tab-players">
+      <div class="panel">
+        <h2>👤 Player actions</h2>
+        <div class="row">
+          <input id="plUserId" type="text" placeholder="Discord user ID" style="width:220px">
+          <input id="plAmount" type="number" min="1" placeholder="Amount" style="width:130px">
+          <button class="primary green small" id="plGive">Give</button>
+          <button class="primary red small" id="plTake">Take</button>
+          <button class="grey small" id="plReset">Reset cooldowns</button>
+          <button class="grey small" id="plJail">Jail 5m</button>
+          <button class="grey small" id="plUnjail">Unjail</button>
+        </div>
+        <p class="muted">Give pays from the treasury; Take moves cash into the treasury.</p>
+      </div>
+      <div class="panel">
+        <h2>Players <button class="grey small" id="plLoad" style="float:right">Load / search</button></h2>
+        <div class="row"><input id="plSearch" type="text" placeholder="Search by ID or name" style="flex:1;min-width:200px"></div>
+        <div id="playersBox" class="muted">Loading…</div>
+      </div>
+    </section>
+
+    <section id="tab-announce">
+      <div class="panel">
+        <h2>📣 Announcement</h2>
+        <div class="row">
+          <label>Channel</label><select id="anChannel"><option value="">Loading…</option></select>
+        </div>
+        <div class="row"><input id="anTitle" type="text" placeholder="Title" value="📣 Announcement" style="flex:1;min-width:200px"></div>
+        <textarea id="anMessage" placeholder="Message…"></textarea>
+        <div class="row" style="margin-top:10px">
+          <label>Color</label><input id="anColor" type="text" value="#f0b232" style="width:110px">
+          <button class="primary" id="anSend">Send announcement</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-logs">
+      <div class="panel">
+        <h2>Admin actions</h2>
+        <div id="adminLogs" class="muted">Loading…</div>
+      </div>
+      <div class="panel">
+        <h2>Recent transactions</h2>
+        <div id="txLogs" class="muted">Loading…</div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="toast"></div>
+
+<script>
+let pw = localStorage.getItem('panelpw') || '';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US') + '$';
+const fmtTime = t => t ? new Date(t).toLocaleString() : '—';
+
+function toast(text, kind = 'ok') {
+  const t = $('toast');
+  t.textContent = text;
+  t.className = kind;
+  t.style.display = 'block';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 4200);
+}
+
+async function api(url, options = {}) {
+  const res = await fetch(url, { ...options, headers: { 'x-panel-password': pw, 'Content-Type': 'application/json', ...(options.headers || {}) } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+function switchTab(name) {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('active', s.id === 'tab-' + name));
+  if (name === 'overview') loadOverview();
+  if (name === 'events') loadEvents();
+  if (name === 'treasury') loadTreasury();
+  if (name === 'economy') loadEconomy();
+  if (name === 'players') loadPlayers();
+  if (name === 'announce') loadChannels();
+  if (name === 'logs') loadLogs();
+}
+
+// ---------- Overview ----------
+async function loadOverview() {
+  try {
+    const d = await api('/api/admin/overview');
+    $('hdrTreasury').textContent = 'Treasury ' + fmt(d.treasury);
+    $('hdrSupply').textContent = 'Money supply ' + fmt(d.total);
+    $('hdrMode').textContent = 'Mode ' + d.mode;
+    $('hdrEvents').textContent = `Events: mining ${d.events.mining.active ? 'ON' : 'OFF'} · fishing ${d.events.fishing.active ? 'ON' : 'OFF'} · ×${d.events.multiplier}`;
+    const reserveTone = d.treasury < 0 ? 'warn' : (d.sellMultiplier < 0.75 ? 'warn' : '');
+    $('overviewCards').innerHTML = `
+      <div class="stat"><div class="label">Treasury reserve</div><div class="value">${fmt(d.treasury)}</div><div class="sub ${reserveTone}">Sell multiplier ×${Number(d.sellMultiplier).toFixed(2)}</div></div>
+      <div class="stat"><div class="label">Money supply</div><div class="value">${fmt(d.total)}</div><div class="sub">treasury + cash + bank</div></div>
+      <div class="stat"><div class="label">Players' cash</div><div class="value">${fmt(d.cash)}</div><div class="sub">${d.players} accounts</div></div>
+      <div class="stat"><div class="label">Players' bank</div><div class="value">${fmt(d.bank)}</div><div class="sub">savings</div></div>
+      <div class="stat"><div class="label">24h inflow</div><div class="value">${fmt(d.treasuryFlow.inflow)}</div><div class="sub">to treasury</div></div>
+      <div class="stat"><div class="label">24h outflow</div><div class="value">${fmt(d.treasuryFlow.outflow)}</div><div class="sub">paid by treasury</div></div>`;
+    $('flowsBox').innerHTML = d.flows.length ? `<table><tr><th>Type</th><th class="num">Net total</th><th class="num">Count</th></tr>${
+      d.flows.map(f => `<tr><td>${esc(f.type)}</td><td class="num" style="color:${f.total >= 0 ? '#57f287' : '#ff9a9a'}">${fmt(f.total)}</td><td class="num">${f.count}</td></tr>`).join('')
+    }</table>` : '<p class="muted">No player transactions in the last 24 hours.</p>';
+    $('topBox').innerHTML = d.top.length ? `<table><tr><th>#</th><th>Player</th><th class="num">Cash</th><th class="num">Bank</th><th class="num">Net worth</th></tr>${
+      d.top.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name || '')} <span class="muted">${esc(p.id)}</span></td><td class="num">${fmt(p.cash)}</td><td class="num">${fmt(p.bank)}</td><td class="num">${fmt(p.worth)}</td></tr>`).join('')
+    }</table>` : '<p class="muted">No players yet.</p>';
+    $('eventsQuick').innerHTML = eventsTable(d.events);
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+function eventsTable(s) {
+  const row = (name, info) => {
+    const mode = info.mode === 'forced-on' ? 'FORCED ON' : info.mode === 'forced-off' ? 'FORCED OFF' : 'auto schedule';
+    const until = info.endsAt ? ` · ends ${fmtTime(info.endsAt)}` : '';
+    return `<tr><td><b>${name}</b></td><td><span class="badge ${info.active ? 'on' : 'off'}">${info.active ? 'ON' : 'OFF'}</span></td><td>${mode}${info.scheduledToday ? ' (scheduled today)' : ''}${until}</td></tr>`;
+  };
+  return `<table>${row('Mining', s.mining)}${row('Fishing', s.fishing)}<tr><td><b>Multiplier</b></td><td colspan="2">×${s.multiplier}</td></tr></table>`;
+}
+
+// ---------- Events ----------
+async function loadEvents() {
+  try {
+    const s = await api('/api/admin/events');
+    $('eventsStatus').innerHTML = eventsTable(s);
+    $('evMult').value = s.multiplier;
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function setEvent(kind, mode) {
+  try {
+    const res = await api('/api/admin/events', {
+      method: 'POST',
+      body: JSON.stringify({ kind, mode, minutes: Number($('evMinutes').value) || 0, multiplier: Number($('evMult').value) || 2 })
+    });
+    $('eventsStatus').innerHTML = eventsTable(res);
+    toast(`${kind} event → ${mode}`);
+    loadOverview();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ---------- Treasury ----------
+async function loadTreasury() {
+  try {
+    const d = await api('/api/admin/treasury');
+    $('treasuryCards').innerHTML = `
+      <div class="stat"><div class="label">Treasury</div><div class="value">${fmt(d.treasury)}</div><div class="sub">bank reserve</div></div>
+      <div class="stat"><div class="label">Money supply</div><div class="value">${fmt(d.supply.total)}</div><div class="sub">treasury + wallets</div></div>
+      <div class="stat"><div class="label">Sell multiplier</div><div class="value">×${Number(d.sellMultiplier).toFixed(2)}</div><div class="sub">based on reserve / target</div></div>
+      <div class="stat"><div class="label">Mode</div><div class="value" style="font-size:17px">${esc(d.mode)}</div><div class="sub">overdraft limit ${fmt(d.overdraftLimit)}</div></div>`;
+    $('bankMode').value = d.mode;
+    $('bankLimit').value = d.overdraftLimit;
+    $('bankTarget').value = d.targetReserve;
+    $('ledgerBox').innerHTML = d.ledger.length ? `<table><tr><th>Time</th><th>Note</th><th class="num">Amount</th></tr>${
+      d.ledger.map(t => `<tr><td>${fmtTime(t.time)}</td><td>${esc(t.note)}</td><td class="num" style="color:${t.amount >= 0 ? '#57f287' : '#ff9a9a'}">${fmt(t.amount)}</td></tr>`).join('')
+    }</table>` : '<p class="muted">No treasury transactions yet.</p>';
+    $('hdrTreasury').textContent = 'Treasury ' + fmt(d.treasury);
+    $('hdrMode').textContent = 'Mode ' + d.mode;
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function treasuryAction(payload, okText) {
+  try {
+    await api('/api/admin/treasury', { method: 'POST', body: JSON.stringify(payload) });
+    toast(okText);
+    loadTreasury();
+    loadOverview();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ---------- Economy ----------
+let econData = null;
+async function loadEconomy() {
+  try {
+    const d = await api('/api/admin/economy');
+    econData = d;
+    const labels = {
+      dailyMin: 'Daily min', dailyMax: 'Daily max', workMin: 'Work min', workMax: 'Work max',
+      gambleMinBet: 'Gamble min bet', gambleMaxBet: 'Gamble max bet', weeklyPrize: 'Weekly prize',
+      weekendTaxMinBank: 'Weekend tax min bank', bankOverdraftLimit: 'Overdraft limit',
+      bankTargetReserve: 'Target reserve', eventMultiplierDefault: 'Event multiplier default'
+    };
+    $('settingsRow').innerHTML = Object.entries(d.settings).map(([k, v]) =>
+      `<label style="display:flex;flex-direction:column;gap:4px">${esc(labels[k] || k)}<input data-setting="${esc(k)}" type="number" value="${esc(v)}" style="width:150px"></label>`
+    ).join('');
+    $('pricesBox').innerHTML = `<table><tr><th>Item</th><th class="num">Base</th><th class="num">Current</th></tr>${
+      Object.entries(d.prices).map(([k, p]) => `<tr><td>${esc(k)}</td><td class="num">${fmt(p.base)}</td><td class="num">${fmt(p.now)}</td></tr>`).join('')
+    }</table><p class="muted">Sell multiplier ×${Number(d.sellMultiplier).toFixed(2)} · event multiplier ×${d.eventMultiplier}</p>`;
+    $('shopBox').innerHTML = `<table><tr><th>Item</th><th>Type</th><th class="num">Price</th><th></th></tr>${
+      d.shop.map(i => `<tr><td>${esc(i.name)}</td><td class="muted">${esc(i.type)}</td><td class="num"><input type="number" min="1" value="${esc(i.price)}" data-shop="${esc(i.name)}" style="width:120px"></td><td><button class="primary small" data-saveshop="${esc(i.name)}">Save</button></td></tr>`).join('')
+    }</table>`;
+    document.querySelectorAll('[data-saveshop]').forEach(btn => {
+      btn.onclick = async () => {
+        const name = btn.dataset.saveshop;
+        const input = document.querySelector(`[data-shop="${CSS.escape(name)}"]`);
+        try {
+          await api('/api/admin/economy', { method: 'POST', body: JSON.stringify({ action: 'shop', name, price: Number(input.value) }) });
+          toast(`Price saved: ${name}`);
+        } catch (e) { toast(e.message, 'err'); }
+      };
+    });
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function saveSettings() {
+  try {
+    const inputs = [...document.querySelectorAll('[data-setting]')];
+    for (const input of inputs) {
+      await api('/api/admin/economy', { method: 'POST', body: JSON.stringify({ action: 'setting', key: input.dataset.setting, value: Number(input.value) }) });
+    }
+    toast('Settings saved');
+    loadEconomy();
+    loadOverview();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ---------- Players ----------
+async function loadPlayers() {
+  try {
+    const q = $('plSearch').value.trim();
+    const rows = await api('/api/admin/players?q=' + encodeURIComponent(q));
+    $('playersBox').innerHTML = rows.length ? `<table><tr><th>Player</th><th class="num">Cash</th><th class="num">Bank</th><th class="num">Worth</th><th class="num">Mines</th><th></th></tr>${
+      rows.map(p => `<tr><td>${esc(p.name || '')} <span class="muted">${esc(p.id)}</span>${p.jailUntil > Date.now() ? ' <span class="badge warn">JAILED</span>' : ''}</td><td class="num">${fmt(p.cash)}</td><td class="num">${fmt(p.bank)}</td><td class="num">${fmt(p.worth)}</td><td class="num">${p.mines}</td><td><button class="grey small" data-pick="${esc(p.id)}">Select</button></td></tr>`).join('')
+    }</table>` : '<p class="muted">No players found.</p>';
+    document.querySelectorAll('[data-pick]').forEach(btn => { btn.onclick = () => { $('plUserId').value = btn.dataset.pick; toast('Selected ' + btn.dataset.pick); }; });
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function playerAction(action, extra = {}) {
+  try {
+    const userId = $('plUserId').value.trim();
+    if (!userId) return toast('Enter or select a user ID first.', 'err');
+    await api('/api/admin/player', { method: 'POST', body: JSON.stringify({ action, userId, amount: Number($('plAmount').value), ...extra }) });
+    toast('Done: ' + action);
+    loadPlayers();
+    loadOverview();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ---------- Announce ----------
+async function loadChannels() {
+  try {
+    const list = await api('/api/channels');
+    $('anChannel').innerHTML = list.map(c => `<option value="${esc(c.id)}">${esc(c.guild)} — #${esc(c.name)}</option>`).join('') || '<option value="">No channels</option>';
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ---------- Logs ----------
+async function loadLogs() {
+  try {
+    const d = await api('/api/admin/logs');
+    $('adminLogs').innerHTML = d.admin.length ? `<table><tr><th>Time</th><th>Admin</th><th>Action</th><th>Details</th></tr>${
+      d.admin.map(a => `<tr><td>${fmtTime(a.time)}</td><td>${esc(a.admin)}</td><td>${esc(a.action)}</td><td>${esc(a.details)}</td></tr>`).join('')
+    }</table>` : '<p class="muted">No admin actions yet.</p>';
+    $('txLogs').innerHTML = d.transactions.length ? `<table><tr><th>Time</th><th>User</th><th>Type</th><th class="num">Amount</th><th>Note</th></tr>${
+      d.transactions.map(t => `<tr><td>${fmtTime(t.time)}</td><td>${esc(t.user)}</td><td>${esc(t.type)}</td><td class="num" style="color:${t.amount >= 0 ? '#57f287' : '#ff9a9a'}">${fmt(t.amount)}</td><td>${esc(t.note)}</td></tr>`).join('')
+    }</table>` : '<p class="muted">No transactions yet.</p>';
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ---------- Backup ----------
+async function downloadBackup() {
+  try {
+    const res = await fetch('/api/admin/backup', { headers: { 'x-panel-password': pw } });
+    if (!res.ok) throw new Error('Backup failed');
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `economy-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast('Backup downloaded');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ---------- Wire up ----------
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+$('refresh').onclick = () => switchTab(document.querySelector('nav button.active').dataset.tab);
+$('backup').onclick = downloadBackup;
+document.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => setEvent(b.dataset.ev, b.dataset.mode));
+$('saveMode').onclick = () => treasuryAction({ action: 'mode', mode: $('bankMode').value }, 'Mode saved');
+$('saveLimit').onclick = () => treasuryAction({ action: 'limit', amount: Number($('bankLimit').value) }, 'Overdraft limit saved');
+$('saveTarget').onclick = () => treasuryAction({ action: 'target', amount: Number($('bankTarget').value) }, 'Target reserve saved');
+$('trAdd').onclick = () => treasuryAction({ action: 'add', amount: Number($('trAmount').value) }, 'Added to treasury');
+$('trRemove').onclick = () => treasuryAction({ action: 'remove', amount: Number($('trAmount').value) }, 'Removed from treasury');
+$('trPayBtn').onclick = () => treasuryAction({ action: 'pay', userId: $('trUser').value.trim(), amount: Number($('trPay').value) }, 'Paid from treasury');
+$('saveSettings').onclick = saveSettings;
+$('plLoad').onclick = loadPlayers;
+$('plSearch').onkeydown = e => { if (e.key === 'Enter') loadPlayers(); };
+$('plGive').onclick = () => playerAction('give');
+$('plTake').onclick = () => playerAction('take');
+$('plReset').onclick = () => playerAction('resetcooldown');
+$('plJail').onclick = () => playerAction('jail', { minutes: 5 });
+$('plUnjail').onclick = () => playerAction('unjail');
+$('anSend').onclick = async () => {
+  try {
+    const color = parseInt($('anColor').value.replace('#', ''), 16);
+    await api('/api/admin/announce', { method: 'POST', body: JSON.stringify({
+      channelId: $('anChannel').value, title: $('anTitle').value, message: $('anMessage').value,
+      color: Number.isFinite(color) ? color : 0xf0b232
+    }) });
+    $('anMessage').value = '';
+    toast('Announcement sent');
+  } catch (e) { toast(e.message, 'err'); }
+};
+
+async function unlock() {
+  pw = $('pw').value.trim();
+  if (!pw) return;
+  localStorage.setItem('panelpw', pw);
+  try {
+    await api('/api/admin/overview');
+    $('login').style.display = 'none';
+    $('app').style.display = 'block';
+    loadOverview();
+  } catch (e) { alert(e.message); }
+}
+$('unlock').onclick = unlock;
+if (pw) { $('pw').value = pw; unlock(); }
+setInterval(() => {
+  if ($('app').style.display === 'block' && document.querySelector('nav button.active')?.dataset.tab === 'overview') loadOverview();
+}, 15000);
+</script>
+</body>
+</html>

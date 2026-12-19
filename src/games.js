@@ -43,29 +43,30 @@ function betFrom(raw, id, min, max) {
 // ---------- Slots ----------
 commands.slots = async (msg, args) => {
   const bet = betFrom(args[0], msg.author.id, 100, Infinity);
-  if (!bet) return msg.reply({ content: 'Usage: `.slots amount|all` (100–20000)' });
-  if (!eco.takeCash(msg.author.id, bet, 'slots', 'bet')) return msg.reply({ content: 'Not enough cash.' });
+  if (!bet) return msg.reply({ content: 'Usage: `.slots amount|all` (min 100)' });
+  if (!eco.canCoverBet(bet, 25)) return msg.reply({ content: 'The bank cannot cover that bet right now. Try a smaller amount.' });
+  if (!eco.collect(msg.author.id, bet, 'slots', 'bet')) return msg.reply({ content: 'Not enough cash.' });
   const icons = ['🍒', '🍋', '🔔', '⭐', '💎'];
   const reels = [pick(icons), pick(icons), pick(icons)];
   const triple = reels[0] === reels[1] && reels[1] === reels[2];
   const pair = reels[0] === reels[1] || reels[1] === reels[2] || reels[0] === reels[2];
   const mult = triple ? (reels[0] === '💎' ? 25 : 10) : pair ? 2 : 0;
   const win = Math.floor(bet * mult);
-  if (win) eco.addCash(msg.author.id, win, 'slots', 'win');
-  else eco.addToTreasury(bet, 'slots loss');
+  if (win) eco.payEssential(msg.author.id, win, 'slots', 'win');
   return msg.reply({ content: `🎰 **${reels.join(' ')}**\n${win ? `You won **${money(win)}** (×${mult})!` : `No win — ${money(bet)} went to the server treasury.`}` });
 };
 
 // ---------- Dice ----------
 commands.dice = async (msg, args) => {
   const bet = betFrom(args[0], msg.author.id, 100, Infinity);
-  if (!bet) return msg.reply({ content: 'Usage: `.dice amount|all` (100–10000)' });
-  if (!eco.takeCash(msg.author.id, bet, 'dice', 'bet')) return msg.reply({ content: 'Not enough cash.' });
+  if (!bet) return msg.reply({ content: 'Usage: `.dice amount|all` (min 100)' });
+  if (!eco.canCoverBet(bet, 2)) return msg.reply({ content: 'The bank cannot cover that bet right now. Try a smaller amount.' });
+  if (!eco.collect(msg.author.id, bet, 'dice', 'bet')) return msg.reply({ content: 'Not enough cash.' });
   const you = randInt(1, 6), bot = randInt(1, 6);
   let result;
-  if (you > bot) { const win = bet * 2; eco.addCash(msg.author.id, win, 'dice', 'win'); result = `You win **${money(win)}**!`; }
-  else if (you < bot) { eco.addToTreasury(bet, 'dice loss'); result = `You lose **${money(bet)}** to the server treasury.`; }
-  else { eco.addCash(msg.author.id, bet, 'dice', 'push'); result = `Tie — **${money(bet)}** returned.`; }
+  if (you > bot) { const win = bet * 2; eco.payEssential(msg.author.id, win, 'dice', 'win'); result = `You win **${money(win)}**!`; }
+  else if (you < bot) { result = `You lose **${money(bet)}** to the server treasury.`; }
+  else { eco.payEssential(msg.author.id, bet, 'dice', 'push'); result = `Tie — **${money(bet)}** returned.`; }
   return msg.reply({ content: `🎲 You: **${you}** · Bot: **${bot}**\n${result}` });
 };
 
@@ -77,14 +78,14 @@ commands.roulette = async (msg, args) => {
   if ((!['red', 'black'].includes(choice) && !isNumber) || !bet) {
     return msg.reply({ content: 'Usage: `.roulette red|black|number amount|all`' });
   }
-  if (!eco.takeCash(msg.author.id, bet, 'roulette', 'bet')) return msg.reply({ content: 'Not enough cash.' });
+  if (!eco.canCoverBet(bet, isNumber ? 36 : 2)) return msg.reply({ content: 'The bank cannot cover that bet right now. Try a smaller amount.' });
+  if (!eco.collect(msg.author.id, bet, 'roulette', 'bet')) return msg.reply({ content: 'Not enough cash.' });
   const spin = randInt(0, 36);
   const color = spin === 0 ? 'green' : (spin >= 1 && spin <= 10 || spin >= 19 && spin <= 28) ? 'red' : 'black';
   let win = 0;
   if (isNumber && Number(choice) === spin) win = bet * 36;
   else if (!isNumber && color === choice && spin !== 0) win = bet * 2;
-  if (win) eco.addCash(msg.author.id, win, 'roulette', 'win');
-  else eco.addToTreasury(bet, 'roulette loss');
+  if (win) eco.payEssential(msg.author.id, win, 'roulette', 'win');
   const icon = color === 'red' ? '🔴' : color === 'black' ? '⚫' : '🟢';
   return msg.reply({ content: `🎡 ${icon} **${spin} ${color}**\n${win ? `You won **${money(win)}**!` : `No win — ${money(bet)} went to the server treasury.`}` });
 };
@@ -98,7 +99,7 @@ commands.rps = async (msg, args) => {
     return msg.reply({ content: 'Usage: `.rps @user rock|paper|scissors amount`' });
   }
   if (id === msg.author.id) return msg.reply({ content: 'You cannot challenge yourself.' });
-  if (!eco.takeCash(msg.author.id, bet, 'rps', 'bet')) return msg.reply({ content: 'Not enough cash.' });
+  if (!eco.collect(msg.author.id, bet, 'rps', 'bet')) return msg.reply({ content: 'Not enough cash.' });
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('game_rps_rock').setLabel('✊ Rock').setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId('game_rps_paper').setLabel('✋ Paper').setStyle(ButtonStyle.Success),
@@ -109,7 +110,7 @@ commands.rps = async (msg, args) => {
   setTimeout(() => {
     if (!rpsGames.has(reply.id)) return;
     rpsGames.delete(reply.id);
-    eco.addCash(msg.author.id, bet, 'rps', 'refund');
+    eco.payEssential(msg.author.id, bet, 'rps', 'refund');
     reply.edit({ content: 'RPS challenge expired — bet refunded.', components: [] }).catch(() => {});
   }, 60000).unref();
 };
@@ -156,7 +157,7 @@ async function handleMessage(message) {
   clearTimeout(quizTimer);
   const winner = message.author.id, amount = quiz.amount, kind = quiz.kind;
   quiz = null;
-  eco.addCash(winner, amount, 'quiz', `${kind} win`);
+  eco.payCapped(winner, amount, 'quiz', `${kind} win`);
   return true;
 }
 
@@ -197,8 +198,8 @@ commands.tournamentpay = async (msg) => {
   if (eco.getTreasury() < prizes.reduce((a, b) => a + b, 0)) return msg.reply({ content: 'Treasury does not have enough.' });
   let lines = [];
   for (let i = 0; i < list.length; i++) {
-    eco.takeFromTreasury(prizes[i], 'tournament prize');
-    eco.addCash(list[i].id, prizes[i], 'tournament', 'weekly prize');
+    eco.pay(list[i].id, prizes[i], 'tournament', 'weekly prize');
+    db.logAdmin(msg.author.id, 'tournament_pay', `user=${list[i].id} amount=${prizes[i]}`);
     lines.push(`<@${list[i].id}> — ${money(prizes[i])}`);
   }
   return msg.reply({ content: `🏆 Tournament paid!\n${lines.join('\n')}` });
@@ -215,7 +216,7 @@ commands.petbattle = async (msg, args) => {
   if (id === msg.author.id) return msg.reply({ content: 'Cannot battle yourself.' });
   const a = eco.get(msg.author.id), b = eco.get(id);
   if (!petStats(a) || !petStats(b)) return msg.reply({ content: 'Both players need a pet from `.shop`.' });
-  if (!eco.takeCash(msg.author.id, bet, 'petbattle', 'bet')) return msg.reply({ content: 'Not enough cash.' });
+  if (!eco.collect(msg.author.id, bet, 'petbattle', 'bet')) return msg.reply({ content: 'Not enough cash.' });
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('game_pet_accept').setLabel('⚔️ Accept').setStyle(ButtonStyle.Success),
     new ButtonBuilder().setCustomId('game_pet_decline').setLabel('❌ Decline').setStyle(ButtonStyle.Secondary)
@@ -225,7 +226,7 @@ commands.petbattle = async (msg, args) => {
   setTimeout(() => {
     if (!petGames.has(reply.id)) return;
     petGames.delete(reply.id);
-    eco.addCash(msg.author.id, bet, 'petbattle', 'refund');
+    eco.payEssential(msg.author.id, bet, 'petbattle', 'refund');
     reply.edit({ content: 'Pet battle expired — bet refunded.', components: [] }).catch(() => {});
   }, 60000).unref();
 };
@@ -264,9 +265,9 @@ commands.bid = async (msg, args) => {
   const u = eco.get(msg.author.id);
   if (u.cash < amount) return msg.reply({ content: 'Not enough cash.' });
   if (row.highest_user && row.highest_user !== msg.author.id) {
-    eco.addCash(row.highest_user, row.highest, 'auction', 'refund');
+    eco.payEssential(row.highest_user, row.highest, 'auction', 'refund');
   }
-  eco.takeCash(msg.author.id, amount, 'auction', `bid #${id}`);
+  eco.collect(msg.author.id, amount, 'auction', `bid #${id}`);
   db.db.prepare('UPDATE auctions SET highest = ?, highest_user = ? WHERE id = ?').run(amount, msg.author.id, id);
   return msg.reply({ content: `💰 You lead auction #${id} with **${money(amount)}**!` });
 };
@@ -279,7 +280,7 @@ async function endAuction(id) {
     const buyer = eco.get(row.highest_user);
     buyer.inventory[data.kind + 's'].push(data.item);
     eco.save(buyer);
-    eco.addCash(row.seller, row.highest, 'auction', `sale #${id}`);
+    eco.payEssential(row.seller, row.highest, 'auction', `sale #${id}`);
   } else {
     const seller = eco.get(row.seller);
     seller.inventory[data.kind + 's'].push(data.item);
@@ -297,9 +298,9 @@ async function handleButton(interaction) {
     const game = rpsGames.get(interaction.message.id);
     if (!game) return interaction.reply({ content: 'This challenge is over.', ephemeral: true });
     if (interaction.user.id !== game.target) return interaction.reply({ content: 'Not your challenge.', ephemeral: true });
-    if (!eco.takeCash(game.target, game.bet, 'rps', 'bet')) {
+    if (!eco.collect(game.target, game.bet, 'rps', 'bet')) {
       rpsGames.delete(interaction.message.id);
-      eco.addCash(game.challenger, game.bet, 'rps', 'refund');
+      eco.payEssential(game.challenger, game.bet, 'rps', 'refund');
       return interaction.reply({ content: 'You cannot afford the bet — challenger refunded.', ephemeral: true });
     }
     const beats = { rock: 'scissors', paper: 'rock', scissors: 'paper' };
@@ -307,14 +308,13 @@ async function handleButton(interaction) {
     if (beats[game.move] === move) winner = game.challenger;
     else if (beats[move] === game.move) winner = game.target;
     if (winner) {
-      eco.addCash(winner, game.bet, 'rps', 'bet returned');
-      eco.addToTreasury(game.bet, 'rps loss');
+      eco.payEssential(winner, game.bet * 2, 'rps', 'pot');
     } else {
-      eco.addCash(game.challenger, game.bet, 'rps', 'push');
-      eco.addCash(game.target, game.bet, 'rps', 'push');
+      eco.payEssential(game.challenger, game.bet, 'rps', 'push');
+      eco.payEssential(game.target, game.bet, 'rps', 'push');
     }
     rpsGames.delete(interaction.message.id);
-    const text = winner ? `<@${winner}> wins — their **${money(game.bet)}** bet is returned and the loser's bet went to the treasury.` : `Tie — both bets returned.`;
+    const text = winner ? `<@${winner}> wins the **${money(game.bet * 2)}** pot!` : `Tie — both bets returned.`;
     return interaction.update({ content: `🎮 ${game.move} vs ${move} — ${text}`, components: [] });
   }
 
@@ -325,11 +325,11 @@ async function handleButton(interaction) {
     if (interaction.user.id !== game.target) return interaction.reply({ content: 'Not your battle.', ephemeral: true });
     petGames.delete(interaction.message.id);
     if (action === 'decline') {
-      eco.addCash(game.challenger, game.bet, 'petbattle', 'refund');
+      eco.payEssential(game.challenger, game.bet, 'petbattle', 'refund');
       return interaction.update({ content: 'Battle declined — bet refunded.', components: [] });
     }
-    if (!eco.takeCash(game.target, game.bet, 'petbattle', 'bet')) {
-      eco.addCash(game.challenger, game.bet, 'petbattle', 'refund');
+    if (!eco.collect(game.target, game.bet, 'petbattle', 'bet')) {
+      eco.payEssential(game.challenger, game.bet, 'petbattle', 'refund');
       return interaction.update({ content: 'Target cannot afford the bet — refunded.', components: [] });
     }
     const a = petStats(eco.get(game.challenger)), b = petStats(eco.get(game.target));
@@ -342,9 +342,8 @@ async function handleButton(interaction) {
       log += `**${b.name}** hits back!\n`;
     }
     const winner = bhp <= 0 ? game.challenger : game.target;
-    eco.addCash(winner, game.bet, 'petbattle', 'bet returned');
-    eco.addToTreasury(game.bet, 'petbattle loss');
-    return interaction.update({ content: `🐾 **${winner === game.challenger ? a.name : b.name}** wins — their bet is returned, loser's bet went to the treasury.\n${log.slice(0, 1500)}`, components: [] });
+    eco.payEssential(winner, game.bet * 2, 'petbattle', 'pot');
+    return interaction.update({ content: `🐾 **${winner === game.challenger ? a.name : b.name}** wins the **${money(game.bet * 2)}** pot!\n${log.slice(0, 1500)}`, components: [] });
   }
 
   if (id.startsWith('game_raid_')) {
@@ -353,7 +352,7 @@ async function handleButton(interaction) {
     const userId = interaction.user.id;
     if (id === 'game_raid_join') {
       if (session.damage.has(userId)) return interaction.reply({ content: 'Already joined.', ephemeral: true });
-      if (!eco.takeCash(userId, session.entry, 'raid', 'entry')) return interaction.reply({ content: 'Need the entry fee.', ephemeral: true });
+      if (!eco.collect(userId, session.entry, 'raid', 'entry')) return interaction.reply({ content: 'Need the entry fee.', ephemeral: true });
       session.damage.set(userId, 0);
       session.pool += session.entry;
       return interaction.update({ content: `<@${userId}> joined the raid!`, components: interaction.message.components });
@@ -369,7 +368,7 @@ async function handleButton(interaction) {
       let payout = '';
       for (const [uid, d] of session.damage.entries()) {
         const share = Math.floor(session.pool * d / total);
-        if (share > 0) { eco.addCash(uid, share, 'raid', 'boss reward'); payout += `<@${uid}> ${money(share)}\n`; }
+        if (share > 0) { eco.payEssential(uid, share, 'raid', 'boss reward'); payout += `<@${uid}> ${money(share)}\n`; }
       }
       return interaction.update({ content: `🏆 Boss defeated!\n${payout}`, components: [] });
     }

@@ -54,9 +54,13 @@ async function tick(client) {
     taxedUsers++;
   }
 
-  // Pay the single #1 for the finished week.
+  // Pay the single #1 for the finished week from the treasury (capped if reserve is low).
   const top = board(1)[0];
-  if (top) eco.addCash(top.id, config.weeklyPrize, 'weekly', 'mining leaderboard');
+  let prizePaid = 0;
+  if (top) {
+    const res = eco.payCapped(top.id, config.weeklyPrize, 'weekly', 'mining leaderboard');
+    prizePaid = res.ok ? res.paid : 0;
+  }
 
   // Reset weekly stats for the new week.
   for (const id of db.allUsers()) {
@@ -72,7 +76,7 @@ async function tick(client) {
   const channel = await client.channels.fetch(config.generalChannelId).catch(() => null);
   if (!channel) return;
   const lines = [
-    `🏆 **Weekly mining winner:** ${top ? `<@${top.id}> — ${money(config.weeklyPrize)}` : 'no one'}`,
+    `🏆 **Weekly mining winner:** ${top ? `<@${top.id}> — ${money(prizePaid)}${prizePaid < config.weeklyPrize ? ' (bank reserve was low)' : ''}` : 'no one'}`,
     `💼 Weekend bank tax: **${pct}%** from ${taxedUsers} players → treasury: **${money(taxed)}**`,
     `📊 New week started — use \`.minelb\` to follow the race.`
   ];

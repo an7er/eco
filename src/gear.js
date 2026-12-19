@@ -1,5 +1,6 @@
 const config = require('./config');
 const db = require('./db');
+const eco = require('./economy');
 const { randInt, pick } = require('./utils');
 
 const AXE_TIERS = ['copper', 'iron', 'gold', 'diamond', 'netherite'];
@@ -88,6 +89,7 @@ function miningYield(u, perfect) {
   const tierBonus = TIER_POWER[axe.tier] || 0;
   const power = enchantPower(axe) + luck * 2 + tierBonus;
   const [minYield, maxYield] = TIER_YIELD[axe.tier] || [1, 2];
+  const eventMult = config.eventMultiplierFor('mine');
   // Total per mine stays inside the tier range. Events double it; luck adds a little.
   const total = (perfect ? maxYield : randInt(minYield, maxYield)) + Math.floor(luck / 5);
   const rolls = Math.min(total, luckyRolls(luck, perfect));
@@ -120,7 +122,7 @@ function miningYield(u, perfect) {
   const extra = total - share * rolls;
   for (let i = 0; i < rolls; i++) {
     const amount = share + (i < extra ? 1 : 0);
-    loot[mats[i]] = (loot[mats[i]] || 0) + amount * (config.isMiningEvent() ? 2 : 1);
+    loot[mats[i]] = (loot[mats[i]] || 0) + amount * eventMult;
   }
   if (luck > 0) {
     const bigHit = (loot.diamond || 0) > 1 || (loot.netherite || 0) > 1;
@@ -129,7 +131,7 @@ function miningYield(u, perfect) {
     if (bigHit || u.stats.luckPity >= pityAt) {
       if (!bigHit) {
         const mat = Math.random() < 0.3 ? 'netherite' : 'diamond';
-        loot[mat] = (loot[mat] || 0) + (config.isMiningEvent() ? 4 : 2);
+        loot[mat] = (loot[mat] || 0) + 2 * eventMult;
       }
       u.stats.luckPity = 0;
     }
@@ -156,7 +158,7 @@ function fishingYield(u, perfect) {
   else if (roll > 0.65) key = 'tuna';
   else if (roll > 0.38) key = 'salmon';
   else key = 'fish';
-  const count = ((key === 'goldenfish' || key === 'shark') ? 1 : (perfect ? randInt(2, 4) : randInt(1, 2))) * (config.isMiningEvent() ? 2 : 1);
+  const count = ((key === 'goldenfish' || key === 'shark') ? 1 : (perfect ? randInt(2, 4) : randInt(1, 2))) * config.eventMultiplierFor('fish');
   u.inventory.materials[key] = (u.inventory.materials[key] || 0) + count;
   return { loot: { [key]: count } };
 }
@@ -202,8 +204,11 @@ function upgradePower(u, kind, index) {
   const cost = 800 + (item.power + 1) * 450;
   if (u.cash < cost) return { error: `Need $${cost} to upgrade.` };
   u.cash -= cost;
+  u.stats.spent = (u.stats.spent || 0) + cost;
   item.power += 1;
   u.upgrades[key] = item.power;
+  db.addToTreasury(cost, `upgrade:${kind}`);
+  db.addTransaction(u.id, 'upgrade', -cost, `${kind} power +1`);
   return { ok: true, cost, power: item.power };
 }
 
@@ -245,14 +250,25 @@ function lootBoxReward(u) {
     rewards.push(`${book.type} book (+${book.level})`);
   } else {
     const amount = randInt(300, 1500);
-    u.cash += amount;
-    rewards.push(`$${amount}`);
+    if (eco.getTreasury() >= amount) {
+      db.addToTreasury(-amount, 'lootbox:cash');
+      u.cash += amount;
+      u.stats.earned += amount;
+      db.addTransaction(u.id, 'lootbox', amount, 'cash reward');
+      rewards.push(`$${amount}`);
+    } else {
+      const book = newBook(pick(BOOKS));
+      u.inventory.books.push(book);
+      rewards.push(`${book.type} book (+${book.level})`);
+    }
   }
   return rewards;
 }
 
 function materialPrice(mat) {
-  return (config.materialValue[mat] || 0) * (config.isMiningEvent() ? 2 : 1);
+  const kind = FISH.includes(mat) ? 'fish' : 'mine';
+  const eventMult = config.eventMultiplierFor(kind);
+  return Math.max(1, Math.round((config.materialValue[mat] || 0) * eventMult * eco.sellMultiplier()));
 }
 
 function sellValue(u) {
@@ -263,12 +279,11 @@ function sellValue(u) {
   return total;
 }
 
+// Zeros the materials and returns what the bank should pay. Callers pay via eco.payEssential.
 function sellAll(u) {
   const total = sellValue(u);
   if (total <= 0) return 0;
   for (const k of Object.keys(u.inventory.materials)) u.inventory.materials[k] = 0;
-  u.cash += total;
-  u.stats.earned += total;
   return total;
 }
 

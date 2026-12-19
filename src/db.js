@@ -73,6 +73,13 @@ CREATE TABLE IF NOT EXISTS auctions (
   ends_at INTEGER NOT NULL,
   closed INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS admin_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  admin TEXT NOT NULL,
+  action TEXT NOT NULL,
+  details TEXT NOT NULL,
+  time INTEGER NOT NULL
+);
 `);
 
 function defaults(id) {
@@ -244,11 +251,48 @@ function setSetting(key, value) {
     .run(key, String(value));
 }
 
+function deleteSetting(key) {
+  db.prepare('DELETE FROM settings WHERE key = ?').run(key);
+}
+
+function logAdmin(admin, action, details) {
+  db.prepare('INSERT INTO admin_log (admin,action,details,time) VALUES (?,?,?,?)')
+    .run(String(admin), String(action), String(details), Date.now());
+}
+
+function getAdminLog(limit = 100) {
+  return db.prepare('SELECT * FROM admin_log ORDER BY id DESC LIMIT ?').all(limit);
+}
+
+// One-time full economy reset. Guarded by a settings flag so it never re-runs.
+function resetEconomy() {
+  const ids = allUsers();
+  const reset = db.transaction(() => {
+    for (const id of ids) saveUser(defaults(id));
+    db.prepare('DELETE FROM transactions').run();
+    db.prepare('DELETE FROM auctions').run();
+    db.prepare('DELETE FROM duels').run();
+    db.prepare("INSERT INTO lottery (id,pool,entries) VALUES (1,0,'[]') ON CONFLICT(id) DO UPDATE SET pool=0, entries='[]'").run();
+    db.prepare('UPDATE treasury SET amount = ? WHERE id = 1').run(config.treasurySeed);
+    // Clear runtime event + config overrides so the fresh economy starts on defaults.
+    db.prepare("DELETE FROM settings WHERE key LIKE 'event_%' OR key LIKE 'cfg_%' OR key = 'bank_mode'").run();
+    setSetting('economy_reset_v1', '1');
+  });
+  reset();
+  logAdmin('system', 'reset_economy', `zeroed ${ids.length} players, treasury=${config.treasurySeed}`);
+}
+
 seedShop();
+
+if (!getSetting('economy_reset_v1')) {
+  resetEconomy();
+  console.log(`[db] Full economy reset applied: ${allUsers().length} accounts zeroed, treasury set to ${config.treasurySeed}$.`);
+}
 
 module.exports = {
   db, getUser, saveUser, addTransaction, getTransactions,
   allUsers, getShop, setShopItem,
   getTreasury, addToTreasury, takeFromTreasury,
-  getSetting, setSetting
+  getSetting, setSetting, deleteSetting,
+  logAdmin, getAdminLog, resetEconomy
 };

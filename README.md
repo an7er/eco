@@ -60,6 +60,8 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Bank:** `.deposit`/`.dep` `amt|all`, `.withdraw`/`.wit` `amt|all`, `.tax %` (admin), `.treasury` / `.treasury give @user amt` (admin)
 
+**Admin:** `.event [mining|fishing|all] [on|off|auto] [minutes] [multiplier]` `.bank [status|add|remove|pay|mode|limit|target]` `.econ [set key value|prices]` `.admin add|remove|set @user amt`
+
 **Shop:** `.shop` `.buy name|number` `.craft diamond|netherite` `.sell material amt` `.sellall` `.inventory` `.buyrole @role` `.open`
 
 **Gear:** `.equip axe|rod name|#` `.repair name|#` `.combine # #` `.upgrade axe|rod name|#` `.enchant kind item book` `.inventory`/`.inv`
@@ -88,22 +90,24 @@ SQLite database is created automatically at `./data/economy.db`.
 - Fish species and prices: fish 35$, salmon 60$, tuna 120$, pufferfish 250$, rarefish 400$, shark 900$, goldenfish 3000$. `.fish` has **no cooldown**.
 - `.mine`/`.fish` use a fun bar UI with a live countdown, sweet-spot zone, combo streak, and flavor text on perfect hits. Free to play, no money spent, miss = smaller reward only. A 2-second per-user cooldown on `.mine`, `.fish` and every game command prevents double-start glitches.
 - Material sell prices: dirt 20$, stone 50$, sand 30$, copper 70$, iron 200$, **gold 1200$**, diamond 6000$, netherite 11000$ each.
-- **Every Thursday and Saturday (24h)**: double everything mined and double sell prices. Force-test with env `FORCE_MINING_EVENT=1`.
+- **Every Thursday and Saturday (24h)**: double everything mined/fished and double sell prices. Admins can override at any time with `.event all on 60 2` (60 min, ×2), `.event all off`, or `.event all auto` (back to weekly schedule) — also in the admin panel Events tab.
 - Higher axe tiers are stronger and drop more **per mine**: iron 2–3, gold 3–5, diamond 5–8, netherite 8–10 total materials. Diamond and netherite stay the rarest ores. Blocks (stone/dirt/sand/gravel), coal, copper, silver and gold are back in the loot table. Doubling only runs Thursday/Saturday.
 - `.durability axe name|#` adds +20 max durability and fills it: iron/gold 3500$, diamond 25000$, netherite 40000$. Netherite Axe now costs 200000$, Netherite Rod 180000$.
 - `.minelb` shows the weekly mining leaderboard (score = mines × 100 + mined value). Every Sunday 00:00 UTC the #1 gets 95000$ and all banks over 10000$ pay a random 1–10% weekend tax into the treasury.
 - `.slots`, `.dice`, `.gamble` accept any bet from 100$ upward. `special` ore only spawns during the Thursday/Saturday double event. Doubling applies only during that event — to mined materials, fish, and sell prices; Luck enchants work normally every day.
 - `.equip` and `.repair` accept a name/tier or an index (e.g. `.equip axe iron`, `.repair iron axe`).
 - Pets in shop: Cat, Wolf, Fox, Turtle, Hawk, Dragon — used by `.petbattle`.
-- Server treasury collects `.tax`, all jail fines, and **every losing bet** (coinflip, gamble, slots, dice, roulette, duel, RPS, pet battles). Admins can pay out with `.treasury give @user amt`.
+- **Closed-loop treasury economy:** the server treasury is the central bank (seeded with **1,000,000$** after the full reset). Every shop purchase, repair, upgrade, durability/title/nickname fee, tax, fine, auction bid, raid entry and losing bet flows **into** the treasury; every reward — daily, work, beg, crime, sells, drops, quiz, voice, game wins, duel/RPS/pet-battle pots, raid/tournament payouts, lottery jackpots, streak/quest/passive income, weekly prize and refunds — is paid **from** the treasury. `.gift`/`.give money` between players is neutral (no money created or destroyed).
+- **Hybrid mode (default):** essential payouts (daily, work, beg, sells, refunds, pots) are always paid up to a 100,000$ overdraft limit; non-essential payouts (drops, quiz, slots/dice/roulette wins, passive income, weekly prize) are only paid if the treasury reserve covers them. Bets require the bank to be able to cover the maximum win. `.sell` prices scale automatically from ×0.50 (empty treasury) to ×1.00 (at the 1,000,000$ target reserve). Admins can switch modes (`.bank mode hybrid|strict|overdraft`), adjust the overdraft limit (`.bank limit 100000`) and target reserve (`.bank target 1000000`), add/remove treasury funds (`.bank add|remove amt`), or pay players (`.bank pay @user amt`).
 - `.rob @user` has a 1h cooldown **per target** — rob one user, then another immediately.
 - `.bankrob` has a 2h cooldown, a **50/50 success chance**, and steals **10–50%** of the bank on success.
 - **Bank Protection (3d)** is in `.shop` for 10000$ — blocks all `.bankrob` attempts on your bank for 3 days.
 - Voice rewards: **$300 at 30 min**, **+$1,000 at 1 hour** per session.
 - Phase 6 (Discord Activity 2D game) is intentionally **not included** — parked for later.
 
-## Browser chat control panel
+## Browser control panels
 
-Open the Railway service domain in a browser. Enter `PANEL_PASSWORD`, pick any channel, and type a message — it is posted as the bot. You can paste a GIF/image URL or attach a file, and mention recent users from the dropdown. The token never reaches the browser.
+- **Chat panel:** open the Railway service domain (`/`) in a browser. Enter `PANEL_PASSWORD`, pick any channel, and type a message — it is posted as the bot. You can paste a GIF/image URL or attach a file, and mention recent users from the dropdown. The token never reaches the browser.
+- **Admin panel:** open `<railway-domain>/admin` and unlock with the same `PANEL_PASSWORD`. Tabs: **Overview** (treasury, money supply, 24h flows, richest players, live event status), **Events** (instant on/off/auto toggles for mining & fishing with timer and multiplier), **Treasury** (add/remove/pay, mode, overdraft limit, target reserve, sell multiplier, ledger), **Economy** (edit daily/work/gamble/weekly/tax/bank values, sell prices, shop prices), **Players** (search, give/take, reset cooldowns, jail/unjail), **Announce** (send an embed to any channel), **Logs** (admin audit + recent transactions), and **Backup** (download a JSON snapshot). Every admin action is written to the `admin_log` table.
 
 See `ECONOMY_BOT_GUIDE.md` for the permission checklist and teaching notes for your friend.
