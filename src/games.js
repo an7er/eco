@@ -190,19 +190,7 @@ commands.tournament = async (msg, args) => {
 };
 commands.tournamentpay = async (msg) => {
   if (!msg.member?.permissions?.has('Administrator')) return msg.reply({ content: 'Admin only.' });
-  const list = db.allUsers().map(id => ({ id, u: eco.get(id) }))
-    .map(x => ({ id: x.id, total: (x.u.stats.weekMines || 0) + (x.u.stats.weekFish || 0), u: x.u }))
-    .filter(x => x.total > 0).sort((a, b) => b.total - a.total).slice(0, 3);
-  const prizes = [5000, 2500, 1000];
-  if (!list.length) return msg.reply({ content: 'No one to pay.' });
-  if (eco.getTreasury() < prizes.reduce((a, b) => a + b, 0)) return msg.reply({ content: 'Treasury does not have enough.' });
-  let lines = [];
-  for (let i = 0; i < list.length; i++) {
-    eco.pay(list[i].id, prizes[i], 'tournament', 'weekly prize');
-    db.logAdmin(msg.author.id, 'tournament_pay', `user=${list[i].id} amount=${prizes[i]}`);
-    lines.push(`<@${list[i].id}> — ${money(prizes[i])}`);
-  }
-  return msg.reply({ content: `🏆 Tournament paid!\n${lines.join('\n')}` });
+  return msg.reply({ content: 'Treasury payouts are only available in the admin panel: /admin → Treasury tab.' });
 };
 
 // ---------- Pet battle ----------

@@ -58,9 +58,9 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Gamble:** `.coinflip amt` `.gamble amt|all` (100–100000$) `.duel @user amt` / `.duel` (accept) `.lottery buy` `.lottery draw` (admin)
 
-**Bank:** `.deposit`/`.dep` `amt|all`, `.withdraw`/`.wit` `amt|all`, `.tax %` (admin), `.treasury` / `.treasury give @user amt` (admin)
+**Bank:** `.deposit`/`.dep` `amt|all`, `.withdraw`/`.wit` `amt|all`, `.tax %` (admin, inflow), `.treasury` (view balance only)
 
-**Admin:** `.event [mining|fishing|all] [on|off|auto] [minutes] [multiplier]` `.bank [status|add|remove|pay|mode|limit|target]` `.econ [set key value|prices]` `.admin add|remove|set @user amt`
+**Admin:** `.event [mining|fishing|all] [on|off|auto] [minutes] [multiplier]` `.bank [status|add|remove|mode|limit|target]` `.econ [set key value|prices]` `.admin remove @user amt`. **Treasury payouts to players are panel-only** (`/admin` → Treasury) — `.treasury give`, `.bank pay`, `.tournamentpay` and `.admin add|set` are disabled in Discord.
 
 **Shop:** `.shop` `.buy name|number` `.craft diamond|netherite` `.sell material amt` `.sellall` `.inventory` `.buyrole @role` `.open`
 
@@ -69,7 +69,7 @@ SQLite database is created automatically at `./data/economy.db`.
 **Passive:** `.collect` `.title text` `.nickname text` `.gift @user amt` `.give @user money|material|item amt`
 
 
-**Games:** `.slots amt|all` `.dice amt` `.roulette red|black|number amt` `.rps @user rock|paper|scissors amt` `.flagquiz` `.treasure` `.raid` `.tournament` `.tournamentpay` (admin) `.petbattle @user amt` `.auction axe|rod|book # price` `.auctions` `.bid # amount`
+**Games:** `.slots amt|all` `.dice amt` `.roulette red|black|number amt` `.rps @user rock|paper|scissors amt` `.flagquiz` `.treasure` `.raid` `.tournament` `.petbattle @user amt` `.auction axe|rod|book # price` `.auctions` `.bid # amount`
 
 **Other:** `.say [channel] message` (admin, sends as the bot — mentions and GIF attachments work), `.ask question`, `.notify`
 
@@ -98,7 +98,7 @@ SQLite database is created automatically at `./data/economy.db`.
 - `.equip` and `.repair` accept a name/tier or an index (e.g. `.equip axe iron`, `.repair iron axe`).
 - Pets in shop: Cat, Wolf, Fox, Turtle, Hawk, Dragon — used by `.petbattle`.
 - **Closed-loop treasury economy:** the server treasury is the central bank (seeded with **1,000,000$** after the full reset). Every shop purchase, repair, upgrade, durability/title/nickname fee, tax, fine, auction bid, raid entry and losing bet flows **into** the treasury; every reward — daily, work, beg, crime, sells, drops, quiz, voice, game wins, duel/RPS/pet-battle pots, raid/tournament payouts, lottery jackpots, streak/quest/passive income, weekly prize and refunds — is paid **from** the treasury. `.gift`/`.give money` between players is neutral (no money created or destroyed).
-- **Hybrid mode (default):** essential payouts (daily, work, beg, sells, refunds, pots) are always paid up to a 100,000$ overdraft limit; non-essential payouts (drops, quiz, slots/dice/roulette wins, passive income, weekly prize) are only paid if the treasury reserve covers them. Bets require the bank to be able to cover the maximum win. `.sell` prices scale automatically from ×0.50 (empty treasury) to ×1.00 (at the 1,000,000$ target reserve). Admins can switch modes (`.bank mode hybrid|strict|overdraft`), adjust the overdraft limit (`.bank limit 100000`) and target reserve (`.bank target 1000000`), add/remove treasury funds (`.bank add|remove amt`), or pay players (`.bank pay @user amt`).
+- **Hybrid mode (default):** essential payouts (daily, work, beg, sells, refunds, pots) are always paid up to a 100,000$ overdraft limit; non-essential payouts (drops, quiz, slots/dice/roulette wins, passive income, weekly prize) are only paid if the treasury reserve covers them. Bets require the bank to be able to cover the maximum win. `.sell` prices scale automatically from ×0.50 (empty treasury) to ×1.00 (at the 1,000,000$ target reserve). Admins can switch modes (`.bank mode hybrid|strict|overdraft`), adjust the overdraft limit (`.bank limit 100000`) and target reserve (`.bank target 1000000`), add/remove treasury funds (`.bank add|remove amt`). **Paying players from the treasury is only possible from the password-protected admin panel** (`/admin` → Treasury → Pay from treasury); Discord commands cannot pay from the treasury.
 - `.rob @user` has a 1h cooldown **per target** — rob one user, then another immediately.
 - `.bankrob` has a 2h cooldown, a **50/50 success chance**, and steals **10–50%** of the bank on success.
 - **Bank Protection (3d)** is in `.shop` for 10000$ — blocks all `.bankrob` attempts on your bank for 3 days.

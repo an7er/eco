@@ -60,12 +60,12 @@ commands.help = async (msg) => {
     `**Earn:** \`.beg\` \`.fish\` \`.mine\` \`.crime\` \`.rob @user\` \`.bankrob @user\` \`.quest\` \`.streak flag|box\` \`.voice\`\n` +
     `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` (100$+) \`.duel @user amt\` \`.lottery buy|draw\`\n` +
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.tax %\` (admin), \`.treasury\`\n` +
-    `**Admin:** \`.bank\` \`.event\` \`.econ\` \`.admin add|remove|set\` \`.say\`\n` +
+    `**Admin:** \`.bank\` \`.event\` \`.econ\` \`.admin remove\` \`.say\` (treasury payouts: admin panel only)\n` +
     `**Shop:** \`.shop\` \`.buy name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
     `**Gear:** \`.equip axe|rod name|#\` \`.repair name|#\` \`.durability axe name|#\` \`.combine # #\` \`.upgrade axe|rod name|#\` \`.enchant kind item book\` \`.open\` \`.inv\`\n` +
     `**Passive:** \`.collect\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
     `**Games:** \`.slots amt\` \`.dice amt\` \`.roulette red|black|num amt\` \`.rps @user move amt\` \`.flagquiz\` \`.treasure\` \`.raid\` \`.petbattle @user amt\` \`.minelb\`\n` +
-    `**Weekly:** \`.tournament\` \`.tournamentpay\` (admin) · **Auction:** \`.auction kind # price\` \`.auctions\` \`.bid # amount\`\n` +
+    `**Weekly:** \`.tournament\` · **Auction:** \`.auction kind # price\` \`.auctions\` \`.bid # amount\`\n` +
     `**Other:** \`.say [channel] message\` (admin) \`.ask question\` \`.notify\` \`.help\``,
     0x5865f2);
   replies.embed(msg, e);
@@ -131,21 +131,16 @@ commands.admin = async (msg, args) => {
   if (!isAdmin(msg, config.adminRoleId)) return replies.err(msg, 'Admin only.');
   const action = args[0], id = mentionedId(args[1] || ''), amt = parseInt(args[2]);
   if (!['add', 'remove', 'set'].includes(action) || !id || isNaN(amt)) {
-    return replies.err(msg, 'Usage: `.admin add|remove|set @user amount`');
+    return replies.err(msg, 'Usage: `.admin remove @user amount` (giving money is panel-only)');
   }
   if ((action === 'add' || action === 'remove') && amt <= 0) {
     return replies.err(msg, 'Amount must be positive.');
   }
-  if (action === 'add') {
-    const res = eco.pay(id, amt, 'admin', 'admin add');
-    if (!res.ok) return replies.err(msg, 'The treasury cannot cover that payout.');
+  if (action === 'add' || action === 'set') {
+    return replies.err(msg, 'Giving money is only available in the admin panel: /admin → Players tab.');
   }
   if (action === 'remove' && !eco.collect(id, amt, 'admin', 'admin remove')) {
     return replies.err(msg, 'Not enough cash.');
-  }
-  if (action === 'set') {
-    const res = eco.adminSetCash(id, amt);
-    if (!res.ok) return replies.err(msg, 'The treasury cannot cover that increase.');
   }
   db.logAdmin(msg.author.id, 'admin_' + action, `user=${id} amount=${amt}`);
   replies.ok(msg, `✅ <@${id}> cash is now **${money(eco.get(id).cash)}**.`);
@@ -505,21 +500,15 @@ commands.tax = async (msg, args) => {
 commands.treasury = async (msg, args) => {
   const total = eco.getTreasury();
   const admin = isAdmin(msg, config.adminRoleId);
-  const embed = () => baseEmbed('🏛️ Server Treasury',
-    `**Balance:** ${money(total)}\n All shop sales, fees, taxes, fines and losing bets flow in; rewards and payouts come out. ${admin ? 'Use `.treasury give @user amount` to pay out.' : 'Only server admins can use it.'}`,
-    0xf0b232);
-  if (!admin) return replies.embed(msg, embed());
   const action = (args[0] || '').toLowerCase();
-  if (!action) return replies.embed(msg, embed());
-  if (action === 'give') {
-    const id = mentionedId(args[1] || ''), amt = parseInt(args[2]);
-    if (!id || !amt || amt <= 0) return replies.err(msg, 'Usage: `.treasury give @user amount`');
-    const res = eco.pay(id, amt, 'treasury', 'admin payout from treasury');
-    if (!res.ok) return replies.err(msg, 'Treasury does not have that much.');
-    db.logAdmin(msg.author.id, 'treasury_give', `user=${id} amount=${amt}`);
-    return replies.ok(msg, `🏛️ Paid **${money(amt)}** from the treasury to <@${id}>.`);
+  if (action === 'give' || action === 'pay') {
+    return replies.err(msg, 'Treasury payouts are only available in the admin panel: /admin → Treasury tab.');
   }
-  return replies.err(msg, 'Usage: `.treasury` / `.treasury give @user amount`');
+  const embed = () => baseEmbed('🏛️ Server Treasury',
+    `**Balance:** ${money(total)}\n Shop sales, fees, taxes, fines and losing bets flow in; rewards and payouts come out.` +
+    (admin ? '\nPayouts are panel-only: use `/admin` → Treasury tab.' : ''),
+    0xf0b232);
+  return replies.embed(msg, embed());
 };
 
 commands.event = async (msg, args) => {
@@ -576,7 +565,7 @@ commands.bank = async (msg, args) => {
       `**Treasury:** ${money(ms.treasury)}\n**Players cash:** ${money(ms.cash)}\n**Players bank:** ${money(ms.bank)}\n**Money supply:** ${money(ms.total)}\n` +
       `**Mode:** ${eco.getBankMode()} · **Overdraft limit:** ${money(eco.getOverdraftLimit())} · **Target reserve:** ${money(eco.getTargetReserve())}\n` +
       `**Sell multiplier:** ×${eco.sellMultiplier().toFixed(2)}\n\n` +
-      `\`.bank add|remove amount\` · \`.bank pay @user amount\` · \`.bank mode hybrid|strict|overdraft\` · \`.bank limit amount\` · \`.bank target amount\``,
+      `\`.bank add|remove amount\` · \`.bank mode hybrid|strict|overdraft\` · \`.bank limit amount\` · \`.bank target amount\`\nPaying players is panel-only: \`/admin\` → Treasury tab.`,
       0x5865f2));
   }
   if (action === 'add' || action === 'remove') {
@@ -591,13 +580,7 @@ commands.bank = async (msg, args) => {
     return replies.ok(msg, `🏦 Treasury is now **${money(eco.getTreasury())}**.`);
   }
   if (action === 'pay') {
-    const id = mentionedId(args[1] || '');
-    const amt = parseInt(args[2]);
-    if (!id || !amt || amt <= 0) return replies.err(msg, 'Usage: `.bank pay @user amount`');
-    const res = eco.pay(id, amt, 'treasury', 'admin payout');
-    if (!res.ok) return replies.err(msg, 'Treasury does not have that much.');
-    db.logAdmin(msg.author.id, 'bank_pay', `user=${id} amount=${amt}`);
-    return replies.ok(msg, `🏦 Paid **${money(amt)}** to <@${id}>. Treasury: **${money(eco.getTreasury())}**.`);
+    return replies.err(msg, 'Treasury payouts are only available in the admin panel: /admin → Treasury tab.');
   }
   if (action === 'mode') {
     const mode = (args[1] || '').toLowerCase();
