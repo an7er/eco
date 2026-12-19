@@ -204,13 +204,27 @@ commands.fish = async (msg) => {
   });
 };
 
+const ORE_ICON = {
+  special: '⭐ ', diamond: '💎 ', netherite: '🟣 ', gold: '🟡 ',
+  silver: '⚪ ', iron: '⛓️ ', copper: '🟠 ', coal: '⚫ '
+};
+
 commands.mine = async (msg) => {
   const u = eco.get(msg.author.id);
   if (eco.onCooldown(u, 'spam_mine', config.gameSpamCooldown)) return;
   eco.setCooldown(u, 'spam_mine'); eco.save(u);
+  const eventOn = config.isMiningEvent();
+  const eventMult = config.eventMultiplierFor('mine');
+  const rates = gear.miningRates(u);
+  const pct = k => `${((rates[k] || 0) * 100).toFixed(1)}%`;
+  const rareOdds = `✨ Rare odds per roll: 💎 Diamond **${pct('diamond')}** · 🟣 Netherite **${pct('netherite')}**` +
+    (eventOn ? ` · ⭐ Special **${pct('special')}**` : '') + ` · 🟡 Gold **${pct('gold')}**`;
+  const description = eventOn
+    ? `🎉 ${eventMult > 1 ? `MINING EVENT ×${eventMult}! Everything mined and sold is multiplied by ${eventMult}! ` : 'MINING EVENT! '}Special ore unlocked + rare ore chance boosted!\n${rareOdds}`
+    : `Hit the sweet spot for better ore!\n${rareOdds}`;
   await minigames.runTiming(adapter(msg), {
     title: '⛏️ Mining!',
-    description: config.isMiningEvent() ? '🎉 DOUBLE MINING EVENT! Everything mined and sold is doubled!' : 'Hit the sweet spot for better ore!',
+    description,
     color: 0xf0b232,
     onResult: async (perfect) => {
       const uu = eco.get(msg.author.id);
@@ -220,8 +234,9 @@ commands.mine = async (msg) => {
       uu.quests.mines = (uu.quests.mines || 0) + 1;
       eco.save(uu);
       games.trackAction(msg.author.id, 'mine');
-      const text = Object.entries(res.loot).map(([k, v]) => `${k}: ${v}`).join(', ');
-      msg.reply(`⛏️ You mined: **${text || 'nothing'}**${res.broken ? ' — your axe broke!' : ''}${perfect ? ' (PERFECT!)' : ''}`);
+      const text = Object.entries(res.loot).map(([k, v]) => `${ORE_ICON[k] || ''}${k}: ${v}`).join(', ');
+      const rareNote = res.loot.special ? ' ⭐ SPECIAL ORE!' : ((res.loot.diamond || res.loot.netherite) ? ' ✨ Rare find!' : '');
+      msg.reply(`⛏️ You mined: **${text || 'nothing'}**${rareNote}${res.broken ? ' — your axe broke!' : ''}${perfect ? ' (PERFECT!)' : ''}`);
     }
   });
 };
@@ -518,7 +533,8 @@ commands.event = async (msg, args) => {
       return `**${label}:** ${info.active ? '🟢 ON' : '⚪ OFF'} (${modeText}${until})${info.mode === 'schedule' && info.scheduledToday ? ' · scheduled today' : ''}`;
     };
     return replies.embed(msg, baseEmbed('🎉 Events',
-      `${line('Mining', s.mining)}\n${line('Fishing', s.fishing)}\n**Multiplier:** ×${s.multiplier}\n\n` +
+      `${line('Mining', s.mining)}\n${line('Fishing', s.fishing)}\n**Multiplier:** ×${s.multiplier}\n` +
+      `**Mining bonus:** ${s.mining.active ? '⭐ Special ore unlocked + rare ore odds boosted (💎 ~4–5%, 🟣 ~1–2%, ⭐ ~4%+ per roll)' : 'normal rates'}\n\n` +
       `Use \`.event mining|fishing|all on [minutes] [multiplier]\`, \`.event ... off\`, \`.event ... auto\`.`,
       0xf0b232));
   }
