@@ -499,14 +499,12 @@ commands.tax = async (msg, args) => {
 
 commands.treasury = async (msg, args) => {
   const total = eco.getTreasury();
-  const admin = isAdmin(msg, config.adminRoleId);
   const action = (args[0] || '').toLowerCase();
   if (action === 'give' || action === 'pay') {
     return replies.err(msg, 'Treasury payouts are only available in the admin panel: /admin → Treasury tab.');
   }
   const embed = () => baseEmbed('🏛️ Server Treasury',
-    `**Balance:** ${money(total)}\n Shop sales, fees, taxes, fines and losing bets flow in; rewards and payouts come out.` +
-    (admin ? '\nPayouts are panel-only: use `/admin` → Treasury tab.' : ''),
+    `**Balance:** ${money(total)}\n Shop sales, fees, taxes, fines and losing bets flow in; rewards and payouts come out.`,
     0xf0b232);
   return replies.embed(msg, embed());
 };

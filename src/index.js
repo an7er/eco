@@ -160,6 +160,19 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 client.once(Events.ClientReady, (c) => {
   console.log(`Logged in as ${c.user.tag}`);
+  // The bot uses dot-prefix commands only — clear any leftover slash commands
+  // registered on the Discord application (global and per-guild).
+  (async () => {
+    try {
+      await c.application.commands.set([]);
+      for (const guild of c.guilds.cache.values()) {
+        await guild.commands.set([]).catch(() => {});
+      }
+      console.log('[slash] Cleared leftover slash commands (global + guilds).');
+    } catch (err) {
+      console.error('[slash] Failed to clear slash commands:', err.message);
+    }
+  })();
   runtime.load();
   events.load();
   setInterval(() => events.tick(), 60 * 1000).unref();
