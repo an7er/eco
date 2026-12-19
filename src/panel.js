@@ -179,18 +179,40 @@ function startPanel(client) {
       }
       if (!out.has(id)) still.push(id);
     }
-    if (typeof client.users.fetch === 'function') {
-      for (let i = 0; i < still.length; i += 10) {
-        await Promise.all(still.slice(i, i + 10).map(async id => {
+    // Users not in any guild: resolve slowly in the background so API
+    // requests never wait on Discord's (heavily rate-limited) user endpoint.
+    for (const id of still) queueNameFetch(id);
+    return out;
+  }
+
+  const pendingNameQueue = [];
+  const queuedNames = new Set();
+  let drainingNames = false;
+  function queueNameFetch(id) {
+    if (typeof client.users?.fetch !== 'function') return;
+    if (nameCache.has(id) || queuedNames.has(id)) return;
+    queuedNames.add(id);
+    pendingNameQueue.push(id);
+    if (!drainingNames) drainNameQueue();
+  }
+  async function drainNameQueue() {
+    drainingNames = true;
+    try {
+      while (pendingNameQueue.length) {
+        const batch = pendingNameQueue.splice(0, 5);
+        await Promise.all(batch.map(async id => {
+          if (nameCache.has(id)) return;
           const u = await client.users.fetch(id).catch(() => null);
           if (u) {
             const n = u.globalName || u.username;
-            if (n) { nameCache.set(id, n); out.set(id, n); }
+            if (n) nameCache.set(id, n);
           }
         }));
+        await new Promise(r => setTimeout(r, 500));
       }
+    } finally {
+      drainingNames = false;
     }
-    return out;
   }
 
   admin.get('/overview', async (req, res) => {
