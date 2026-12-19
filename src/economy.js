@@ -75,6 +75,15 @@ function payEssential(id, amount, type = 'earn', note = '') {
   return pay(id, amount, type, note, { essential: true });
 }
 
+// Mint money straight to a player without touching the treasury (used only for
+// .daily and .work so those base payouts never drain the bank reserve).
+function mint(id, amount, type = 'earn', note = '') {
+  amount = Math.floor(Number(amount) || 0);
+  if (amount <= 0) return { ok: true, paid: 0 };
+  credit(id, amount, type, note);
+  return { ok: true, paid: amount };
+}
+
 // Pay as much as the bank can safely afford (never overdrafts for non-essential).
 function payCapped(id, amount, type = 'earn', note = '', opts = {}) {
   amount = Math.floor(Number(amount) || 0);
@@ -246,7 +255,7 @@ function jail(u, ms) {
 function hasInsurance(u) { return u.insuranceUntil > Date.now(); }
 
 module.exports = {
-  get, save, credit, debit, addCash, takeCash, pay, payEssential, payCapped, collect,
+  get, save, credit, debit, addCash, takeCash, pay, payEssential, payCapped, mint, collect,
   canPay, canCoverBet, transfer, deposit, withdraw,
   onCooldown, setCooldown, netWorth, leaderboard, taxAll,
   getTreasury, addToTreasury, takeFromTreasury, moneySupply, sellMultiplier,

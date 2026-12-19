@@ -112,11 +112,35 @@ function startPanel(client) {
   admin.use(requireAuth);
   admin.use(adminRateLimit);
 
-  function userName(id) {
-    return client.users.cache.get(id)?.username || null;
+  const nameCache = new Map();
+  async function resolveNames(ids) {
+    const out = new Map();
+    const missing = [];
+    for (const id of ids) {
+      if (nameCache.has(id)) { out.set(id, nameCache.get(id)); continue; }
+      const cached = client.users.cache.get(id);
+      if (cached) {
+        const n = cached.globalName || cached.username;
+        nameCache.set(id, n);
+        out.set(id, n);
+        continue;
+      }
+      missing.push(id);
+    }
+    for (let i = 0; i < missing.length; i += 10) {
+      await Promise.all(missing.slice(i, i + 10).map(async id => {
+        const u = await client.users.fetch(id).catch(() => null);
+        if (u) {
+          const n = u.globalName || u.username;
+          nameCache.set(id, n);
+          out.set(id, n);
+        }
+      }));
+    }
+    return out;
   }
 
-  admin.get('/overview', (req, res) => {
+  admin.get('/overview', async (req, res) => {
     const ms = eco.moneySupply();
     const since = Date.now() - 24 * 60 * 60 * 1000;
     const flows = db.db.prepare(
@@ -125,10 +149,12 @@ function startPanel(client) {
     const treasuryFlow = db.db.prepare(
       "SELECT COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END),0) AS inflow, COALESCE(SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END),0) AS outflow FROM transactions WHERE user = 'treasury' AND time >= ?"
     ).get(since);
-    const top = db.allUsers().map(id => {
+    const topRaw = db.allUsers().map(id => {
       const u = eco.get(id);
-      return { id, name: userName(id), cash: u.cash, bank: u.bank, worth: u.cash + u.bank };
+      return { id, cash: u.cash, bank: u.bank, worth: u.cash + u.bank };
     }).sort((a, b) => b.worth - a.worth).slice(0, 10);
+    const names = await resolveNames(topRaw.map(p => p.id));
+    const top = topRaw.map(p => ({ ...p, name: names.get(p.id) || null }));
     res.json({
       ...ms,
       mode: eco.getBankMode(),
@@ -239,13 +265,14 @@ function startPanel(client) {
     res.status(400).json({ error: 'Unknown economy action.' });
   });
 
-  admin.get('/players', (req, res) => {
+  admin.get('/players', async (req, res) => {
     const q = String(req.query.q || '').trim().toLowerCase();
-    const rows = db.allUsers().map(id => {
+    const ids = db.allUsers();
+    const names = await resolveNames(ids);
+    const rows = ids.map(id => {
       const u = eco.get(id);
-      const name = userName(id);
       return {
-        id, name,
+        id, name: names.get(id) || null,
         cash: u.cash, bank: u.bank, worth: u.cash + u.bank,
         mines: u.stats.weekMines || 0, fish: u.stats.weekFish || 0,
         jailUntil: u.jailUntil || 0,

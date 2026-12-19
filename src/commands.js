@@ -89,8 +89,7 @@ commands.daily = async (msg) => {
   const left = eco.onCooldown(u, 'daily', config.dailyCooldown);
   if (left) return tempCooldownReply(msg, left, '.daily');
   const amt = randInt(config.dailyMin, config.dailyMax);
-  const res = eco.payEssential(msg.author.id, amt, 'daily', 'daily claim');
-  if (!res.ok) return tempReply(msg, { content: '❌ The bank reserve is empty — try again later.' });
+  eco.mint(msg.author.id, amt, 'daily', 'daily claim');
   const fresh = eco.get(msg.author.id);
   eco.setCooldown(fresh, 'daily');
   eco.save(fresh);
@@ -102,8 +101,7 @@ commands.work = async (msg) => {
   const left = eco.onCooldown(u, 'work', config.workCooldown);
   if (left) return tempCooldownReply(msg, left, '.work');
   const amt = randInt(config.workMin, config.workMax);
-  const res = eco.payEssential(msg.author.id, amt, 'work', 'work claim');
-  if (!res.ok) return tempReply(msg, { content: '❌ The bank reserve is empty — try again later.' });
+  eco.mint(msg.author.id, amt, 'work', 'work claim');
   const fresh = eco.get(msg.author.id);
   eco.setCooldown(fresh, 'work');
   eco.save(fresh);
