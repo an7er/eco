@@ -113,29 +113,82 @@ function startPanel(client) {
   admin.use(adminRateLimit);
 
   const nameCache = new Map();
+  let membersLoaded = false;
+  let membersLoading = null;
+  // Bulk-load every guild member once so we don't hit the per-user endpoint
+  // hundreds of times (which is heavily rate limited).
+  function loadGuildNames() {
+    if (membersLoaded) return Promise.resolve();
+    if (membersLoading) return membersLoading;
+    membersLoading = (async () => {
+      for (const guild of client.guilds.cache.values()) {
+        try {
+          let after = null;
+          for (let page = 0; page < 20; page++) {
+            const options = { limit: 1000 };
+            if (after) options.after = after;
+            const members = typeof guild.members?.fetch === 'function'
+              ? await guild.members.fetch(options).catch(() => null)
+              : null;
+            if (members && members.size) {
+              for (const m of members.values()) {
+                const n = m.user?.globalName || m.user?.username || m.displayName || m.nickname;
+                if (n) nameCache.set(m.id, n);
+              }
+              if (members.size < 1000) break;
+              after = members.last().id;
+            } else {
+              // Fall back to whatever members discord.js already has cached.
+              const cached = guild.members?.cache;
+              if (cached) {
+                for (const m of cached.values()) {
+                  const n = m.user?.globalName || m.user?.username || m.displayName || m.nickname;
+                  if (n) nameCache.set(m.id, n);
+                }
+              }
+              break;
+            }
+          }
+        } catch (_) { /* ignore guild errors */ }
+      }
+      membersLoaded = true;
+    })();
+    return membersLoading;
+  }
   async function resolveNames(ids) {
     const out = new Map();
-    const missing = [];
+    const queue = [];
     for (const id of ids) {
       if (nameCache.has(id)) { out.set(id, nameCache.get(id)); continue; }
       const cached = client.users.cache.get(id);
       if (cached) {
         const n = cached.globalName || cached.username;
-        nameCache.set(id, n);
-        out.set(id, n);
-        continue;
+        if (n) { nameCache.set(id, n); out.set(id, n); continue; }
       }
-      missing.push(id);
+      queue.push(id);
     }
-    for (let i = 0; i < missing.length; i += 10) {
-      await Promise.all(missing.slice(i, i + 10).map(async id => {
-        const u = await client.users.fetch(id).catch(() => null);
-        if (u) {
-          const n = u.globalName || u.username;
-          nameCache.set(id, n);
-          out.set(id, n);
-        }
-      }));
+    if (queue.length && !membersLoaded) await loadGuildNames();
+    const still = [];
+    for (const id of queue) {
+      if (out.has(id)) continue;
+      if (nameCache.has(id)) { out.set(id, nameCache.get(id)); continue; }
+      for (const guild of client.guilds.cache.values()) {
+        const m = guild.members?.cache?.get(id);
+        const n = m && (m.user?.globalName || m.user?.username || m.displayName || m.nickname);
+        if (n) { nameCache.set(id, n); out.set(id, n); break; }
+      }
+      if (!out.has(id)) still.push(id);
+    }
+    if (typeof client.users.fetch === 'function') {
+      for (let i = 0; i < still.length; i += 10) {
+        await Promise.all(still.slice(i, i + 10).map(async id => {
+          const u = await client.users.fetch(id).catch(() => null);
+          if (u) {
+            const n = u.globalName || u.username;
+            if (n) { nameCache.set(id, n); out.set(id, n); }
+          }
+        }));
+      }
     }
     return out;
   }
@@ -361,6 +414,9 @@ function startPanel(client) {
   });
 
   app.use('/api/admin', admin);
+
+  // Pre-warm the player-name cache in the background.
+  loadGuildNames().catch(() => {});
 
   const port = process.env.PORT || 3000;
   const server = app.listen(port, () => console.log(`[panel] chat control open on port ${port}`));
