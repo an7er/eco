@@ -217,8 +217,10 @@ commands.mine = async (msg) => {
   const eventMult = config.eventMultiplierFor('mine');
   const rates = gear.miningRates(u);
   const pct = k => `${((rates[k] || 0) * 100).toFixed(1)}%`;
+  const specialIn = Math.max(1, gear.SPECIAL_PITY - (u.stats.specialPity || 0));
   const rareOdds = `✨ Rare odds per roll: 💎 Diamond **${pct('diamond')}** · 🟣 Netherite **${pct('netherite')}**` +
-    (eventOn ? ` · ⭐ Special **${pct('special')}**` : '') + ` · 🟡 Gold **${pct('gold')}**`;
+    (eventOn ? ` · ⭐ Special **${pct('special')}** (guaranteed ${specialIn === 1 ? 'this mine' : `within ${specialIn} mines`})` : '') +
+    ` · 🟡 Gold **${pct('gold')}**`;
   const description = eventOn
     ? `🎉 ${eventMult > 1 ? `MINING EVENT ×${eventMult}! Everything mined and sold is multiplied by ${eventMult}! ` : 'MINING EVENT! '}Special ore unlocked + rare ore chance boosted!\n${rareOdds}`
     : `Hit the sweet spot for better ore!\n${rareOdds}`;
@@ -236,7 +238,8 @@ commands.mine = async (msg) => {
       games.trackAction(msg.author.id, 'mine');
       const text = Object.entries(res.loot).map(([k, v]) => `${ORE_ICON[k] || ''}${k}: ${v}`).join(', ');
       const rareNote = res.loot.special ? ' ⭐ SPECIAL ORE!' : ((res.loot.diamond || res.loot.netherite) ? ' ✨ Rare find!' : '');
-      msg.reply(`⛏️ You mined: **${text || 'nothing'}**${rareNote}${res.broken ? ' — your axe broke!' : ''}${perfect ? ' (PERFECT!)' : ''}`);
+      const specialLine = res.loot.special ? `\n⭐ **SPECIAL ORE FOUND!** You mined **${res.loot.special} special**!` : '';
+      msg.reply(`⛏️ You mined: **${text || 'nothing'}**${rareNote}${specialLine}${res.broken ? '\n💥 Your axe broke!' : ''}${perfect ? ' (PERFECT!)' : ''}`);
     }
   });
 };
@@ -534,7 +537,7 @@ commands.event = async (msg, args) => {
     };
     return replies.embed(msg, baseEmbed('🎉 Events',
       `${line('Mining', s.mining)}\n${line('Fishing', s.fishing)}\n**Multiplier:** ×${s.multiplier}\n` +
-      `**Mining bonus:** ${s.mining.active ? '⭐ Special ore unlocked + rare ore odds boosted (💎 ~4–5%, 🟣 ~1–2%, ⭐ ~4%+ per roll)' : 'normal rates'}\n\n` +
+      `**Mining bonus:** ${s.mining.active ? '⭐ Special ore unlocked + rare ore odds boosted (base per roll: 💎 ~10%, 🟣 ~4%, ⭐ ~15% — higher with axe tier/Luck; special guaranteed at least every 4 event mines)' : 'normal rates'}\n\n` +
       `Use \`.event mining|fishing|all on [minutes] [multiplier]\`, \`.event ... off\`, \`.event ... auto\`.`,
       0xf0b232));
   }

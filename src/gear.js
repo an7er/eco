@@ -19,13 +19,16 @@ function luckyRolls(luck, perfect) {
 // Ore drop tables (threshold on a 0..1 roll with power/luck bonus added).
 // During a mining event the rare bands are widened and `special` is unlocked.
 const EVENT_RARE_BONUS = 0.04;
+// During an event, a player is guaranteed a special ore at least every
+// SPECIAL_PITY event mines (the counter resets whenever one drops).
+const SPECIAL_PITY = 4;
 const NORMAL_ORE_TABLE = [
   ['netherite', 0.998], ['netherite', 0.995], ['diamond', 0.975],
   ['gold', 0.90], ['iron', 0.75], ['silver', 0.60], ['copper', 0.40], ['coal', 0.25]
 ];
 const EVENT_ORE_TABLE = [
-  ['special', 0.998], ['netherite', 0.985], ['diamond', 0.94],
-  ['gold', 0.87], ['iron', 0.72], ['silver', 0.57], ['copper', 0.36], ['coal', 0.20]
+  ['special', 0.85], ['netherite', 0.81], ['diamond', 0.71],
+  ['gold', 0.62], ['iron', 0.48], ['silver', 0.34], ['copper', 0.18], ['coal', 0.07]
 ];
 
 function axeRollBonus(axe, ev) {
@@ -142,15 +145,24 @@ function miningYield(u, perfect) {
   const chosen = new Set();
   const mats = [];
   const pickMaterial = () => pickOre(Math.random() + rollBonus, ev);
+  // During a mining event, guarantee a special ore once the pity counter hits.
+  const forceSpecial = ev && (u.stats.specialPity || 0) >= SPECIAL_PITY - 1;
   for (let i = 0; i < rolls; i++) {
     let mat = null;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      const candidate = pickMaterial();
-      mat = candidate;
-      if (!chosen.has(candidate) || attempt === 5) break;
+    if (i === 0 && forceSpecial) {
+      mat = 'special';
+    } else {
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const candidate = pickMaterial();
+        mat = candidate;
+        if (!chosen.has(candidate) || attempt === 5) break;
+      }
     }
     chosen.add(mat);
     mats.push(mat);
+  }
+  if (ev) {
+    u.stats.specialPity = chosen.has('special') ? 0 : (u.stats.specialPity || 0) + 1;
   }
   const share = Math.floor(total / rolls);
   const extra = total - share * rolls;
@@ -322,7 +334,7 @@ function sellAll(u) {
 }
 
 module.exports = {
-  AXE_TIERS, ROD_TIERS, BOOKS, MATERIALS, FISH,
+  AXE_TIERS, ROD_TIERS, BOOKS, MATERIALS, FISH, SPECIAL_PITY,
   newAxe, newRod, newBook, getEquipped, equip,
   enchantPower, miningYield, miningRates, fishingYield, repairAxe, combineAxes,
   upgradePower, enchantItem, lootBoxReward, materialPrice, sellValue, sellAll
