@@ -64,7 +64,7 @@ module.exports = {
   eventMultiplierDefault: 2,
   forceMiningEvent: process.env.FORCE_MINING_EVENT === undefined ? null : process.env.FORCE_MINING_EVENT === '1',
 
-  // Closed-loop treasury (central bank)
+  // Casino-bankroll treasury (prize pool funded by losing bets; pays gambling wins + event prizes)
   treasurySeed: 1000000,
   bankOverdraftLimit: 100000,
   bankTargetReserve: 1000000,

@@ -75,8 +75,8 @@ function payEssential(id, amount, type = 'earn', note = '') {
   return pay(id, amount, type, note, { essential: true });
 }
 
-// Mint money straight to a player without touching the treasury (used only for
-// .daily and .work so those base payouts never drain the bank reserve).
+// Mint money straight to a player without touching the treasury (used for
+// normal rewards like daily/work/mining/selling/drops so they never drain the prize pool).
 function mint(id, amount, type = 'earn', note = '') {
   amount = Math.floor(Number(amount) || 0);
   if (amount <= 0) return { ok: true, paid: 0 };
@@ -117,14 +117,29 @@ function collect(id, amount, type = 'spend', note = '') {
   return true;
 }
 
-// Backwards-compatible wrappers. addCash/takeCash now route through the treasury.
+// Remove money from a player without paying it into the treasury. Used for
+// shop purchases, upgrades, taxes and fines — only losing bets/gambles should
+// add to the treasury / prize pool.
+function burn(id, amount, type = 'spend', note = '') {
+  amount = Math.floor(Number(amount) || 0);
+  if (amount <= 0) return true;
+  const u = get(id);
+  if (u.cash < amount) return false;
+  u.cash -= amount;
+  u.stats.spent += amount;
+  save(u);
+  db.addTransaction(id, type, -amount, note);
+  return true;
+}
+
+// Backwards-compatible wrappers.
 function addCash(id, amount, type = 'earn', note = '') {
   const res = pay(id, amount, type, note);
   return res.ok ? get(id).cash : false;
 }
 
 function takeCash(id, amount, type = 'spend', note = '') {
-  return collect(id, amount, type, note);
+  return burn(id, amount, type, note);
 }
 
 // Player-to-player transfer — neutral for the money supply.
@@ -201,7 +216,6 @@ function taxAll(percent) {
       total += tax;
     }
   }
-  if (total > 0) db.addToTreasury(total, `${percent}% tax`);
   return total;
 }
 
@@ -235,6 +249,14 @@ function canCoverBet(bet, maxMult) {
   return getTreasury() + bet >= gross;
 }
 
+// Largest bet the treasury can currently cover for a game with maxMult payout.
+function maxBet(maxMult) {
+  if (getBankMode() === 'overdraft') return Infinity;
+  const t = getTreasury();
+  if (t <= 0) return 0;
+  return Math.floor(t / Math.max(1, maxMult - 1));
+}
+
 // Admin "set balance": route the difference through the treasury so the money supply stays honest.
 function adminSetCash(id, amount) {
   const target = Math.max(0, Math.floor(Number(amount) || 0));
@@ -242,7 +264,7 @@ function adminSetCash(id, amount) {
   const diff = target - u.cash;
   if (diff === 0) return { ok: true };
   if (diff > 0) return pay(id, diff, 'admin', 'admin set');
-  return collect(id, -diff, 'admin', 'admin set') ? { ok: true } : { ok: false };
+  return burn(id, -diff, 'admin', 'admin set') ? { ok: true } : { ok: false };
 }
 
 function inJail(u) { return u.jailUntil > Date.now(); }
@@ -255,8 +277,8 @@ function jail(u, ms) {
 function hasInsurance(u) { return u.insuranceUntil > Date.now(); }
 
 module.exports = {
-  get, save, credit, debit, addCash, takeCash, pay, payEssential, payCapped, mint, collect,
-  canPay, canCoverBet, transfer, deposit, withdraw,
+  get, save, credit, debit, addCash, takeCash, burn, pay, payEssential, payCapped, mint, collect,
+  canPay, canCoverBet, maxBet, transfer, deposit, withdraw,
   onCooldown, setCooldown, netWorth, leaderboard, taxAll,
   getTreasury, addToTreasury, takeFromTreasury, moneySupply, sellMultiplier,
   getBankMode, setBankMode, getOverdraftLimit, getTargetReserve, adminSetCash,

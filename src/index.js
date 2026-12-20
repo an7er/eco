@@ -78,11 +78,11 @@ setInterval(() => {
     const mins = (now - s.start) / 60000;
     if (mins >= 30 && !s.claimed30) {
       s.claimed30 = true;
-      eco.payCapped(id, config.voice30, 'voice', '30 min in voice');
+      eco.mint(id, config.voice30, 'voice', '30 min in voice');
     }
     if (mins >= 60 && !s.claimed60) {
       s.claimed60 = true;
-      eco.payCapped(id, config.voice60, 'voice', '60 min in voice');
+      eco.mint(id, config.voice60, 'voice', '60 min in voice');
     }
   }
 }, 30000).unref();

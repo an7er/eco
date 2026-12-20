@@ -40,11 +40,18 @@ function betFrom(raw, id, min, max) {
   return amount;
 }
 
+function betLimitMsg(maxMult) {
+  const max = eco.maxBet(maxMult);
+  if (!Number.isFinite(max)) return 'The bank cannot cover that bet right now.';
+  if (max < 100) return 'The bank treasury is out of funds right now. Try again later.';
+  return `The bank cannot cover that bet right now. Max bet is **${money(max)}**.`;
+}
+
 // ---------- Slots ----------
 commands.slots = async (msg, args) => {
   const bet = betFrom(args[0], msg.author.id, 100, Infinity);
   if (!bet) return msg.reply({ content: 'Usage: `.slots amount|all` (min 100)' });
-  if (!eco.canCoverBet(bet, 25)) return msg.reply({ content: 'The bank cannot cover that bet right now. Try a smaller amount.' });
+  if (!eco.canCoverBet(bet, 25)) return msg.reply({ content: betLimitMsg(25) });
   if (!eco.collect(msg.author.id, bet, 'slots', 'bet')) return msg.reply({ content: 'Not enough cash.' });
   const icons = ['🍒', '🍋', '🔔', '⭐', '💎'];
   const reels = [pick(icons), pick(icons), pick(icons)];
@@ -60,11 +67,11 @@ commands.slots = async (msg, args) => {
 commands.dice = async (msg, args) => {
   const bet = betFrom(args[0], msg.author.id, 100, Infinity);
   if (!bet) return msg.reply({ content: 'Usage: `.dice amount|all` (min 100)' });
-  if (!eco.canCoverBet(bet, 2)) return msg.reply({ content: 'The bank cannot cover that bet right now. Try a smaller amount.' });
+  if (!eco.canCoverBet(bet, 1.9)) return msg.reply({ content: betLimitMsg(1.9) });
   if (!eco.collect(msg.author.id, bet, 'dice', 'bet')) return msg.reply({ content: 'Not enough cash.' });
   const you = randInt(1, 6), bot = randInt(1, 6);
   let result;
-  if (you > bot) { const win = bet * 2; eco.payEssential(msg.author.id, win, 'dice', 'win'); result = `You win **${money(win)}**!`; }
+  if (you > bot) { const win = Math.floor(bet * 1.9); eco.payEssential(msg.author.id, win, 'dice', 'win'); result = `You win **${money(win)}**!`; }
   else if (you < bot) { result = `You lose **${money(bet)}** to the server treasury.`; }
   else { eco.payEssential(msg.author.id, bet, 'dice', 'push'); result = `Tie — **${money(bet)}** returned.`; }
   return msg.reply({ content: `🎲 You: **${you}** · Bot: **${bot}**\n${result}` });
@@ -78,13 +85,13 @@ commands.roulette = async (msg, args) => {
   if ((!['red', 'black'].includes(choice) && !isNumber) || !bet) {
     return msg.reply({ content: 'Usage: `.roulette red|black|number amount|all`' });
   }
-  if (!eco.canCoverBet(bet, isNumber ? 36 : 2)) return msg.reply({ content: 'The bank cannot cover that bet right now. Try a smaller amount.' });
+  if (!eco.canCoverBet(bet, isNumber ? 35 : 1.9)) return msg.reply({ content: betLimitMsg(isNumber ? 35 : 1.9) });
   if (!eco.collect(msg.author.id, bet, 'roulette', 'bet')) return msg.reply({ content: 'Not enough cash.' });
   const spin = randInt(0, 36);
   const color = spin === 0 ? 'green' : (spin >= 1 && spin <= 10 || spin >= 19 && spin <= 28) ? 'red' : 'black';
   let win = 0;
-  if (isNumber && Number(choice) === spin) win = bet * 36;
-  else if (!isNumber && color === choice && spin !== 0) win = bet * 2;
+  if (isNumber && Number(choice) === spin) win = Math.floor(bet * 35);
+  else if (!isNumber && color === choice && spin !== 0) win = Math.floor(bet * 1.9);
   if (win) eco.payEssential(msg.author.id, win, 'roulette', 'win');
   const icon = color === 'red' ? '🔴' : color === 'black' ? '⚫' : '🟢';
   return msg.reply({ content: `🎡 ${icon} **${spin} ${color}**\n${win ? `You won **${money(win)}**!` : `No win — ${money(bet)} went to the server treasury.`}` });
@@ -157,7 +164,7 @@ async function handleMessage(message) {
   clearTimeout(quizTimer);
   const winner = message.author.id, amount = quiz.amount, kind = quiz.kind;
   quiz = null;
-  eco.payCapped(winner, amount, 'quiz', `${kind} win`);
+  eco.mint(winner, amount, 'quiz', `${kind} win`);
   return true;
 }
 

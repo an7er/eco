@@ -49,12 +49,12 @@ async function tick(client) {
     if (amount <= 0) continue;
     u.bank -= amount;
     eco.save(u);
-    eco.addToTreasury(amount, 'weekend bank tax');
     taxed += amount;
     taxedUsers++;
   }
 
-  // Pay the single #1 for the finished week from the treasury (capped if reserve is low).
+  // Pay the single #1 for the finished week from the treasury / prize pool
+  // (funded by losing bets/gambles; capped if the pool is low).
   const top = board(1)[0];
   let prizePaid = 0;
   if (top) {
@@ -77,7 +77,7 @@ async function tick(client) {
   if (!channel) return;
   const lines = [
     `🏆 **Weekly mining winner:** ${top ? `<@${top.id}> — ${money(prizePaid)}${prizePaid < config.weeklyPrize ? ' (bank reserve was low)' : ''}` : 'no one'}`,
-    `💼 Weekend bank tax: **${pct}%** from ${taxedUsers} players → treasury: **${money(taxed)}**`,
+    `💼 Weekend bank tax: **${pct}%** from ${taxedUsers} players — **${money(taxed)}** removed from circulation.`,
     `📊 New week started — use \`.minelb\` to follow the race.`
   ];
   await channel.send({ embeds: [baseEmbed('📅 New Week', lines.join('\n'), 0xf0b232)] }).catch(() => {});

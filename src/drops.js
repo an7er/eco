@@ -288,14 +288,14 @@ async function handleMessage(message) {
     }
   }
   const wu = eco.get(winner.id);
-  const dropPay = eco.payCapped(winner.id, amount, 'drop', `${type} drop claim`);
-  const won = dropPay.ok ? dropPay.paid : 0;
   wu.stats[streakKey] = (wu.stats[streakKey] || 0) + 1;
-  wu.stats[totalKey] = (wu.stats[totalKey] || 0) + won;
+  wu.stats[totalKey] = (wu.stats[totalKey] || 0) + amount;
   wu.stats[isFlag ? 'boxStreak' : 'flagStreak'] = 0;
   wu.stats[isFlag ? 'boxStreakTotal' : 'flagStreakTotal'] = 0;
   wu.stats.dropsClaimed = (wu.stats.dropsClaimed || 0) + 1;
   eco.save(wu);
+  // Drops are a normal reward: mint them instead of draining the prize pool.
+  eco.mint(winner.id, amount, 'drop', `${type} drop claim`);
 
   const channel = await client.channels.fetch(activeDrop.channelId).catch(() => null);
   const oldMsg = channel ? await channel.messages.fetch(activeDrop.messageId).catch(() => null) : null;

@@ -370,9 +370,9 @@ function startPanel(client) {
     if (action === 'give' || action === 'take') {
       if (amount <= 0) return res.status(400).json({ error: 'Amount must be positive.' });
       if (action === 'give') {
-        const result = eco.pay(userId, amount, 'admin', 'panel give');
-        if (!result.ok) return res.status(400).json({ error: 'Treasury does not have enough reserve.' });
-      } else if (!eco.collect(userId, amount, 'admin', 'panel take')) {
+        // Admin grants create money; they do not drain the prize pool.
+        eco.mint(userId, amount, 'admin', 'panel give');
+      } else if (!eco.burn(userId, amount, 'admin', 'panel take')) {
         return res.status(400).json({ error: 'User does not have that much cash.' });
       }
       db.logAdmin('panel', 'player_' + action, `user=${userId} amount=${amount}`);

@@ -170,7 +170,7 @@
           <input id="trPay" type="number" min="1" placeholder="Payout amount" style="width:150px">
           <button class="primary" id="trPayBtn">Pay from treasury</button>
         </div>
-        <p class="muted">Adding/removing is an explicit admin mint/burn. Paying moves treasury → player and is refused if the reserve can't cover it.</p>
+        <p class="muted">Adding/removing is an explicit admin mint/burn. Paying moves the prize pool → player and is refused if the pool can't cover it.</p>
       </div>
       <div class="panel">
         <h2>Treasury ledger</h2>
@@ -206,7 +206,7 @@
           <button class="grey small" id="plJail">Jail 5m</button>
           <button class="grey small" id="plUnjail">Unjail</button>
         </div>
-        <p class="muted">Give pays from the treasury; Take moves cash into the treasury.</p>
+        <p class="muted">Give creates money (mint, does not drain the prize pool); Take removes cash from circulation (burn).</p>
       </div>
       <div class="panel">
         <h2>Players <button class="grey small" id="plLoad" style="float:right">Load / search</button></h2>
@@ -287,9 +287,9 @@ async function loadOverview() {
     $('hdrSupply').textContent = 'Money supply ' + fmt(d.total);
     $('hdrMode').textContent = 'Mode ' + d.mode;
     $('hdrEvents').textContent = `Events: mining ${d.events.mining.active ? 'ON' : 'OFF'} · fishing ${d.events.fishing.active ? 'ON' : 'OFF'} · ×${d.events.multiplier}`;
-    const reserveTone = d.treasury < 0 ? 'warn' : (d.sellMultiplier < 0.75 ? 'warn' : '');
+    const reserveTone = d.treasury < 0 ? 'warn' : '';
     $('overviewCards').innerHTML = `
-      <div class="stat"><div class="label">Treasury reserve</div><div class="value">${fmt(d.treasury)}</div><div class="sub ${reserveTone}">Sell multiplier ×${Number(d.sellMultiplier).toFixed(2)}</div></div>
+      <div class="stat"><div class="label">Treasury prize pool</div><div class="value">${fmt(d.treasury)}</div><div class="sub ${reserveTone}">funded by losing bets/gambles</div></div>
       <div class="stat"><div class="label">Money supply</div><div class="value">${fmt(d.total)}</div><div class="sub">treasury + cash + bank</div></div>
       <div class="stat"><div class="label">Players' cash</div><div class="value">${fmt(d.cash)}</div><div class="sub">${d.players} accounts</div></div>
       <div class="stat"><div class="label">Players' bank</div><div class="value">${fmt(d.bank)}</div><div class="sub">savings</div></div>
@@ -340,9 +340,9 @@ async function loadTreasury() {
   try {
     const d = await api('/api/admin/treasury');
     $('treasuryCards').innerHTML = `
-      <div class="stat"><div class="label">Treasury</div><div class="value">${fmt(d.treasury)}</div><div class="sub">bank reserve</div></div>
+      <div class="stat"><div class="label">Treasury prize pool</div><div class="value">${fmt(d.treasury)}</div><div class="sub">funded by losing bets/gambles</div></div>
       <div class="stat"><div class="label">Money supply</div><div class="value">${fmt(d.supply.total)}</div><div class="sub">treasury + wallets</div></div>
-      <div class="stat"><div class="label">Sell multiplier</div><div class="value">×${Number(d.sellMultiplier).toFixed(2)}</div><div class="sub">based on reserve / target</div></div>
+      <div class="stat"><div class="label">Sell prices</div><div class="value" style="font-size:17px">Minted</div><div class="sub">sells do not touch the treasury</div></div>
       <div class="stat"><div class="label">Mode</div><div class="value" style="font-size:17px">${esc(d.mode)}</div><div class="sub">overdraft limit ${fmt(d.overdraftLimit)}</div></div>`;
     $('bankMode').value = d.mode;
     $('bankLimit').value = d.overdraftLimit;

@@ -17,6 +17,13 @@ const replies = {
   embed: (msg, embed) => msg.reply({ embeds: [embed] })
 };
 
+function betLimitMsg(maxMult) {
+  const max = eco.maxBet(maxMult);
+  if (!Number.isFinite(max)) return 'The bank cannot cover that bet right now.';
+  if (max < 100) return 'The bank treasury is out of funds right now. Try again later.';
+  return `The bank cannot cover that bet right now. Max bet is **${money(max)}**.`;
+}
+
 const TEMP_MS = 5000;
 async function tempReply(msg, options) {
   if (typeof msg.delete === 'function') msg.delete().catch(() => {});
@@ -137,7 +144,7 @@ commands.admin = async (msg, args) => {
   if (action === 'add' || action === 'set') {
     return replies.err(msg, 'Giving money is only available in the admin panel: /admin → Players tab.');
   }
-  if (action === 'remove' && !eco.collect(id, amt, 'admin', 'admin remove')) {
+  if (action === 'remove' && !eco.burn(id, amt, 'admin', 'admin remove')) {
     return replies.err(msg, 'Not enough cash.');
   }
   db.logAdmin(msg.author.id, 'admin_' + action, `user=${id} amount=${amt}`);
@@ -176,8 +183,7 @@ commands.beg = async (msg) => {
   const left = eco.onCooldown(u, 'beg', config.begCooldown);
   if (left) return cooldownReply(msg, left, '.beg');
   const amt = randInt(config.begMin, config.begMax);
-  const res = eco.payEssential(msg.author.id, amt, 'beg', 'begging');
-  if (!res.ok) return replies.err(msg, 'The bank reserve is empty — try again later.');
+  eco.mint(msg.author.id, amt, 'beg', 'begging');
   const fresh = eco.get(msg.author.id);
   eco.setCooldown(fresh, 'beg'); eco.save(fresh);
   replies.ok(msg, `🥺 Someone took pity on you and gave **${money(amt)}**.`);
@@ -251,15 +257,10 @@ commands.crime = async (msg) => {
   eco.setCooldown(u, 'crime');
   u.stats.crimes++;
   let text;
+  let reward = 0;
   if (Math.random() < 0.55) {
-    const amt = randInt(config.crimeMin, config.crimeMax);
-    const paid = Math.min(amt, Math.max(0, eco.getTreasury()));
-    if (paid > 0) {
-      u.cash += paid; u.stats.earned += paid;
-      db.addToTreasury(-paid, 'crime:success');
-      db.addTransaction(msg.author.id, 'crime', paid, 'success');
-    }
-    text = paid > 0 ? `You got **${money(paid)}**.` : 'Your crime succeeded, but the bank reserve is empty — no payout.';
+    reward = randInt(config.crimeMin, config.crimeMax);
+    text = `You got **${money(reward)}**.`;
   } else {
     const fine = randInt(config.crimeFailMin, config.crimeFailMax);
     if (eco.hasInsurance(u)) {
@@ -268,12 +269,12 @@ commands.crime = async (msg) => {
       const before = u.cash;
       u.cash = Math.max(0, u.cash - fine);
       const paid = before - u.cash;
-      if (paid > 0) eco.addToTreasury(paid, 'crime fine');
       u.jailUntil = Date.now() + config.jailMs;
       text = `🚔 You got caught! Fined **${money(paid)}** and jailed for 5 minutes.`;
     }
   }
   eco.save(u);
+  if (reward > 0) eco.mint(msg.author.id, reward, 'crime', 'success');
   replies.ok(msg, text);
 };
 
@@ -297,7 +298,6 @@ commands.rob = async (msg, args) => {
       u.cash -= fine;
       u.jailUntil = Date.now() + config.jailMs;
       eco.save(u);
-      eco.addToTreasury(fine, 'rob fine');
       return replies.ok(msg, `🚔 Robbery failed! Fined **${money(fine)}** and jailed for 5 min.`);
     }
     return replies.ok(msg, '🚔 Robbery failed, but insurance saved you from the fine!');
@@ -336,7 +336,6 @@ commands.bankrob = async (msg, args) => {
       u.cash -= fine;
       u.jailUntil = Date.now() + config.jailMs;
       eco.save(u);
-      eco.addToTreasury(fine, 'bankrob fine');
       return replies.ok(msg, `🚔 Bank robbery failed (${chance}% chance)! Fined **${money(fine)}** and jailed for 5 min.`);
     }
     return replies.ok(msg, `🚔 Bank robbery failed (${chance}% chance), but insurance saved you from the fine!`);
@@ -360,8 +359,8 @@ commands.quest = async (msg) => {
   if (progress >= 5 && !u.quests.claim) {
     u.quests.claim = true;
     eco.save(u);
-    const res = eco.payCapped(msg.author.id, 800, 'quest', 'daily quest');
-    return replies.ok(msg, res.ok ? `✅ Quest complete! Reward: **${money(res.paid)}**` : '✅ Quest complete, but the bank reserve is empty right now.');
+    eco.mint(msg.author.id, 800, 'quest', 'daily quest');
+    return replies.ok(msg, `✅ Quest complete! Reward: **${money(800)}**`);
   }
   replies.ok(msg, `📋 Daily quest: Mine 5 times today. Progress: **${progress}/5**`);
 };
@@ -391,19 +390,19 @@ commands.streak = async (msg, args) => {
   const bonus = Math.floor((u.stats[totalKey] || 0) * config.streakBonusPct / 100);
   u.stats[streakKey] = 0; u.stats[totalKey] = 0;
   eco.save(u);
-  const streakRes = eco.payCapped(msg.author.id, bonus, 'streak', `${label.toLowerCase()} streak bonus`);
-  if (!streakRes.ok) return replies.ok(msg, `${label} streak reset, but the bank reserve is empty right now.`);
+  eco.mint(msg.author.id, bonus, 'streak', `${label.toLowerCase()} streak bonus`);
   replies.ok(msg, `🔥 ${label} streak bonus paid: **${money(bonus)}** (1.3% of your 5-drop total). Streak reset!`);
 };
 
 commands.coinflip = async (msg, args) => {
   const amt = parseInt(args[0]);
   if (!amt || amt < 100) return replies.err(msg, 'Usage: `.coinflip amount` (min $100)');
-  if (!eco.canCoverBet(amt, 2)) return replies.err(msg, 'The bank cannot cover that bet right now. Try a smaller amount.');
+  if (!eco.canCoverBet(amt, 1.9)) return replies.err(msg, betLimitMsg(1.9));
   if (!eco.collect(msg.author.id, amt, 'bet', 'coinflip')) return replies.err(msg, 'Not enough cash.');
   if (Math.random() < 0.5) {
-    eco.payEssential(msg.author.id, amt * 2, 'win', 'coinflip win');
-    replies.ok(msg, `🪙 Heads! You won **${money(amt * 2)}**!`);
+    const win = Math.floor(amt * 1.9);
+    eco.payEssential(msg.author.id, win, 'win', 'coinflip win');
+    replies.ok(msg, `🪙 Heads! You won **${money(win)}**!`);
   } else {
     replies.ok(msg, `🪙 Tails! You lost **${money(amt)}** to the server treasury.`);
   }
@@ -416,7 +415,7 @@ commands.gamble = async (msg, args) => {
   if (!amt || amt < config.gambleMinBet) {
     return replies.err(msg, `Usage: \`.gamble amount|all\` (${money(config.gambleMinBet)}–${money(config.gambleMaxBet)})`);
   }
-  if (!eco.canCoverBet(amt, 2.5)) return replies.err(msg, 'The bank cannot cover that bet right now. Try a smaller amount.');
+  if (!eco.canCoverBet(amt, 2.5)) return replies.err(msg, betLimitMsg(2.5));
   if (!eco.collect(msg.author.id, amt, 'bet', 'gamble')) return replies.err(msg, 'Not enough cash.');
   const r = Math.random();
   let mult = 0;
@@ -466,7 +465,7 @@ commands.lottery = async (msg, args) => {
   let entries;
   try { entries = JSON.parse(row.entries); } catch { entries = []; }
   if (action === 'buy') {
-    if (!eco.takeCash(msg.author.id, config.lotteryTicketPrice, 'lottery', 'ticket')) return replies.err(msg, 'Not enough cash.');
+    if (!eco.collect(msg.author.id, config.lotteryTicketPrice, 'lottery', 'ticket')) return replies.err(msg, 'Not enough cash.');
     entries.push(msg.author.id);
     db.db.prepare('INSERT INTO lottery (id,pool,entries) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET pool=excluded.pool,entries=excluded.entries')
       .run(row.pool + config.lotteryTicketPrice, JSON.stringify(entries));
@@ -510,7 +509,7 @@ commands.tax = async (msg, args) => {
   const pct = parseInt(args[0]);
   if (!pct || pct <= 0 || pct > 50) return replies.err(msg, 'Usage: `.tax percent` (1–50)');
   const total = eco.taxAll(pct);
-  replies.ok(msg, `💼 Collected **${money(total)}** in tax (${pct}%). Treasury: **${money(eco.getTreasury())}**`);
+  replies.ok(msg, `💼 Collected **${money(total)}** in tax (${pct}%) — removed from circulation. Treasury: **${money(eco.getTreasury())}**`);
 };
 
 commands.treasury = async (msg, args) => {
@@ -520,7 +519,9 @@ commands.treasury = async (msg, args) => {
     return replies.err(msg, 'Treasury payouts are only available in the admin panel: /admin → Treasury tab.');
   }
   const embed = () => baseEmbed('🏛️ Server Treasury',
-    `**Balance:** ${money(total)}\n Shop sales, fees, taxes, fines and losing bets flow in; rewards and payouts come out.`,
+    `**Balance:** ${money(total)}\n` +
+    `This is the **prize pool**: losing bets/gambles fill it, and it pays gambling wins plus event prizes (like the weekly mining leaderboard).\n` +
+    `Mining, selling, daily, work and other normal rewards are created separately and do **not** reduce this pool.`,
     0xf0b232);
   return replies.embed(msg, embed());
 };
@@ -579,7 +580,7 @@ commands.bank = async (msg, args) => {
     return replies.embed(msg, baseEmbed('🏦 Central Bank',
       `**Treasury:** ${money(ms.treasury)}\n**Players cash:** ${money(ms.cash)}\n**Players bank:** ${money(ms.bank)}\n**Money supply:** ${money(ms.total)}\n` +
       `**Mode:** ${eco.getBankMode()} · **Overdraft limit:** ${money(eco.getOverdraftLimit())} · **Target reserve:** ${money(eco.getTargetReserve())}\n` +
-      `**Sell multiplier:** ×${eco.sellMultiplier().toFixed(2)}\n\n` +
+      `**Treasury role:** casino bankroll — bets/gambles are paid from it. Mining, selling and other rewards are minted and never reduce it.\n\n` +
       `\`.bank add|remove amount\` · \`.bank mode hybrid|strict|overdraft\` · \`.bank limit amount\` · \`.bank target amount\`\nPaying players is panel-only: \`/admin\` → Treasury tab.`,
       0x5865f2));
   }
@@ -638,7 +639,7 @@ commands.econ = async (msg, args) => {
   const ms = eco.moneySupply();
   const lines = [
     `**Treasury:** ${money(ms.treasury)} · **Money supply:** ${money(ms.total)} · **Mode:** ${eco.getBankMode()}`,
-    `**Sell multiplier:** ×${eco.sellMultiplier().toFixed(2)}`,
+    `**Sells:** minted (not deducted from the treasury) · **Events:** ×${s.eventMultiplierDefault} ore & sell`,
     `**Daily:** ${money(s.dailyMin)}–${money(s.dailyMax)} · **Work:** ${money(s.workMin)}–${money(s.workMax)}`,
     `**Weekly prize:** ${money(s.weeklyPrize)} · **Weekend tax min bank:** ${money(s.weekendTaxMinBank)}`,
     `**Overdraft limit:** ${money(s.bankOverdraftLimit)} · **Target reserve:** ${money(s.bankTargetReserve)}`,
@@ -702,10 +703,9 @@ commands.sell = async (msg, args) => {
     const u = eco.get(msg.author.id);
     const total = gear.sellValue(u);
     if (!total) return replies.err(msg, 'Nothing to sell.');
-    if (!eco.canPay(total, true)) return replies.err(msg, 'The bank reserve is too low to buy right now.');
     gear.sellAll(u);
     eco.save(u);
-    const res = eco.payEssential(msg.author.id, total, 'sell', 'all materials');
+    const res = eco.mint(msg.author.id, total, 'sell', 'all materials');
     return replies.ok(msg, `💰 Sold all materials for **${money(res.paid)}**!`);
   }
   const amt = parseInt(args[1]) || 1;
@@ -714,10 +714,9 @@ commands.sell = async (msg, args) => {
   if (!value) return replies.err(msg, 'Unknown material. Use `.inventory`.');
   if ((u.inventory.materials[mat] || 0) < amt) return replies.err(msg, 'You do not have that much.');
   const total = value * amt;
-  if (!eco.canPay(total, true)) return replies.err(msg, 'The bank reserve is too low to buy right now.');
   u.inventory.materials[mat] -= amt;
   eco.save(u);
-  const res = eco.payEssential(msg.author.id, total, 'sell', `${amt} ${mat}`);
+  const res = eco.mint(msg.author.id, total, 'sell', `${amt} ${mat}`);
   replies.ok(msg, `💰 Sold ${amt} ${mat} for **${money(res.paid)}**.`);
 };
 
@@ -725,10 +724,9 @@ commands.sellall = async (msg) => {
   const u = eco.get(msg.author.id);
   const total = gear.sellValue(u);
   if (!total) return replies.err(msg, 'Nothing to sell.');
-  if (!eco.canPay(total, true)) return replies.err(msg, 'The bank reserve is too low to buy right now.');
   gear.sellAll(u);
   eco.save(u);
-  const res = eco.payEssential(msg.author.id, total, 'sell', 'all materials');
+  const res = eco.mint(msg.author.id, total, 'sell', 'all materials');
   replies.ok(msg, `💰 Sold all materials for **${money(res.paid)}**!`);
 };
 
@@ -756,7 +754,7 @@ commands.buyrole = async (msg, args) => {
     await msg.member.roles.add(role);
     replies.ok(msg, `🎭 You bought **${role.name}** for **${money(price)}**!`);
   } catch {
-    eco.payEssential(msg.author.id, price, 'refund', 'role purchase failed');
+    eco.mint(msg.author.id, price, 'refund', 'role purchase failed');
     replies.err(msg, 'I cannot give that role. Make sure my role is above it.');
   }
 };
@@ -899,14 +897,10 @@ commands.collect = async (msg) => {
     }
   }
   if (!total) return replies.err(msg, 'No passive income ready yet (need an hour).');
-  const res = eco.payCapped(msg.author.id, total, 'collect', 'passive income');
-  if (!res.ok) return replies.err(msg, 'The bank reserve is empty right now — try collecting later.');
-  if (res.paid >= total) {
-    const fresh = eco.get(msg.author.id);
-    for (const key of due) if (fresh[key]) fresh[key].last = now;
-    eco.save(fresh);
-  }
-  replies.ok(msg, `💰 Collected **${money(res.paid)}** passive income!`);
+  for (const key of due) if (u[key]) u[key].last = now;
+  eco.save(u);
+  eco.mint(msg.author.id, total, 'collect', 'passive income');
+  replies.ok(msg, `💰 Collected **${money(total)}** passive income!`);
 };
 
 commands.title = async (msg, args) => {
@@ -922,7 +916,7 @@ commands.nickname = async (msg, args) => {
   if (!text) return replies.err(msg, 'Usage: `.nickname text` ($1,500)');
   if (!eco.takeCash(msg.author.id, 1500, 'nickname', text)) return replies.err(msg, 'Need $1,500.');
   try { await msg.member.setNickname(text); replies.ok(msg, `✅ Nickname changed to **${text}**.`); }
-  catch { eco.payEssential(msg.author.id, 1500, 'refund', 'nickname failed'); replies.err(msg, 'I cannot change your nickname.'); }
+  catch { eco.mint(msg.author.id, 1500, 'refund', 'nickname failed'); replies.err(msg, 'I cannot change your nickname.'); }
 };
 
 commands.gift = async (msg, args) => {

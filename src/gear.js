@@ -253,7 +253,7 @@ function upgradePower(u, kind, index) {
   u.stats.spent = (u.stats.spent || 0) + cost;
   item.power += 1;
   u.upgrades[key] = item.power;
-  db.addToTreasury(cost, `upgrade:${kind}`);
+  // Upgrade cost is a sink (burned) — it does not fund the prize pool.
   db.addTransaction(u.id, 'upgrade', -cost, `${kind} power +1`);
   return { ok: true, cost, power: item.power };
 }
@@ -295,18 +295,12 @@ function lootBoxReward(u) {
     u.inventory.books.push(book);
     rewards.push(`${book.type} book (+${book.level})`);
   } else {
+    // Cash reward is minted; the loot box price itself was burned (sink).
     const amount = randInt(300, 1500);
-    if (eco.getTreasury() >= amount) {
-      db.addToTreasury(-amount, 'lootbox:cash');
-      u.cash += amount;
-      u.stats.earned += amount;
-      db.addTransaction(u.id, 'lootbox', amount, 'cash reward');
-      rewards.push(`$${amount}`);
-    } else {
-      const book = newBook(pick(BOOKS));
-      u.inventory.books.push(book);
-      rewards.push(`${book.type} book (+${book.level})`);
-    }
+    u.cash += amount;
+    u.stats.earned += amount;
+    db.addTransaction(u.id, 'lootbox', amount, 'cash reward');
+    rewards.push(`$${amount}`);
   }
   return rewards;
 }
@@ -314,7 +308,9 @@ function lootBoxReward(u) {
 function materialPrice(mat) {
   const kind = FISH.includes(mat) ? 'fish' : 'mine';
   const eventMult = config.eventMultiplierFor(kind);
-  return Math.max(1, Math.round((config.materialValue[mat] || 0) * eventMult * eco.sellMultiplier()));
+  // Selling mints the payout — it is not deducted from the treasury, so the
+  // price depends only on the base value and any active event.
+  return Math.max(1, Math.round((config.materialValue[mat] || 0) * eventMult));
 }
 
 function sellValue(u) {
