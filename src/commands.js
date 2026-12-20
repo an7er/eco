@@ -8,6 +8,7 @@ const games = require('./games');
 const events = require('./events');
 const runtime = require('./runtime');
 const fair = require('./fair');
+const income = require('./income');
 const {
   randInt, money, mentionedId, isAdmin, baseEmbed, bar, fmtDuration
 } = require('./utils');
@@ -69,9 +70,9 @@ commands.help = async (msg) => {
     `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` (100$+) \`.duel @user amt\` \`.lottery buy\`\n` +
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.treasury\`\n` +
     `**Info:** \`.bank\` \`.event\` \`.econ\` \`.econ prices\` (view only — all admin actions are panel-only at \`/admin\`)\n` +
-    `**Shop:** \`.shop\` \`.buy name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
+    `**Shop:** \`.shop\` \`.buy name|#\` \`.buyproperty name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
     `**Gear:** \`.equip axe|rod name|#\` \`.repair name|#\` \`.durability axe name|#\` \`.combine # #\` \`.upgrade axe|rod name|#\` \`.enchant kind item book\` \`.open\` \`.inv\`\n` +
-    `**Passive:** \`.collect\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
+    `**Passive:** \`.income\` \`.collect\` \`.properties\` \`.sellproperty name|#\` \`.upgrade business|pet|house|farm\` \`.upgrade property name|#\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
     `**Games:** \`.slots amt\` \`.dice amt\` \`.roulette red|black|num amt\` \`.rps @user move amt\` \`.flagquiz\` \`.treasure\` \`.raid\` \`.petbattle @user amt\` \`.minelb\`\n` +
     `**Weekly:** \`.tournament\` · **Auction:** \`.auction kind # price\` \`.auctions\` \`.bid # amount\`\n` +
     `**Other:** \`.ask question\` \`.notify\` \`.help\``,
@@ -554,19 +555,22 @@ commands.shop = async (msg) => {
   replies.embed(msg, baseEmbed('🛒 Bot Store', text + '\n\nBuy by name or number: `.buy 2`', 0x5865f2));
 };
 
-commands.buy = async (msg, args) => {
+function findShopItem(raw) {
   const items = db.getShop();
-  const raw = args.join(' ').trim();
-  let item;
-  if (/^\d+$/.test(raw)) {
-    item = items[parseInt(raw, 10) - 1];
-    if (!item) return replies.err(msg, 'Invalid shop number. Use `.shop`.');
-  } else {
-    const name = raw.toLowerCase();
-    item = items.find(i => i.name.toLowerCase() === name || i.name.toLowerCase().startsWith(name));
-  }
-  if (!item) return replies.err(msg, 'Item not found. Use `.shop`.');
+  const q = raw.join(' ').trim();
+  if (/^\d+$/.test(q)) return items[parseInt(q, 10) - 1] || null;
+  const name = q.toLowerCase();
+  if (!name) return null;
+  return items.find(i => i.name.toLowerCase() === name)
+    || items.find(i => i.name.toLowerCase().startsWith(name))
+    || (name.length >= 3 ? items.find(i => i.name.toLowerCase().includes(name)) : null);
+}
+
+function purchaseItem(msg, item) {
   if (eco.get(msg.author.id).cash < item.price) return replies.err(msg, `Need ${money(item.price)}.`);
+  if (item.type === 'property' && income.propertiesOf(eco.get(msg.author.id)).length >= income.MAX_PROPERTIES) {
+    return replies.err(msg, `You can own at most ${income.MAX_PROPERTIES} properties. Sell one with \`.sellproperty\` first.`);
+  }
   eco.takeCash(msg.author.id, item.price, 'shop', item.name);
   const u = eco.get(msg.author.id);
   const d = item.data || {};
@@ -588,12 +592,89 @@ commands.buy = async (msg, args) => {
   if (item.type === 'insurance') u.insuranceUntil = Date.now() + 60 * 60 * 1000;
   if (item.type === 'bankprotect') u.cooldowns.bankProtectUntil = Date.now() + config.bankProtectMs;
   if (item.type === 'bail') u.jailUntil = 0;
-  if (item.type === 'business') u.business = { name: item.name, rate: d.rate, last: Date.now() };
-  if (item.type === 'pet') u.pet = { name: item.name, rate: d.rate, last: Date.now() };
-  if (item.type === 'house') u.house = { name: item.name, rate: d.rate, last: Date.now() };
-  if (item.type === 'farm') u.farm = { name: item.name, rate: d.rate, last: Date.now() };
+  if (income.SLOT_KEYS.includes(item.type)) u[item.type] = income.newOwned(item);
+  if (item.type === 'property') income.addProperty(u, item);
   eco.save(u);
-  replies.ok(msg, `🛒 You bought **${item.name}** for **${money(item.price)}**!${autoEquipped}`);
+  const extra = income.SLOT_KEYS.includes(item.type) || item.type === 'property'
+    ? ` It pays **${money(income.normalize(u[item.type] || income.propertiesOf(u)[income.propertiesOf(u).length - 1]).rate)}/hour** with \`.collect\`.` : '';
+  replies.ok(msg, `🛒 You bought **${item.name}** for **${money(item.price)}**!${extra}${autoEquipped}`);
+}
+
+commands.buy = async (msg, args) => {
+  const item = findShopItem(args);
+  if (!item) return replies.err(msg, 'Item not found. Use `.shop`.');
+  return purchaseItem(msg, item);
+};
+
+commands.buyproperty = async (msg, args) => {
+  const props = db.getShop().filter(i => i.type === 'property');
+  if (!args.length) {
+    const list = props.map((p, n) => `**${n + 1}.** ${p.name.replace(/^Property:\s*/, '')} — ${money(p.price)} (${money((p.data || {}).rate || 0)}/h)`).join('\n');
+    return replies.embed(msg, baseEmbed('🏠 Property Market', list + `\n\nBuy with \`.buyproperty name|#\`. You can own up to ${income.MAX_PROPERTIES} properties.`, 0x5865f2));
+  }
+  const raw = args.join(' ').trim();
+  let item;
+  if (/^\d+$/.test(raw)) item = props[parseInt(raw, 10) - 1];
+  else {
+    const q = raw.toLowerCase();
+    item = props.find(p => p.name.toLowerCase() === q || p.name.replace(/^Property:\s*/, '').toLowerCase() === q)
+      || props.find(p => p.name.toLowerCase().includes(q) || p.name.replace(/^Property:\s*/, '').toLowerCase().startsWith(q));
+  }
+  if (!item) return replies.err(msg, 'Property not found. Use `.buyproperty` to see the market.');
+  return purchaseItem(msg, item);
+};
+commands.buyprop = commands.buyproperty;
+
+commands.properties = async (msg) => {
+  const u = eco.get(msg.author.id);
+  const ov = income.overview(u);
+  const list = ov.items.filter(i => i.key === 'property');
+  if (!list.length) {
+    return replies.embed(msg, baseEmbed('🏠 Your Properties',
+      `You don't own any properties yet.\nUse \`.buyproperty\` to see the market or \`.shop\` to browse. You can own up to ${income.MAX_PROPERTIES}.`,
+      0x5865f2));
+  }
+  const lines = list.map((p, n) =>
+    `**${n + 1}.** ${p.name.replace(/^Property:\s*/, '')} — **Lv ${p.level}** · ${money(p.rate)}/h` +
+    `${p.hoursReady > 0 ? ` · ready ${money(p.ready)} (${p.hoursReady}h)` : ''}` +
+    `${p.upgradeCost !== null ? ` · upgrade ${money(p.upgradeCost)}` : ' · MAX'}` +
+    ` · sell ${money(p.refund)}`
+  ).join('\n');
+  replies.embed(msg, baseEmbed('🏠 Your Properties',
+    `${lines}\n\n**Total:** ${money(ov.hourly)}/h · **Ready to collect:** ${money(ov.ready)}\n` +
+    `\`.collect\` to collect · \`.upgrade property name|#\` · \`.sellproperty name|#\``,
+    0x5865f2));
+};
+commands.prop = commands.properties;
+
+commands.sellproperty = async (msg, args) => {
+  const query = args.join(' ').trim();
+  if (!query) return replies.err(msg, 'Usage: `.sellproperty name|#` (see `.properties`)');
+  const u = eco.get(msg.author.id);
+  const res = income.sellProperty(u, query);
+  if (res.error) return replies.err(msg, res.error);
+  eco.save(u);
+  const paid = eco.mint(msg.author.id, res.refund, 'sellproperty', res.name);
+  replies.ok(msg, `🏠 Sold **${res.name.replace(/^Property:\s*/, '')}** for **${money(paid.paid)}** (55% of what you invested).`);
+};
+
+commands.income = async (msg) => {
+  const u = eco.get(msg.author.id);
+  const ov = income.overview(u);
+  if (!ov.items.length) {
+    return replies.embed(msg, baseEmbed('💼 Passive Income',
+      `You have no passive income sources yet.\nBuy a business, pet, house, farm or property from \`.shop\` (or \`.buyproperty\`).`,
+      0x5865f2));
+  }
+  const lines = ov.items.map(i =>
+    `• ${i.name} — **Lv ${i.level}** · ${money(i.rate)}/h` +
+    `${i.hoursReady > 0 ? ` · ready **${money(i.ready)}** (${i.hoursReady}h)` : ' · not ready yet'}` +
+    `${i.upgradeCost !== null ? ` · upg. ${money(i.upgradeCost)}` : ''}`
+  ).join('\n');
+  replies.embed(msg, baseEmbed('💼 Passive Income',
+    `${lines}\n\n**Hourly total:** ${money(ov.hourly)}\n**Ready now:** ${money(ov.ready)}\n` +
+    `\`.collect\` to collect · \`.upgrade business|pet|house|farm\` · \`.upgrade property name|#\``,
+    0x5865f2));
 };
 
 commands.sell = async (msg, args) => {
@@ -740,7 +821,19 @@ commands.combine = async (msg, args) => {
 
 commands.upgrade = async (msg, args) => {
   const kind = (args[0] || '').toLowerCase();
-  if (!['axe', 'rod'].includes(kind)) return replies.err(msg, 'Usage: `.upgrade axe|rod name|index`');
+  if (income.SLOT_KEYS.includes(kind) || ['property', 'properties', 'prop'].includes(kind)) {
+    const u = eco.get(msg.author.id);
+    const query = args.slice(1).join(' ').trim();
+    const res = income.upgrade(u, kind, query, {
+      pay: cost => eco.takeCash(msg.author.id, cost, 'upgrade', `${kind} upgrade`)
+    });
+    if (res.error) return replies.err(msg, res.error);
+    eco.save(u);
+    return replies.ok(msg, `⬆️ Upgraded **${res.name}** to **Lv ${res.level}** for **${money(res.cost)}** — now earning **${money(res.rate)}/h**!`);
+  }
+  if (!['axe', 'rod'].includes(kind)) {
+    return replies.err(msg, 'Usage: `.upgrade axe|rod name|#` or `.upgrade business|pet|house|farm` or `.upgrade property name|#`');
+  }
   const u = eco.get(msg.author.id);
   const idx = findItemIndex(u.inventory[kind + 's'], args.slice(1).join(' ').trim());
   if (idx < 0) return replies.err(msg, 'Item not found. Check `.inventory`.');
@@ -783,23 +876,21 @@ commands.voice = async (msg) => {
 
 commands.collect = async (msg) => {
   const u = eco.get(msg.author.id);
-  const now = Date.now();
-  let total = 0;
-  const due = [];
-  for (const key of ['business', 'pet', 'house', 'farm']) {
-    if (u[key]) {
-      const hours = Math.floor((now - (u[key].last || now)) / (60 * 60 * 1000));
-      if (hours > 0) {
-        total += u[key].rate * hours;
-        due.push(key);
-      }
-    }
+  const res = income.collectAll(u);
+  if (!res.total) {
+    const ov = income.overview(u);
+    return replies.err(msg, ov.items.length
+      ? 'No passive income ready yet (need an hour). Use `.income` to see when it is ready.'
+      : 'No passive income yet. Buy a business, pet, house, farm or property from `.shop`.');
   }
-  if (!total) return replies.err(msg, 'No passive income ready yet (need an hour).');
-  for (const key of due) if (u[key]) u[key].last = now;
   eco.save(u);
-  eco.mint(msg.author.id, total, 'collect', 'passive income');
-  replies.ok(msg, `💰 Collected **${money(total)}** passive income!`);
+  eco.mint(msg.author.id, res.total, 'collect', 'passive income');
+  const lines = res.items.slice(0, 15).map(i =>
+    `• ${i.label.replace(/^Property:\s*/, '')} — ${money(i.rate)}/h × ${i.hours}h = **${money(i.amount)}**`
+  ).join('\n');
+  const more = res.items.length > 15 ? `\n…and ${res.items.length - 15} more` : '';
+  replies.embed(msg, baseEmbed('💰 Passive Income Collected',
+    `${lines}${more}\n\n**Collected: ${money(res.total)}**`, 0x23a55a));
 };
 
 commands.title = async (msg, args) => {

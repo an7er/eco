@@ -82,6 +82,11 @@ CREATE TABLE IF NOT EXISTS admin_log (
 );
 `);
 
+try {
+  const userCols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
+  if (!userCols.includes('properties')) db.exec('ALTER TABLE users ADD COLUMN properties TEXT');
+} catch (e) { console.error('[db] properties migration failed:', e.message); }
+
 function defaults(id) {
   return {
     id,
@@ -110,6 +115,7 @@ function defaults(id) {
     voice: { seconds: 0, day: '', claimed30: false, claimed60: false },
     quests: {},
     business: null, pet: null, house: null, farm: null,
+    properties: [],
     title: '', insuranceUntil: 0, jailUntil: 0, notify: 0
   };
 }
@@ -137,6 +143,7 @@ function getUser(id) {
     pet: row.pet ? parse(row.pet) : null,
     house: row.house ? parse(row.house) : null,
     farm: row.farm ? parse(row.farm) : null,
+    properties: row.properties ? parse(row.properties) : [],
     title: row.title, insuranceUntil: row.insuranceUntil,
     jailUntil: row.jailUntil, notify: row.notify
   };
@@ -145,7 +152,7 @@ function getUser(id) {
 function saveUser(u) {
   db.prepare(`UPDATE users SET
     cash=?, bank=?, inventory=?, cooldowns=?, stats=?, gear=?, upgrades=?, voice=?,
-    quests=?, business=?, pet=?, house=?, farm=?, title=?, insuranceUntil=?, jailUntil=?, notify=?
+    quests=?, business=?, pet=?, house=?, farm=?, properties=?, title=?, insuranceUntil=?, jailUntil=?, notify=?
     WHERE id=?`).run(
     u.cash, u.bank, JSON.stringify(u.inventory), JSON.stringify(u.cooldowns),
     JSON.stringify(u.stats), JSON.stringify(u.gear), JSON.stringify(u.upgrades),
@@ -154,6 +161,7 @@ function saveUser(u) {
     u.pet ? JSON.stringify(u.pet) : null,
     u.house ? JSON.stringify(u.house) : null,
     u.farm ? JSON.stringify(u.farm) : null,
+    JSON.stringify(Array.isArray(u.properties) ? u.properties : []),
     u.title, u.insuranceUntil, u.jailUntil, u.notify, u.id
   );
 }
@@ -192,14 +200,36 @@ const SHOP_ITEMS = [
   ['Insurance (1h)', 9000, 'insurance', {}],
   ['Bail Card', 7000, 'bail', {}],
   ['Business: Lemon Stand', 50000, 'business', { rate: 60 }],
+  ['Business: Coffee Shop', 120000, 'business', { rate: 140 }],
+  ['Business: Diner', 300000, 'business', { rate: 330 }],
+  ['Business: Restaurant', 700000, 'business', { rate: 720 }],
+  ['Business: Hotel', 1500000, 'business', { rate: 1450 }],
+  ['Business: Mega Mall', 3500000, 'business', { rate: 3100 }],
   ['Pet: Wolf', 35000, 'pet', { rate: 40 }],
   ['Pet: Cat', 25000, 'pet', { rate: 30 }],
   ['Pet: Fox', 50000, 'pet', { rate: 65 }],
   ['Pet: Turtle', 60000, 'pet', { rate: 80 }],
   ['Pet: Hawk', 80000, 'pet', { rate: 100 }],
   ['Pet: Dragon', 150000, 'pet', { rate: 180 }],
+  ['Pet: Phoenix', 400000, 'pet', { rate: 450 }],
+  ['Pet: Griffin', 800000, 'pet', { rate: 800 }],
   ['House: Cottage', 80000, 'house', { rate: 90 }],
+  ['House: Townhouse', 200000, 'house', { rate: 230 }],
+  ['House: Villa', 600000, 'house', { rate: 650 }],
+  ['House: Mansion', 1500000, 'house', { rate: 1500 }],
+  ['House: Estate', 4000000, 'house', { rate: 3800 }],
   ['Farm Plot', 45000, 'farm', { rate: 75 }],
+  ['Farm: Hydroponic', 150000, 'farm', { rate: 260 }],
+  ['Farm: Orchard', 400000, 'farm', { rate: 700 }],
+  ['Farm: Ranch', 1000000, 'farm', { rate: 1600 }],
+  ['Property: Studio Apartment', 100000, 'property', { rate: 130 }],
+  ['Property: Corner Cafe', 250000, 'property', { rate: 400 }],
+  ['Property: Artisan Bakery', 500000, 'property', { rate: 950 }],
+  ['Property: Warehouse', 1000000, 'property', { rate: 2300 }],
+  ['Property: Grand Hotel', 2500000, 'property', { rate: 6500 }],
+  ['Property: Shopping Mall', 6000000, 'property', { rate: 18000 }],
+  ['Property: Luxury Villa', 12000000, 'property', { rate: 40000 }],
+  ['Property: Private Island', 30000000, 'property', { rate: 110000 }],
   ['Bank Protection (3d)', 10000, 'bankprotect', {}]
 ];
 
