@@ -458,7 +458,7 @@ async function playerAction(action, extra = {}) {
 async function loadChannels() {
   try {
     const list = await api('/api/channels');
-    $('anChannel').innerHTML = list.map(c => `<option value="${esc(c.id)}">${esc(c.guild)} — #${esc(c.name)}</option>`).join('') || '<option value="">No channels</option>';
+    $('anChannel').innerHTML = list.map(c => `<option value="${esc(c.id)}">${esc(c.guild)} — #${esc(c.name)} (ID: ${esc(c.id)})</option>`).join('') || '<option value="">No channels</option>';
   } catch (e) { toast(e.message, 'err'); }
 }
 
