@@ -38,14 +38,26 @@ function startPanel(client) {
   app.use(express.static(path.join(__dirname, '..', 'public')));
   app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'admin.html')));
 
-  app.get('/api/channels', requireAuth, (req, res) => {
+  app.get('/api/channels', requireAuth, async (req, res) => {
     const out = [];
-    for (const guild of client.guilds.cache.values()) {
-      for (const ch of guild.channels.cache.values()) {
-        if (ch.type !== 0) continue;
-        const me = guild.members.me || (client.user && guild.members.cache.get(client.user.id));
+    // Read channels fresh from Discord each time so newly created channels show up
+    // without waiting for a cache update or redeploy.
+    let guilds = client.guilds.cache;
+    if (!guilds || !guilds.size) guilds = await client.guilds.fetch().catch(() => guilds);
+    for (const guild of guilds.values()) {
+      let channels = guild.channels?.cache;
+      if (typeof guild.channels?.fetch === 'function') {
+        const fetched = await guild.channels.fetch().catch(() => null);
+        if (fetched) channels = fetched;
+      }
+      if (!channels) continue;
+      const me = guild.members?.me || (client.user && guild.members?.cache?.get(client.user.id));
+      for (const ch of channels.values()) {
+        if (!ch) continue;
+        // GuildText (0) and GuildAnnouncement (5) are both valid announcement targets.
+        if (ch.type !== 0 && ch.type !== 5) continue;
         if (me && typeof ch.permissionsFor === 'function' && !ch.permissionsFor(me).has('SendMessages')) continue;
-        out.push({ id: ch.id, name: ch.name, guild: guild.name });
+        out.push({ id: ch.id, name: ch.name, guild: guild.name, type: ch.type });
       }
     }
     res.json(out);

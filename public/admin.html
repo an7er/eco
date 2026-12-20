@@ -233,6 +233,7 @@
         <div class="row">
           <label>Channel</label><select id="anChannel"><option value="">Loading…</option></select>
           <input id="anChannelSearch" type="text" placeholder="Paste channel ID (or type name) to select…" style="flex:1;min-width:220px">
+          <button class="grey small" id="anReload">↻ Reload channels</button>
         </div>
         <div class="row"><input id="anTitle" type="text" placeholder="Title" value="📣 Announcement" style="flex:1;min-width:200px"></div>
         <textarea id="anMessage" placeholder="Message…"></textarea>
@@ -530,6 +531,7 @@ $('anSend').onclick = async () => {
     toast('Announcement sent');
   } catch (e) { toast(e.message, 'err'); }
 };
+$('anReload').onclick = () => loadChannels();
 $('anChannelSearch').oninput = () => {
   const raw = $('anChannelSearch').value.trim().toLowerCase();
   const digits = raw.replace(/\D/g, '');
