@@ -370,10 +370,10 @@ commands.coinflip = async (msg, args) => {
     fair.record(msg.author.id, true);
     const win = Math.floor(amt * 1.9);
     eco.payEssential(msg.author.id, win, 'win', 'coinflip win');
-    replies.ok(msg, `🪙 Heads! You won **${money(win)}**! (win chance ${winChance}%)`);
+    replies.ok(msg, `🪙 Heads! You won **${money(win)}**!`);
   } else {
     fair.record(msg.author.id, false);
-    replies.ok(msg, `🪙 Tails! You lost **${money(amt)}** to the server treasury. (win chance ${winChance}%)`);
+    replies.ok(msg, `🪙 Tails! You lost **${money(amt)}** to the server treasury.`);
   }
 };
 
@@ -396,11 +396,11 @@ commands.gamble = async (msg, args) => {
   }
   fair.record(msg.author.id, mult > 0);
   if (mult === 0) {
-    return replies.ok(msg, `🎲 You lost **${money(amt)}** to the server treasury. (win chance ${winChance}%)`);
+    return replies.ok(msg, `🎲 You lost **${money(amt)}** to the server treasury.`);
   }
   const win = Math.floor(amt * mult);
   eco.payEssential(msg.author.id, win, 'win', 'gamble win');
-  replies.ok(msg, `🎲 You won **${money(win)}** (×${mult} · win chance ${winChance}%)!`);
+  replies.ok(msg, `🎲 You won **${money(win)}** (×${mult})!`);
 };
 
 commands.duel = async (msg, args) => {

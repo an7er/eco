@@ -80,7 +80,7 @@ commands.slots = async (msg, args) => {
   }
   const win = Math.floor(bet * mult);
   if (win) eco.payEssential(msg.author.id, win, 'slots', 'win');
-  return msg.reply({ content: `🎰 **${reels.join(' ')}**\n${win ? `You won **${money(win)}** (×${mult} · win chance ${winChance}%)!` : `No win — ${money(bet)} went to the server treasury. (win chance ${winChance}%)`}` });
+  return msg.reply({ content: `🎰 **${reels.join(' ')}**\n${win ? `You won **${money(win)}** (×${mult})!` : `No win — ${money(bet)} went to the server treasury.`}` });
 };
 
 // ---------- Dice ----------
@@ -100,16 +100,16 @@ commands.dice = async (msg, args) => {
     you = randInt(bot + 1, 6);
     const win = Math.floor(bet * 1.9);
     eco.payEssential(msg.author.id, win, 'dice', 'win');
-    result = `You win **${money(win)}**! (win chance ${winChance}%)`;
+    result = `You win **${money(win)}**!`;
   } else if (fair.rollPercent() < tieChance) {
     you = bot = randInt(1, 6);
     eco.payEssential(msg.author.id, bet, 'dice', 'push');
-    result = `Tie — **${money(bet)}** returned. (win chance ${winChance}%, tie 5%)`;
+    result = `Tie — **${money(bet)}** returned.`;
   } else {
     fair.record(msg.author.id, false);
     you = randInt(1, 5);
     bot = randInt(you + 1, 6);
-    result = `You lose **${money(bet)}** to the server treasury. (win chance ${winChance}%)`;
+    result = `You lose **${money(bet)}** to the server treasury.`;
   }
   return msg.reply({ content: `🎲 You: **${you}** · Bot: **${bot}**\n${result}` });
 };
