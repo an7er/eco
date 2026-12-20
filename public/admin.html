@@ -64,8 +64,8 @@
 <div id="login">
   <div class="card">
     <h1>⚔️ Admin Panel</h1>
-    <p>Owner only. Enter the panel password and your Discord user ID.</p>
-    <input id="pw" type="password" placeholder="Password">
+    <p id="loginMsg">Owner only. Enter the panel password and your Discord user ID.</p>
+    <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
     <input id="owner" type="text" inputmode="numeric" placeholder="Your Discord user ID">
     <button class="primary" id="unlock" style="width:100%">Unlock</button>
   </div>
@@ -276,6 +276,14 @@ function toast(text, kind = 'ok') {
 async function api(url, options = {}) {
   const res = await fetch(url, { ...options, headers: { 'x-panel-password': pw, 'x-owner-id': owner, 'Content-Type': 'application/json', ...(options.headers || {}) } });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 || res.status === 403) {
+    // Owner lock: send the user back to the login card to re-enter password + Discord ID.
+    $('app').style.display = 'none';
+    $('login').style.display = 'flex';
+    $('loginMsg').textContent = data.error || 'Owner only: enter the owner Discord ID.';
+    $('owner').value = owner;
+    $('pw').value = '';
+  }
   if (!res.ok) throw new Error(data.error || 'Request failed');
   return data;
 }
@@ -524,11 +532,12 @@ $('anSend').onclick = async () => {
 async function unlock() {
   pw = $('pw').value.trim();
   owner = $('owner').value.trim();
-  if (!pw || !owner) { toast('Password and Discord ID are required', 'err'); return; }
+  if (!pw || !owner) { alert('Password and Discord ID are required.'); return; }
   localStorage.setItem('panelpw', pw);
   localStorage.setItem('panelowner', owner);
   try {
     await api('/api/admin/overview');
+    $('loginMsg').textContent = 'Owner only. Enter the panel password and your Discord user ID.';
     $('login').style.display = 'none';
     $('app').style.display = 'block';
     loadOverview();
