@@ -307,7 +307,7 @@ async function handleMessage(message) {
     ? `was first to type \`.${country.names[0]}\``
     : 'claimed the code';
   const embed = baseEmbed('✅ Claimed!',
-    `<@${winner.id}> ${how} and won **${money(won)}**!${won < amount ? ' (bank reserve was low)' : ''}\n${streakLine}`,
+    `<@${winner.id}> ${how} and won **${money(amount)}**!\n${streakLine}`,
     0x23a55a
   ).setThumbnail(isFlag ? flagImage(country) : PIRATE_GIF);
   const popup = channel ? await channel.send({ embeds: [embed] }).catch(() => null) : null;
