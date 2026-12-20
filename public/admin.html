@@ -232,6 +232,7 @@
         <h2>📣 Announcement</h2>
         <div class="row">
           <label>Channel</label><select id="anChannel"><option value="">Loading…</option></select>
+          <input id="anChannelSearch" type="text" placeholder="Paste channel ID (or type name) to select…" style="flex:1;min-width:220px">
         </div>
         <div class="row"><input id="anTitle" type="text" placeholder="Title" value="📣 Announcement" style="flex:1;min-width:200px"></div>
         <textarea id="anMessage" placeholder="Message…"></textarea>
@@ -459,6 +460,7 @@ async function loadChannels() {
   try {
     const list = await api('/api/channels');
     $('anChannel').innerHTML = list.map(c => `<option value="${esc(c.id)}">${esc(c.guild)} — #${esc(c.name)} (ID: ${esc(c.id)})</option>`).join('') || '<option value="">No channels</option>';
+    if ($('anChannelSearch').value.trim()) $('anChannelSearch').oninput();
   } catch (e) { toast(e.message, 'err'); }
 }
 
@@ -527,6 +529,20 @@ $('anSend').onclick = async () => {
     $('anMessage').value = '';
     toast('Announcement sent');
   } catch (e) { toast(e.message, 'err'); }
+};
+$('anChannelSearch').oninput = () => {
+  const raw = $('anChannelSearch').value.trim().toLowerCase();
+  const digits = raw.replace(/\D/g, '');
+  const opts = [...$('anChannel').options].filter(o => o.value);
+  if (!raw || !opts.length) return;
+  const byId = digits && opts.find(o => o.value === digits)
+    || (digits && opts.find(o => o.value.includes(digits)));
+  const byName = opts.find(o => o.textContent.toLowerCase().includes(raw));
+  const match = byId || byName;
+  if (match) $('anChannel').value = match.value;
+};
+$('anChannel').onchange = () => {
+  if ($('anChannel').value) $('anChannelSearch').value = $('anChannel').value;
 };
 
 async function unlock() {
