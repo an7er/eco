@@ -6,7 +6,7 @@ const S = require('./grow-store');
 const C = require('./grow-content');
 const G = require('./grow-game');
 const card = require('./grow-card');
-const { money, fmtDuration, baseEmbed, clamp } = require('./utils');
+const { money, fmtDuration, baseEmbed, clamp, bar } = require('./utils');
 const { replies } = require('./commands');
 
 const commands = {};
@@ -48,15 +48,52 @@ function saveWithNotices(p, text) {
 }
 
 // ---------- Hideout card (rendered PNG, original pixel-art design) ----------
+function plotTicks(p, now) {
+  const plots = G.getPlots(p.id);
+  const max = G.maxPlots(p);
+  const plotStates = [], plotProgress = [], plotLeft = [], plotElapsed = [], plotTotal = [];
+  for (let s = 0; s < max; s++) {
+    const pl = plots.find(x => x.slot === s);
+    if (!pl) { plotStates.push('empty'); plotProgress.push(0); plotLeft.push(0); plotElapsed.push(0); plotTotal.push(0); continue; }
+    const total = Math.max(1, pl.ready_at - pl.planted_at);
+    const elapsed = Math.max(0, Math.min(total, now - pl.planted_at));
+    const left = Math.max(0, pl.ready_at - now);
+    plotStates.push(left <= 0 ? 'ready' : 'growing');
+    plotProgress.push(elapsed / total);
+    plotLeft.push(left); plotElapsed.push(elapsed); plotTotal.push(total);
+  }
+  return { plotStates, plotProgress, plotLeft, plotElapsed, plotTotal };
+}
+
+// Text timers for a player's plots: how long the plant has been running, the
+// progress bar, and how much time is left (or READY / empty).
+function plotTimerLines(p, now) {
+  const plots = G.getPlots(p.id);
+  const max = G.maxPlots(p);
+  const lines = [];
+  for (let s = 0; s < max; s++) {
+    const pl = plots.find(x => x.slot === s);
+    if (!pl) { lines.push(`\`${s + 1}\` ⬜ empty`); continue; }
+    const prod = G.productById(pl.product_id);
+    const emoji = prod ? prod.emoji : '🌱';
+    const pname = prod ? prod.name : pl.product_id;
+    const total = Math.max(1, pl.ready_at - pl.planted_at);
+    const elapsed = Math.max(0, Math.min(total, now - pl.planted_at));
+    const left = Math.max(0, pl.ready_at - now);
+    if (left <= 0) lines.push(`\`${s + 1}\` ✅ **READY** — ${emoji} ${pname} · ran ${fmtTick(total)} · \`.harvest\``);
+    else {
+      const frac = elapsed / total;
+      lines.push(`\`${s + 1}\` ${emoji} ${pname} · ran **${fmtTick(elapsed)}** / ${fmtTick(total)} · \`${bar(frac, 1, 10)}\` ${Math.floor(frac * 100)}% · **${fmtTick(left)}** left`);
+    }
+  }
+  return lines;
+}
+
 function cardView(p, name, viewHint) {
   const now = Date.now();
   const plots = G.getPlots(p.id);
   const max = G.maxPlots(p);
-  const plotStates = [];
-  for (let s = 0; s < max; s++) {
-    const pl = plots.find(x => x.slot === s);
-    plotStates.push(!pl ? 'empty' : pl.ready_at <= now ? 'ready' : 'growing');
-  }
+  const ticks = plotTicks(p, now);
   const stock = S.getStock(p.id);
   return {
     name,
@@ -64,7 +101,7 @@ function cardView(p, name, viewHint) {
     stockQty: Object.values(stock).reduce((a, b) => a + b, 0),
     stockValue: G.stockValue(p.id),
     heat: p.heat, crew: (p.crew || []).map(m => m.rarity), crewMax: C.MAX_CREW,
-    plots: max, plotStates,
+    plots: max, ...ticks,
     equipped: (p.hideout && p.hideout.equipped) || {},
     coop: !!p.coop,
     fronts: Object.keys(p.fronts || {}).length,
@@ -93,9 +130,11 @@ commands.grow = async (msg) => {
     team ? `**Co-op:** partnered with <@${String(team.partner_user) === String(msg.author.id) ? team.leader_user : team.partner_user}>` : '**Co-op:** solo (`.coop`)',
     p.title ? `**Title:** ${p.title}` : '',
     '',
+    '**🪴 Plots — running time / time left:**',
+    ...plotTimerLines(p, Date.now()),
+    '',
     '**Grow & sell:** `.products` `.plant <product> [n]` `.plots` `.harvest` `.stock` `.sellstock <product|all> [qty]`',
-    '**Orders:** `.orders` `.serve <#>`',
-    '**Hideout card:** `.hideout` · **Hideout:** `.design` `.cosmetics` `.buycosmetic <id|#>` `.equipcos <id|#>`',
+    '**Basement (live, updates every second):** `.hood` `.hood stop` · **Hideout card:** `.hideout` · **Hideout:** `.design` `.cosmetics` `.buycosmetic <id|#>` `.equipcos <id|#>`',
     '**Routes:** `.routes` `.dispatch <route|#>` `.deliveries`',
     '**Crew:** `.crew` `.recruit` `.train <#>`',
     '**Fronts:** `.fronts` `.buyfront <name|#>` `.upgradefront <name|#>` `.collectfronts`',
@@ -113,11 +152,199 @@ commands.hideout = async (msg) => {
   const { p, name } = resolveProfile(msg);
   G.syncHeat(p);
   S.saveProfile(p);
-  const e = baseEmbed('🏠 Grow House — Hideout', `**${name}** · Level ${p.level} · Wallet ${money(p.coins)} · Heat ${Math.round(p.heat)}/100\nEquip cosmetics with \`.cosmetics\` / \`.buycosmetic <id|#>\` · \`.design\` for bonuses.`, 0x2ecc71);
+  const e = baseEmbed('🏠 Grow House — Hideout', `**${name}** · Level ${p.level} · Wallet ${money(p.coins)} · Heat ${Math.round(p.heat)}/100\n` + plotTimerLines(p, Date.now()).join('\n') + '\n\nEquip cosmetics with `.cosmetics` / `.buycosmetic <id|#>` · `.design` for bonuses · `.hood` for the live basement.', 0x2ecc71);
   e.setImage('attachment://grow-house.png');
   return msg.reply({ embeds: [e], files: [renderCardFile(p, name)] });
 };
 commands.card = commands.hideout;
+
+// ---------- Live basement view (`.hood`) ----------
+// Posts the basement card + a dashboard, then edits the same message every
+// second: plant timers tick down, heat decays, fronts/routes/orders count down
+// and the basement picture is re-rendered. Auto-stops after N minutes (default
+// 5, max 15) or with `.hood stop`.
+const hoodViews = new Map(); // `${channelId}:${userId}` -> { stop(finalize) }
+
+function fmtTick(ms) {
+  const s = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  if (h) return `${h}h ${m}m ${sec}s`;
+  if (m) return `${m}m ${sec}s`;
+  return `${sec}s`;
+}
+
+function liveProfile(userId) {
+  const row = S.playerOf(userId);
+  if (!row) return null;
+  const p = S.getProfile(row.profile_id);
+  if (!p) return null;
+  G.syncHeat(p); // display-only decay; next real command saves it
+  return p;
+}
+
+function hoodPayload(p, name, now, opts = {}) {
+  const ended = !!opts.ended;
+  const remainingMs = opts.remainingMs || 0;
+  const ticks = plotTicks(p, now);
+  const counts = { growing: 0, ready: 0, empty: 0 };
+  for (const s of ticks.plotStates) counts[s] = (counts[s] || 0) + 1;
+  const stock = S.getStock(p.id);
+  const stockEntries = Object.entries(stock).filter(([, q]) => q > 0);
+  const stockQty = stockEntries.reduce((a, [, q]) => a + q, 0);
+  const stockValue = G.stockValue(p.id);
+  const stockLine = stockEntries.length
+    ? stockEntries.slice(0, 6).map(([pid, q]) => { const pr = G.productById(pid); return `${pr ? pr.emoji + ' ' + pr.name : pid} ×${q}`; }).join(' · ') + (stockEntries.length > 6 ? ` · +${stockEntries.length - 6} more` : '')
+    : 'empty — `.harvest` ready plants, then `.sellstock`';
+
+  const ownedFronts = C.FRONTS.map(f => ({ f, entry: G.frontEntry(p, f) })).filter(x => x.entry);
+  let frontIncome = 0;
+  const frontLines = ownedFronts.map(({ f, entry }) => {
+    const info = G.frontPending(entry, f, now);
+    frontIncome += info.rate;
+    const capMs = info.capHours * 3600000;
+    const capLeft = Math.max(0, capMs - info.hours * 3600000);
+    return `${f.emoji} **${f.name}** Lv ${info.level} — ready **${money(info.ready)}** / ${money(Math.floor(info.rate * info.capHours))} cap · ${money(info.rate)}/h · ${capLeft > 0 ? 'caps in ' + fmtTick(capLeft) : 'FULL — collect!'}`;
+  });
+
+  const routes = G.activeDeliveries(p).slice().sort((a, b) => a.endsAt - b.endsAt);
+  const routeLines = routes.length ? routes.map(d => {
+    const r = G.routeById(d.routeId);
+    const left = d.endsAt - now;
+    const label = r ? r.name : d.routeId;
+    const pay = r ? `${money(r.coins)} + ${r.xp} XP` : '';
+    return left <= 0
+      ? `✅ **${label}** — READY · ${pay} · \`.deliveries\``
+      : `⏳ **${label}** — **${fmtTick(left)}** left · ${pay}`;
+  }) : ['none running — `.dispatch riverside` (free, 10m, 350$ + 40 XP)'];
+
+  let orderRows = [];
+  try { orderRows = S.db.prepare('SELECT * FROM grow_orders WHERE profile_id = ? ORDER BY id').all(p.id); } catch (e) { orderRows = []; }
+  const orderLines = orderRows.slice(0, 3).map((o, i) => {
+    const pr = G.productById(o.product_id);
+    const have = stock[o.product_id] || 0;
+    return `**${i + 1}.** ${o.customer} wants ${pr ? pr.emoji + ' ' + pr.name : o.product_id} ×${o.qty} at **×${o.mult}** — **${fmtTick(o.expires_at - now)}** left · you have ${have}${have >= o.qty ? ` · \`.serve ${i + 1}\`` : ''}`;
+  });
+  if (!orderLines.length) orderLines.push('no buyers yet — `.orders`');
+
+  const crewLine = (p.crew || []).length
+    ? (p.crew || []).slice(0, 6).map(c => {
+      const r = C.CREW_RARITIES[c.rarity] || { emoji: '⚪' };
+      const ab = C.CREW_ABILITIES[c.ability] || { emoji: '✨' };
+      return `${r.emoji} ${c.name} Lv${c.level} ${ab.emoji}`;
+    }).join(' · ') + ((p.crew || []).length > 6 ? ` · +${p.crew.length - 6} more` : '')
+    : 'none — `.recruit`';
+
+  const heat = p.heat;
+  const raid = G.raidChance(p);
+  const desc = [
+    `**${name}** · Level ${p.level} (${p.xp}/${G.xpForLevel(p.level)} XP) · Wallet **${money(p.coins)}** · ${p.coop ? '🤝 CO-OP' : 'SOLO'}`,
+    `🔥 Heat **${heat.toFixed(1)}/100** · raid chance ${raid > 0 ? pct(raid) : '0% (safe under 55)'} · decays 0.65/min · Net worth ${money(G.netWorth(p))}`,
+    '',
+    `🪴 **PLANTS** — ${counts.growing} growing · ${counts.ready} ready · ${counts.empty} empty (${G.getPlots(p.id).length}/${G.maxPlots(p)} plots)`,
+    ...plotTimerLines(p, now),
+    '',
+    `📦 **STOCK** — ${stockQty} items · value ${money(stockValue)}`,
+    stockLine,
+    '',
+    `🏪 **FRONTS** — ${ownedFronts.length}/${C.FRONTS.length} owned · income ${money(frontIncome)}/h`,
+    ...(frontLines.length ? frontLines : ['none yet — `.fronts` (Laundromat unlocks at Lv 5)']),
+    '',
+    `🚚 **COURIERS** — ${routes.length}/${G.maxDeliveries(p)} busy`,
+    ...routeLines,
+    '',
+    '🧾 **ORDERS**',
+    ...orderLines,
+    '',
+    `👥 **CREW** — ${(p.crew || []).length}/${C.MAX_CREW}`,
+    crewLine,
+    '',
+    ended
+      ? '⚫ **Live view ended** — type `.hood` to reopen the basement.'
+      : `🔴 **LIVE** — refreshes every second · auto-stops in **${fmtTick(remainingMs)}** · \`.hood stop\` closes it now`
+  ].join('\n');
+
+  const vm = cardView(p, name, ended ? 'VIEW ENDED - .HOOD TO REOPEN' : `LIVE - EVERY SEC - ${fmtTick(remainingMs).toUpperCase()} LEFT`);
+  vm.live = !ended;
+  const e = baseEmbed('🕳️ The Basement — Live', desc, 0xd98a4a);
+  e.setImage('attachment://basement.png');
+  return { embeds: [e], files: [{ attachment: card.renderBasement(vm), name: 'basement.png' }] };
+}
+
+function startHoodLoop(key, message, userId, name, durationMs) {
+  let stopped = false;
+  let timer = null;
+  const deadline = Date.now() + durationMs;
+  const view = {
+    stop(finalize = false) {
+      if (stopped) return;
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      if (hoodViews.get(key) === view) hoodViews.delete(key);
+      if (finalize) {
+        const p = liveProfile(userId);
+        if (p) message.edit(hoodPayload(p, name, Date.now(), { ended: true })).catch(() => {});
+      }
+    }
+  };
+  hoodViews.set(key, view);
+  let errors = 0;
+  const schedule = () => {
+    if (stopped) return;
+    timer = setTimeout(tick, 1000);
+    if (timer.unref) timer.unref();
+  };
+  const finish = async () => {
+    view.stop(false);
+    const p = liveProfile(userId);
+    if (!p) return;
+    await message.edit(hoodPayload(p, name, Date.now(), { ended: true })).catch(() => {});
+  };
+  const tick = async () => {
+    if (stopped) return;
+    const now = Date.now();
+    if (now >= deadline) { await finish(); return; }
+    const p = liveProfile(userId);
+    if (!p) { view.stop(false); return; }
+    try {
+      try { G.ensureOrders(p, now); } catch (e) { /* orders are refreshed by the next .orders */ }
+      await message.edit(hoodPayload(p, name, now, { remainingMs: deadline - now, ended: false }));
+      errors = 0;
+    } catch (err) {
+      const gone = err && (err.code === 10008 || err.status === 404);
+      if (gone) { view.stop(false); return; }
+      errors++;
+      if (errors === 1) console.error('[hood] live edit failed:', err && err.message ? err.message : err);
+    }
+    if (stopped) return;
+    if (Date.now() >= deadline) { await finish(); return; }
+    schedule();
+  };
+  schedule();
+  return view;
+}
+
+commands.hood = async (msg, args) => {
+  const { p, name } = resolveProfile(msg);
+  const channelId = msg.channel ? msg.channel.id : '';
+  const key = `${channelId}:${msg.author.id}`;
+  const sub = String(args[0] || '').toLowerCase();
+  if (sub === 'stop' || sub === 'close' || sub === 'off' || sub === 'end') {
+    const active = hoodViews.get(key);
+    if (!active) return replies.ok(msg, 'No live basement view is running here.');
+    active.stop(true);
+    return replies.ok(msg, '🛑 Live basement view closed.');
+  }
+  const prev = hoodViews.get(key);
+  if (prev) prev.stop(true);
+  G.syncHeat(p);
+  G.ensureOrders(p);
+  S.saveProfile(p);
+  const mins = clamp(parseInt(args[0], 10) || 5, 1, 15);
+  const sent = await msg.reply(hoodPayload(p, name, Date.now(), { remainingMs: mins * 60000 }));
+  if (sent && typeof sent.edit === 'function') startHoodLoop(key, sent, msg.author.id, name, mins * 60000);
+  return sent;
+};
+commands.basement = commands.hood;
 
 // ---------- 1. Grow & sell ----------
 commands.products = async (msg, args) => {
@@ -170,10 +397,15 @@ commands.plots = async (msg) => {
   }
   const lines = plots.map(pl => {
     const prod = G.productById(pl.product_id);
-    const ready = pl.ready_at <= now;
-    return `**Slot ${pl.slot + 1}:** ${prod ? prod.emoji + ' ' + prod.name : pl.product_id} — ${ready ? '✅ **READY**' : '⏳ ' + fmtDuration(pl.ready_at - now)}`;
+    const total = Math.max(1, pl.ready_at - pl.planted_at);
+    const elapsed = Math.max(0, Math.min(total, now - pl.planted_at));
+    const left = Math.max(0, pl.ready_at - now);
+    const ready = left <= 0;
+    const pname = prod ? prod.emoji + ' ' + prod.name : pl.product_id;
+    if (ready) return `**Slot ${pl.slot + 1}:** ${pname} — ✅ **READY** · ran ${fmtTick(total)} · \`.harvest\``;
+    return `**Slot ${pl.slot + 1}:** ${pname} — ⏳ ran ${fmtTick(elapsed)} / ${fmtTick(total)} · \`${bar(elapsed / total, 1, 10)}\` ${Math.floor((elapsed / total) * 100)}% · **${fmtTick(left)}** left`;
   });
-  return replies.embed(msg, baseEmbed('🪴 Grow Plots', lines.join('\n') + `\n\nPlots: ${plots.length}/${G.maxPlots(p)} · \`.harvest\` when ready.`, 0x2ecc71));
+  return replies.embed(msg, baseEmbed('🪴 Grow Plots', lines.join('\n') + `\n\nPlots: ${plots.length}/${G.maxPlots(p)} · \`.harvest\` when ready · \`.hood\` for the live basement view.`, 0x2ecc71));
 };
 
 commands.harvest = async (msg) => {

@@ -1,13 +1,23 @@
-// Grow House hideout card — original pixel-art PNG rendered with zero dependencies.
+// Grow House cards — original pixel-art PNGs rendered with zero dependencies.
 // Logical canvas 400x250, upscaled x2 to 800x500. Everything is drawn in code:
-// isometric hideout room, equipped cosmetics (walls/floors/furniture/lighting/theme),
-// grow plots, crew and an original HUD (level bar, chips, emerald "HAZEHOUSE" wordmark).
+//  • renderHideout(vm)  — the hideout card (`.grow`, `.hideout`, `.design`): isometric
+//    room that reflects equipped cosmetics, grow plots and crew.
+//  • renderBasement(vm) — the basement card (`.hood`): concrete basement with boiler,
+//    stock shelves, plants with growth progress bars, crew, hatch light and live HUD.
 const zlib = require('zlib');
 
 // ---------- colours ----------
 const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const shade = (c, f) => [Math.max(0, Math.min(255, Math.round(c[0] * f))), Math.max(0, Math.min(255, Math.round(c[1] * f))), Math.max(0, Math.min(255, Math.round(c[2] * f)))];
 const mix = (a, b, t) => [0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * t));
+
+// Compact timer label for the cards: "M:SS" under an hour, "HH:MM" after (e.g. "4:05", "1H35").
+function fmtCardTime(ms) {
+  const s = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const p2 = n => String(n).padStart(2, '0');
+  return h ? `${h}H${p2(m)}` : `${m}:${p2(sec)}`;
+}
 
 // ---------- 5x7 bitmap font ----------
 const GLYPHS = {
@@ -206,7 +216,32 @@ function drawBox(cv, x, baseY, w, d, h, top, left, right) {
   cv.poly([[x + w, baseY - h], [x, baseY - h + d], [x, baseY + d], [x + w, baseY]], right);
 }
 
-function drawPlant(cv, x, y, state, seed) {
+// Small timer pill + progress bar above a growing pot. `top` is the pill's top
+// edge, `barY` the bar's top edge (drawn after the plant so it stays readable).
+function drawPlotTimer(cv, x, state, top, barY, progress, leftMs) {
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  if (state === 'growing') {
+    const label = fmtCardTime(leftMs);
+    const w = cv.measure(label) + 8;
+    cv.roundRect(Math.round(x - w / 2), top, w, 11, hex('#0b1118'), 2, 0.88);
+    cv.textCenter(label, x, top + 2, hex('#d7ffe5'), 1);
+    const bw = 20, bx = Math.round(x - bw / 2);
+    cv.rect(bx - 1, barY - 1, bw + 2, 5, hex('#0b1118'), 0.9);
+    const fill = Math.max(1, Math.round(bw * p));
+    cv.rect(bx, barY, fill, 3, hex('#3fbf6f'));
+    cv.rect(bx, barY, fill, 1, hex('#8ef5b0'), 0.85);
+  } else if (state === 'ready') {
+    const label = 'OK';
+    const w = cv.measure(label) + 8;
+    cv.roundRect(Math.round(x - w / 2), top, w, 11, hex('#0b1118'), 2, 0.88);
+    cv.textCenter(label, x, top + 2, hex('#8ef5b0'), 1);
+    const bw = 20, bx = Math.round(x - bw / 2);
+    cv.rect(bx, barY, bw, 3, hex('#59ffa8'));
+    cv.rect(bx, barY, bw, 1, hex('#d7ffe5'), 0.85);
+  }
+}
+
+function drawPlant(cv, x, y, state, seed, progress = 0, leftMs = 0) {
   const potTop = hex('#b06a4a'), potL = hex('#8c4f38'), potR = hex('#703d2b');
   drawBox(cv, x, y, 5, 3, 4, potTop, potL, potR);
   const soil = hex('#2c2018');
@@ -214,13 +249,15 @@ function drawPlant(cv, x, y, state, seed) {
   if (state === 'empty') return;
   const stem = hex('#2f7d4f'), leafA = hex('#3fbf6f'), leafB = hex('#2f9e5a'), leafC = hex('#7be08f');
   const grow = state === 'growing';
-  const stemH = grow ? 5 + (seed % 3) : 15 + (seed % 3);
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  // growing plants visibly grow with progress (tiny sprout -> nearly ripe)
+  const stemH = grow ? Math.max(3, Math.round(4 + p * 10)) : 15 + (seed % 3);
   cv.rect(x - 1, y - 7 - stemH, 2, stemH, stem);
-  const leafRows = grow ? [1] : [0, 2, 4, 5];
+  const leafRows = grow ? (p > 0.55 ? [0, 2] : [0]) : [0, 2, 4, 5];
   for (let k = 0; k < leafRows.length; k++) {
     const ly = y - 8 - stemH + leafRows[k] * (grow ? 2 : 3);
     const dir = (k + seed) % 2 === 0 ? 1 : -1;
-    const len = grow ? 3 : 6 - (k % 2);
+    const len = grow ? Math.max(2, Math.round(1 + p * 4)) : 6 - (k % 2);
     cv.poly([[x, ly], [x + dir * len, ly - 2], [x + dir * (len + 2), ly - 4], [x + dir * 1, ly - 2]], k % 2 ? leafA : leafB);
     if (!grow) cv.poly([[x + dir * 1, ly - 2], [x + dir * (len - 1), ly - 4], [x + dir * 2, ly - 4]], leafC);
   }
@@ -231,6 +268,7 @@ function drawPlant(cv, x, y, state, seed) {
     cv.rect(x - 7, y - 20 - (seed % 4), 1, 3, sp); cv.rect(x - 8, y - 19 - (seed % 4), 3, 1, sp);
     cv.rect(x + 8, y - 14 + (seed % 3), 1, 2, hex('#ffe27a'));
   }
+  drawPlotTimer(cv, x, state, y - 42, y - 29, p, leftMs);
 }
 
 function drawCrew(cv, x, y, rarity) {
@@ -388,7 +426,9 @@ function drawRoom(cv, vm) {
     const [i, j] = plotSpots[k];
     const [x, y] = tc(i, j);
     const state = (vm.plotStates && vm.plotStates[k]) || 'empty';
-    drawPlant(cv, x, y + 2, state, k * 7 + 3);
+    const prog = (vm.plotProgress && vm.plotProgress[k]) || 0;
+    const left = (vm.plotLeft && vm.plotLeft[k]) || 0;
+    drawPlant(cv, x, y + 2, state, k * 7 + 3, prog, left);
   }
 
   // ---- crew sprites ----
@@ -530,10 +570,252 @@ function renderHideout(vm) {
   const fy = 226;
   cv.text(`FRONTS ${vm.fronts || 0}/7  ROUTES ${vm.activeRoutes || 0}  RAIDS ${vm.raids || 0}`, 16, fy, hex('#7f8c99'), 1);
   cv.textRight(vm.title ? vm.title.toUpperCase().slice(0, 18) : 'GROW HOUSE', 386, fy, hex('#4d5b68'), 1);
-  const hint = vm.viewHint || 'USE .PLOTS .DESIGN .CREW .FRONTS';
+  const hint = vm.viewHint || 'LIVE BASEMENT: .HOOD - TIMERS: .PLOTS';
   cv.textCenter(hint, 200, 238, hex('#5f6d7a'), 1);
 
   return encodePNG(cv, 2);
 }
 
-module.exports = { renderHideout, encodePNG, Canvas };
+// =====================================================================
+// Basement view (`.hood`)
+// =====================================================================
+
+function drawBasementPlant(cv, x, y, state, seed, progress, leftMs = 0) {
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  // countdown pill + progress bar above the pot
+  drawPlotTimer(cv, x, state, y - 45, y - 33, p, leftMs);
+  // planter box
+  const potTop = hex('#8a5a3c'), potL = hex('#6e4530'), potR = hex('#583626');
+  drawBox(cv, x, y, 6, 3, 4, potTop, potL, potR);
+  const soil = hex('#241a14');
+  cv.poly([[x, y - 7 - 3], [x + 5, y - 7], [x, y - 7 + 2], [x - 5, y - 7]], soil, 0.95);
+  if (state === 'empty') return;
+  const stem = hex('#2f7d4f'), leafA = hex('#3fbf6f'), leafB = hex('#2f9e5a'), leafC = hex('#8ff0a6');
+  const grow = state === 'growing';
+  const stemH = grow ? Math.max(2, Math.round(3 + p * 12)) : 16 + (seed % 4);
+  cv.rect(x - 1, y - 7 - stemH, 2, stemH, stem);
+  const leafRows = grow ? (p > 0.55 ? [0, 2] : [0]) : [0, 2, 4, 5];
+  for (let k = 0; k < leafRows.length; k++) {
+    const ly = y - 8 - stemH + leafRows[k] * (grow ? 2 : 3);
+    const dir = (k + seed) % 2 === 0 ? 1 : -1;
+    const len = grow ? Math.max(2, Math.round(1 + p * 4)) : 7 - (k % 2);
+    cv.poly([[x, ly], [x + dir * len, ly - 2], [x + dir * (len + 3), ly - 5], [x + dir * 1, ly - 2]], k % 2 ? leafA : leafB);
+    if (!grow) cv.poly([[x + dir * 1, ly - 2], [x + dir * (len - 1), ly - 4], [x + dir * 2, ly - 4]], leafC);
+  }
+  if (!grow) {
+    cv.glow(x, y - 8 - stemH, 12, 12, hex('#59ffa8'), 0.22);
+    const sp = hex('#c9ffe0');
+    cv.rect(x - 7, y - 20 - (seed % 4), 1, 3, sp); cv.rect(x - 8, y - 19 - (seed % 4), 3, 1, sp);
+    cv.rect(x + 8, y - 14 + (seed % 3), 1, 2, hex('#ffe27a'));
+  } else if (p > 0.85) {
+    cv.glow(x, y - 10 - stemH, 8, 8, hex('#8ef5b0'), 0.12);
+  }
+}
+
+function drawBasementRoom(cv, vm) {
+  const wallL = hex('#3f444b'), wallR = hex('#4c525a'), trim = hex('#262a2f'), seam = hex('#353a41');
+  const floorA = hex('#3a3f46'), floorB = hex('#33383f');
+  // walls
+  cv.poly([LEFT, TOP, [TOP[0], TOP[1] - WALL_H], [LEFT[0], LEFT[1] - WALL_H]], shade(wallL, 0.86));
+  cv.poly([TOP, RIGHT, [RIGHT[0], RIGHT[1] - WALL_H], [TOP[0], TOP[1] - WALL_H]], wallR);
+  // rim + edges
+  cv.poly([wl(0, WALL_H), wp(0, WALL_H), wp(1, WALL_H), wl(1, WALL_H)], hex('#2f343a'));
+  cv.line(TOP[0], TOP[1] - WALL_H, LEFT[0], LEFT[1] - WALL_H, hex('#6a717a'));
+  cv.line(TOP[0], TOP[1] - WALL_H, RIGHT[0], RIGHT[1] - WALL_H, hex('#7a828c'));
+  cv.line(TOP[0], TOP[1], LEFT[0], LEFT[1], trim);
+  cv.line(TOP[0], TOP[1], RIGHT[0], RIGHT[1], trim);
+  // concrete seams
+  for (let k = 1; k < 5; k++) {
+    const v = k * 6 + 1;
+    cv.line(wl(0, v)[0], wl(0, v)[1], wl(1, v)[0], wl(1, v)[1], seam);
+    cv.line(wp(0, v)[0], wp(0, v)[1], wp(1, v)[0], wp(1, v)[1], shade(wallR, 0.86));
+  }
+  // floor tiles (checker concrete + cracks)
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const [x, y] = tc(i, j);
+    const col = (i + j) % 2 ? floorA : floorB;
+    cv.poly([[x, y - HH], [x + HW, y], [x, y + HH], [x - HW, y]], col);
+    if ((i * 7 + j * 3) % 11 === 0) cv.poly([[x - 4, y], [x + 2, y - 3], [x + 5, y + 1], [x - 1, y + 3]], shade(col, 0.82), 0.8);
+  }
+  // floor drain
+  {
+    const [dx, dy] = tc(3, 3);
+    cv.poly([[dx, dy - 4], [dx + 8, dy], [dx, dy + 4], [dx - 8, dy]], hex('#1f2328'));
+    for (let k = -1; k <= 1; k++) cv.line(dx - 4, dy + k * 2, dx + 4, dy + k * 2, hex('#4a5159'), 0.9);
+  }
+
+  // exposed pipes on the walls
+  const pipeLine = (fn, u0, u1, v, col) => {
+    const a = fn(u0, v), b = fn(u1, v);
+    cv.line(a[0], a[1], b[0], b[1], col);
+    cv.line(a[0], a[1] + 1, b[0], b[1] + 1, shade(col, 0.8));
+    cv.line(a[0], a[1] - 1, b[0], b[1] - 1, shade(col, 1.2));
+  };
+  pipeLine(wl, 0.05, 0.97, 24, hex('#6f7883'));
+  pipeLine(wp, 0.02, 0.55, 20, hex('#7a6a4f'));
+  pipeLine(wp, 0.56, 0.98, 16, hex('#6f7883'));
+  for (const u of [0.25, 0.55, 0.85]) { const p = wl(u, 24); cv.rect(Math.round(p[0]) - 1, Math.round(p[1]) - 3, 3, 7, hex('#5a636e')); }
+  for (const u of [0.2, 0.45]) { const p = wp(u, 20); cv.rect(Math.round(p[0]) - 1, Math.round(p[1]) - 3, 3, 7, hex('#5c5040')); }
+
+  // ladder + ceiling hatch with light from above (back-right wall)
+  {
+    const u0 = 0.72, u1 = 0.82;
+    const a0 = wp(u0, 2), a1 = wp(u0, 29), b0 = wp(u1, 2), b1 = wp(u1, 29);
+    cv.line(a0[0], a0[1], a1[0], a1[1], hex('#c9a45a')); cv.line(b0[0], b0[1], b1[0], b1[1], hex('#c9a45a'));
+    for (let r = 0; r < 7; r++) { const v = 4 + r * 4; const p = wp(u0, v), q = wp(u1, v); cv.line(p[0], p[1], q[0], q[1], hex('#a8853f')); }
+    const hatch = [wp(0.66, 30), wp(0.88, 30), wp(0.88, 33), wp(0.66, 33)];
+    cv.poly(hatch, hex('#ffe2a0'), 0.55);
+    const hp = wp(0.77, 24);
+    cv.glow(hp[0], hp[1] + 12, 26, 34, hex('#ffd98a'), 0.10);
+  }
+
+  // boiler / furnace (back-right) with flue pipe
+  {
+    const [x, y] = tc(3, 0);
+    cv.line(x, y + 2 - 22, x, T - WALL_H + 4, hex('#6f7883'));
+    cv.line(x + 1, y + 2 - 22, x + 1, T - WALL_H + 4, hex('#4f565e'));
+    drawBox(cv, x, y + 2, 9, 5, 15, hex('#70777f'), hex('#454a50'), hex('#32363b'));
+    cv.rect(x - 5, y - 8, 10, 6, hex('#15181c'));
+    cv.rect(x - 4, y - 7, 8, 4, hex('#ff8a3a'), 0.9);
+    cv.rect(x - 2, y - 6, 4, 2, hex('#ffd23f'), 0.95);
+    cv.glow(x, y - 6, 14, 11, hex('#ff8a3a'), 0.30);
+    cv.rect(x - 6, y - 18, 12, 2, hex('#8a929b'));
+  }
+
+  // stock shelves with jars + a crate (right side)
+  {
+    const [x, y] = tc(5, 1);
+    drawBox(cv, x, y + 2, 12, 6, 22, hex('#6b4a2e'), hex('#4a3121'), hex('#38251a'));
+    const jarCols = [hex('#59d98c'), hex('#a45bff'), hex('#5bb8ff'), hex('#ffd23f'), hex('#ff6b6b')];
+    const sq = vm.stockQty || 0;
+    for (let r = 0; r < 3; r++) {
+      const sy = y + 2 - 6 - r * 6;
+      cv.line(x - 12, sy, x, sy + 6, hex('#2a1b12'));
+      cv.line(x, sy + 6, x + 12, sy, hex('#2a1b12'));
+      for (let c = 0; c < 4; c++) {
+        const t = 0.15 + c * 0.22;
+        const lx = x - 12 + t * 12, ly = sy + t * 6;
+        if ((r * 4 + c + sq % 3) % 4 !== 3) { cv.rect(lx - 1, ly - 4, 3, 4, jarCols[(r + c) % jarCols.length]); cv.rect(lx - 1, ly - 5, 3, 1, hex('#d9dde2')); }
+        const rx = x + t * 12, ry = sy + 6 - t * 6;
+        if ((r * 3 + c + sq % 2) % 4 !== 3) { cv.rect(rx - 1, ry - 4, 3, 4, jarCols[(r + c + 2) % jarCols.length]); cv.rect(rx - 1, ry - 5, 3, 1, hex('#d9dde2')); }
+      }
+    }
+    const [cx2, cy2] = tc(6, 1);
+    drawBox(cv, cx2, cy2 + 2, 6, 3, 7, hex('#8a623f'), hex('#6b4a2e'), hex('#553a24'));
+  }
+
+  // hanging bulb + warm light pool
+  {
+    const lx = CX, ly = T - 8;
+    cv.line(lx, T - WALL_H, lx, ly, hex('#0a0d11'));
+    cv.rect(lx - 2, ly - 1, 4, 4, hex('#ffe9a8'));
+    cv.glow(lx, ly + 2, 12, 9, hex('#ffe9a8'), 0.4);
+    cv.glow(CX, T + N * HH + 4, 82, 36, hex('#ffe2b0'), 0.13);
+  }
+
+  // grow plots (planters with progress bars)
+  const plotSpots = [[0, 0], [0, 1], [1, 0], [0, 2], [1, 1], [2, 0], [0, 3], [1, 2]];
+  const nPlots = Math.max(0, Math.min(8, vm.plots || 0));
+  for (let k = 0; k < nPlots; k++) {
+    const [i, j] = plotSpots[k];
+    const [x, y] = tc(i, j);
+    const state = (vm.plotStates && vm.plotStates[k]) || 'empty';
+    const prog = (vm.plotProgress && vm.plotProgress[k]) || 0;
+    const left = (vm.plotLeft && vm.plotLeft[k]) || 0;
+    drawBasementPlant(cv, x, y + 2, state, k * 7 + 3, prog, left);
+  }
+
+  // crew
+  const crewSpots = [[5, 4], [4, 4], [3, 5], [5, 3]];
+  const crew = (vm.crew || []).slice(0, 4);
+  for (let k = 0; k < crew.length; k++) {
+    const [i, j] = crewSpots[k];
+    const [x, y] = tc(i, j);
+    drawCrew(cv, x, y + 3, crew[k]);
+  }
+}
+
+// Basement card (`.hood`): warm amber HUD, concrete basement scene, live stats.
+function renderBasement(vm) {
+  const accent = hex('#f0a35e');
+  const bg = hex('#0f0d0b'), panel = hex('#17130f');
+  const cv = new Canvas(400, 250, bg);
+  cv.rect(0, 0, 400, 3, accent, 0.9);
+
+  // header: wordmark + player
+  const logo = 'YOUR HOOD';
+  let lx = 14;
+  for (let k = 0; k < logo.length; k++) {
+    if (logo[k] === ' ') { lx += 6; continue; }
+    const col = k % 2 ? hex('#ffd98a') : accent;
+    cv.text(logo[k], lx, 11, col, 2, hex('#1a1208'));
+    lx += 12;
+  }
+  const name = String(vm.name || 'PLAYER').toUpperCase().slice(0, 11);
+  cv.text(name, lx + 6, 12, hex('#c7d3df'), 2, hex('#05080b'));
+  cv.textRight(`LV ${vm.level || 1}`, 386, 12, hex('#ffd23f'), 2, hex('#1a1405'));
+
+  // xp bar
+  const barW = 150, barX = 14, barY = 32;
+  cv.roundRect(barX, barY, barW, 8, hex('#0a0f14'), 3);
+  const pctv = Math.max(0, Math.min(1, (vm.xp || 0) / Math.max(1, vm.xpNeed || 1)));
+  if (pctv > 0) {
+    cv.roundRect(barX, barY, Math.max(6, Math.round(barW * pctv)), 8, accent, 3);
+    cv.rect(barX + 2, barY + 1, Math.max(2, Math.round(barW * pctv) - 4), 2, hex('#ffe2b0'), 0.7);
+  }
+  cv.text(`${vm.xp || 0}/${vm.xpNeed || 0} XP`, barX + barW + 6, barY + 1, hex('#8b98a5'), 1);
+  cv.textRight(vm.stockValue !== undefined ? `STOCK VALUE ${vm.stockValue}$` : '', 386, barY + 1, hex('#8b98a5'), 1);
+
+  // chips row
+  const cy = 44;
+  const heat = Math.round(vm.heat || 0);
+  const heatCol = heat >= 80 ? hex('#ff6b5e') : heat >= 55 ? hex('#ffb347') : hex('#8ef5b0');
+  let cx0 = 14;
+  const chips = [
+    ['coin', `${Math.round(vm.coins || 0)}$`, hex('#ffd23f'), 86],
+    ['crate', `${vm.stockQty || 0} STOCK`, hex('#e6edf3'), 96],
+    ['flame', `HEAT ${heat}`, heatCol, 82],
+    ['person', `CREW ${(vm.crew || []).length}/${vm.crewMax || 12}`, hex('#9fc6ff'), 98]
+  ];
+  for (const [icon, label, color, w] of chips) { chip(cv, cx0, cy, w, icon, label, color, hex('#1c1712'), hex('#332a20')); cx0 += w + 3; }
+
+  // scene panel
+  const px = 14, py = 68, pw = 372, ph = 150;
+  cv.roundRect(px, py, pw, ph, panel, 8);
+  for (let k = 0; k < pw; k++) {
+    const inset = k < 8 ? 8 - k : k >= pw - 8 ? k - (pw - 9) : 0;
+    if (inset < 8) { cv.px(px + k, py + inset, hex('#3a2f24')); cv.px(px + k, py + ph - 1 - inset, hex('#3a2f24')); }
+  }
+  for (let k = 8; k < ph - 8; k++) { cv.px(px, py + k, hex('#3a2f24')); cv.px(px + pw - 1, py + k, hex('#3a2f24')); }
+
+  drawBasementRoom(cv, vm);
+
+  // corner tags
+  const tagBg = hex('#0b0f14');
+  cv.roundRect(px + 7, py + 7, 62, 13, tagBg, 3, 0.82); cv.text('BASEMENT', px + 12, py + 10, hex('#f0a35e'), 1);
+  if (vm.coop) { cv.roundRect(px + 73, py + 7, 44, 13, tagBg, 3, 0.82); cv.text('CO-OP', px + 78, py + 10, hex('#34e39a'), 1); }
+  const plotsLabel = `PLOTS ${vm.plots || 0}/8`;
+  cv.roundRect(px + pw - 7 - cv.measure(plotsLabel) - 10, py + 7, cv.measure(plotsLabel) + 10, 13, tagBg, 3, 0.82);
+  cv.text(plotsLabel, px + pw - 7 - cv.measure(plotsLabel) - 5, py + 10, hex('#8ef5b0'), 1);
+  if (vm.live) {
+    const lw = 36, lx0 = px + 7 + 62 + 3 + (vm.coop ? 47 : 0);
+    cv.roundRect(lx0, py + 7, lw, 13, hex('#2a0f0c'), 3, 0.9);
+    cv.disc(lx0 + 7, py + 13, 2, hex('#ff5a4f'));
+    cv.text('LIVE', lx0 + 13, py + 10, hex('#ff9a8a'), 1);
+  }
+
+  // footer
+  const fy = 226;
+  const states = Array.from({ length: vm.plots || 0 }, (_, k) => (vm.plotStates && vm.plotStates[k]) || 'empty');
+  const growing = states.filter(s => s === 'growing').length;
+  const ready = states.filter(s => s === 'ready').length;
+  const empty = states.filter(s => s === 'empty').length;
+  cv.text(`GROWING ${growing}  READY ${ready}  EMPTY ${empty}  FRONTS ${vm.fronts || 0}/7`, 16, fy, hex('#9a8f83'), 1);
+  cv.textRight(vm.title ? vm.title.toUpperCase().slice(0, 16) : 'NIGHT SHIFT', 386, fy, hex('#6a5f55'), 1);
+  const hint = vm.viewHint || 'LIVE TIMERS - .HOOD TO REFRESH';
+  cv.textCenter(hint, 200, 238, hex('#7a6c5e'), 1);
+
+  return encodePNG(cv, 2);
+}
+
+module.exports = { renderHideout, renderBasement, encodePNG, Canvas };
