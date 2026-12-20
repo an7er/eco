@@ -23,6 +23,18 @@ function teamOf(p, userId) {
   return S.db.prepare('SELECT * FROM grow_coops WHERE leader_profile = ? OR (leader_profile = ? AND ? != \'\') OR partner_user = ?').get(p.id, p.coop || '', p.coop || '', userId);
 }
 
+// If this partner was merged into the leader's profile, give them back a brand
+// new solo operation (their economy wallet becomes the coins of the new profile).
+function detachMergedPartner(team, partnerUserId) {
+  if (String(partnerUserId) === String(team.leader_user)) return false;
+  const row = S.playerOf(partnerUserId);
+  if (!row || row.profile_id !== team.leader_profile) return false;
+  S.setPlayerProfile(partnerUserId, partnerUserId);
+  const fresh = S.getProfile(partnerUserId);
+  if (fresh) { fresh.coop = ''; S.saveProfile(fresh); }
+  return true;
+}
+
 // Save the grow profile (syncs coins to the economy wallet) and append pending
 // raid/heat notices to the reply text.
 function saveWithNotices(p, text) {
@@ -88,7 +100,7 @@ commands.grow = async (msg) => {
     '**Crew:** `.crew` `.recruit` `.train <#>`',
     '**Fronts:** `.fronts` `.buyfront <name|#>` `.upgradefront <name|#>` `.collectfronts`',
     '**Heat:** `.heat` `.notices` · **Co-op:** `.coop`',
-    '**Boards:** `.glb` `.slb` `.soldlb` `.levellb` · **Pass:** `.pass`',
+    '**Boards:** `.glb` `.slb` `.soldlb` `.levellb` · **Pass:** `.pass` · **Full guide:** `.guide [1-8]`',
     'All fictional & abstract — no real-world anything.'
   ].filter(s => s !== undefined && s !== null && s !== false).join('\n'), 0x2ecc71);
   e.setImage('attachment://grow-house.png');
@@ -497,19 +509,35 @@ commands.coop = async (msg, args) => {
       const partner = row ? S.getProfile(row.profile_id) : null;
       const team = S.db.prepare('SELECT * FROM grow_coops WHERE leader_profile = ?').get(p.id);
       if (!team || team.partner_user !== target.id || !partner) return replies.err(msg, 'That player is not your co-op partner.');
-      if (partner.id !== p.id) { partner.coop = ''; S.saveProfile(partner); }
+      if (row.profile_id === p.id) {
+        detachMergedPartner(team, target.id);
+      } else if (partner.id !== p.id) {
+        partner.coop = ''; S.saveProfile(partner);
+      }
       p.coop = '';
       S.saveProfile(p);
       S.db.prepare('DELETE FROM grow_coops WHERE leader_profile = ?').run(p.id);
-      return replies.ok(msg, `👋 Removed <@${target.id}> from the co-op.`);
+      return replies.ok(msg, `👋 Removed <@${target.id}> from the co-op. They now have a fresh solo operation.`);
     }
     const team = S.db.prepare('SELECT * FROM grow_coops WHERE leader_profile = ? OR partner_user = ?').get(p.id, msg.author.id);
     if (team) {
-      const otherUser = String(team.partner_user) === String(msg.author.id) ? team.leader_user : team.partner_user;
-      const otherRow = S.playerOf(otherUser);
-      const other = otherRow ? S.getProfile(otherRow.profile_id) : null;
-      if (other && other.id !== p.id) { other.coop = ''; S.saveProfile(other); }
+      const isPartner = String(team.partner_user) === String(msg.author.id);
+      const otherUser = isPartner ? team.leader_user : team.partner_user;
+      let detached = false;
+      if (isPartner) {
+        // Partner leaving: if merged, they get a fresh own profile; leader keeps the operation.
+        detached = detachMergedPartner(team, msg.author.id);
+      } else {
+        // Leader leaving: a merged partner gets a fresh own profile; leader keeps the operation.
+        detached = detachMergedPartner(team, otherUser);
+        const otherRow = S.playerOf(otherUser);
+        const other = otherRow ? S.getProfile(otherRow.profile_id) : null;
+        if (other && other.id !== p.id) { other.coop = ''; S.saveProfile(other); }
+      }
       S.db.prepare('DELETE FROM grow_coops WHERE leader_profile = ?').run(team.leader_profile);
+      p.coop = '';
+      S.saveProfile(p);
+      return replies.ok(msg, '👋 You left the co-op.' + (detached ? ' You now have a fresh solo operation (your own wallet is your coins).' : ''));
     }
     p.coop = '';
     S.saveProfile(p);
@@ -606,5 +634,18 @@ commands.pass = async (msg, args) => {
     'Cosmetic & coin rewards only — never power. Earn pass XP by harvesting, selling, serving orders, deliveries and collecting fronts. `.pass claim` to collect.'
   ].join('\n'), 0x8e44ad));
 };
+
+// ---------- Guide (`.guide [1-8]`) ----------
+const { pages: GUIDE_PAGES } = require('./grow-guide');
+commands.guide = async (msg, args) => {
+  const raw = parseInt(args[0], 10);
+  const page = clamp(Number.isFinite(raw) ? raw : 1, 1, GUIDE_PAGES.length);
+  const pg = GUIDE_PAGES[page - 1];
+  const e = baseEmbed(pg.title, pg.body, pg.color);
+  e.setFooter({ text: `Page ${page}/${GUIDE_PAGES.length} · .guide <1-${GUIDE_PAGES.length}>` });
+  return replies.embed(msg, e);
+};
+commands.tutorial = commands.guide;
+commands.howto = commands.guide;
 
 module.exports = { commands };

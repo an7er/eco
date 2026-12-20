@@ -586,10 +586,14 @@ function claimPass(p) {
       coins += C.PASS_PREMIUM_COINS(t);
       premiumClaimed.add(t);
       premiumCount++;
-      if (C.PASS_PREMIUM_TITLES[t] && !p.title) {
-        p.title = C.PASS_PREMIUM_TITLES[t];
-        titles.push(p.title);
-      }
+    }
+  }
+  // Apply the highest cosmetic title unlocked so far (not just the first one claimed).
+  if (p.passPremium) {
+    const titleTiers = Object.keys(C.PASS_PREMIUM_TITLES).map(Number).filter(t => premiumClaimed.has(t)).sort((a, b) => b - a);
+    if (titleTiers.length && p.title !== C.PASS_PREMIUM_TITLES[titleTiers[0]]) {
+      p.title = C.PASS_PREMIUM_TITLES[titleTiers[0]];
+      titles.push(p.title);
     }
   }
   p.freeClaimed = [...freeClaimed];

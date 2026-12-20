@@ -110,9 +110,10 @@ SQLite database is created automatically at `./data/economy.db`.
   - **Crew:** `.crew` `.recruit` `.train <#>` — max 12, Common 60% / Rare 27% / Epic 10% / Legendary 3%, six abilities (grow/yield/heat/raid/sell/route), Lv 1–10.
   - **Front businesses:** `.fronts` `.buyfront <name|#>` `.upgradefront <name|#>` `.collectfronts` — 7 passive fronts (Laundromat → Marina), offline cap 6h (+2h/level), Lv 1–5.
   - **Heat & raids:** `.heat` `.notices` — selling/harvesting/serving raise heat (decays 0.65/min); above 55 heat every sale/harvest can trigger a raid (up to 32% at 100) that confiscates 30% of stock and fines 8% of coins (+100/level), then heat drops to 20. Crew/hideout reduce heat gain and raid chance.
-  - **Co-op:** `.coop` `.coop invite @user` `.coop accept` `.coop leave` `.coop kick @user` — a fresh partner's wallet and empty operation merge into the leader's; an established partner keeps their own profile and is linked as partner.
+  - **Co-op:** `.coop` `.coop invite @user` `.coop accept` `.coop leave` `.coop kick @user` — a fresh partner's wallet and empty operation merge into the leader's; an established partner keeps their own profile and is linked as partner. Leaving/kicking a merged partner detaches them into a fresh solo operation (their economy wallet becomes its coins).
   - **Leaderboards:** `.glb` (global net worth), `.slb` (server net worth), `.soldlb` (total sold), `.levellb` (level).
   - **Season pass:** `.pass` `.pass premium` `.pass claim` — monthly 20-tier pass, free coin track + cosmetic-only premium track (25,000$ coins + titles at tiers 5/10/15/20), pass XP from harvesting/selling/orders/routes/fronts.
+  - **Guide:** `.guide [1-8]` (aliases `.tutorial`, `.howto`) — 8-page in-Discord walkthrough from 0$ start to Lv 100 endgame; full written version in `GROW_HOUSE_TUTORIAL.md`.
   - Economy `.daily`/`.streak`, `.lb`, `.sell` (materials), `.equip` (gear), `.shop`/`.buy` are unchanged.
 - **Casino games (random per-round odds):** `.coinflip`, `.dice`, `.gamble` and `.slots` roll a fresh win chance every round inside a medium band, so the odds are never the same twice and the payout stays below the stake on average (house edge protected):
   - `.coinflip` — 45–52% win chance, ×1.9 payout
