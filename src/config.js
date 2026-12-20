@@ -2,12 +2,23 @@ require('dotenv').config();
 
 const minute = 60 * 1000;
 
+// Only these Discord user IDs are allowed to perform admin actions (and open the panel).
+// OWNER_IDS is a comma-separated list; placeholders/invalid values are ignored.
+const DEFAULT_OWNER_ID = '1210232918841102337';
+const envOwnerIds = (process.env.OWNER_IDS || '')
+  .split(',')
+  .map(s => s.trim())
+  .filter(s => /^\d{5,25}$/.test(s));
+const ownerIds = envOwnerIds.length ? envOwnerIds : [DEFAULT_OWNER_ID];
+
 module.exports = {
   token: process.env.DISCORD_TOKEN,
   prefix: process.env.PREFIX || '.',
   generalChannelId: process.env.GENERAL_CHANNEL_ID,
   chatCleanupChannelId: process.env.CHAT_CLEANUP_CHANNEL_ID || '1476370453722300609',
   adminRoleId: process.env.ADMIN_ROLE_ID,
+  ownerIds,
+  ownerId: ownerIds[0],
   openaiKey: process.env.OPENAI_API_KEY || null,
   panelPassword: process.env.PANEL_PASSWORD || null,
   dbFile: process.env.DB_FILE || './data/economy.db',

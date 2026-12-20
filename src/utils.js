@@ -15,10 +15,15 @@ function codeGen(length, mixed) {
   return out;
 }
 
-function isAdmin(message, adminRoleId) {
-  if (message.member?.permissions.has('Administrator')) return true;
-  if (adminRoleId && message.member?.roles.cache.has(adminRoleId)) return true;
-  return false;
+// Admin actions are strictly allowlisted by Discord user ID (OWNER_IDS).
+// Server Administrator permission / roles never grant admin access.
+function isAdmin(message, ownerIds) {
+  const id = message?.author?.id || message?.member?.id;
+  if (!id) return false;
+  const list = Array.isArray(ownerIds)
+    ? ownerIds
+    : String(ownerIds || '').split(',').map(s => s.trim()).filter(Boolean);
+  return list.includes(id);
 }
 
 function mentionedId(content) {

@@ -53,8 +53,9 @@
 <div id="login">
   <div class="card">
     <h1>EconomyBot Control</h1>
-    <p>Enter your panel password to chat as the bot.</p>
+    <p>Owner only. Enter your panel password and Discord user ID to chat as the bot.</p>
     <input id="pw" type="password" placeholder="Password">
+    <input id="owner" type="text" inputmode="numeric" placeholder="Your Discord user ID">
     <button class="primary" id="unlock">Unlock</button>
   </div>
 </div>
@@ -83,13 +84,14 @@
 
 <script>
 let pw = localStorage.getItem('panelpw') || '';
+let owner = localStorage.getItem('panelowner') || '';
 let channelId = null;
 let allUsers = [];
 let replyTo = null;
 const $ = id => document.getElementById(id);
 
 async function api(url, options = {}) {
-  const res = await fetch(url, { ...options, headers: { 'x-panel-password': pw, 'Content-Type': 'application/json', ...(options.headers || {}) } });
+  const res = await fetch(url, { ...options, headers: { 'x-panel-password': pw, 'x-owner-id': owner, 'Content-Type': 'application/json', ...(options.headers || {}) } });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Request failed');
   return data;
@@ -182,8 +184,10 @@ async function send() {
 
 async function unlock() {
   pw = $('pw').value.trim();
-  if (!pw) return;
+  owner = $('owner').value.trim();
+  if (!pw || !owner) { alert('Password and Discord ID are required.'); return; }
   localStorage.setItem('panelpw', pw);
+  localStorage.setItem('panelowner', owner);
   try { await loadChannels(); $('login').style.display = 'none'; $('app').style.display = 'block'; }
   catch (e) { alert(e.message); }
 }
@@ -222,7 +226,7 @@ $('mentionPick').onchange = e => {
   pickUser(u);
   e.target.value = '';
 };
-if (pw) { $('pw').value = pw; unlock(); }
+if (pw) { $('pw').value = pw; $('owner').value = owner; if (owner) unlock(); }
 </script>
 </body>
 </html>

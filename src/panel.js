@@ -12,6 +12,11 @@ function requireAuth(req, res, next) {
   if (req.get('x-panel-password') !== config.panelPassword) {
     return res.status(401).json({ error: 'Wrong password' });
   }
+  const owner = String(req.get('x-owner-id') || '').trim();
+  if (!owner || !config.ownerIds.includes(owner)) {
+    return res.status(403).json({ error: 'Owner only: enter the owner Discord ID.' });
+  }
+  req.panelOwner = owner;
   next();
 }
 
@@ -298,6 +303,25 @@ function startPanel(client) {
       if (!result.ok) return res.status(400).json({ error: result.error });
       db.logAdmin('panel', 'bank_' + action, String(amount));
       return res.json({ ok: true, value: result.value });
+    }
+    if (action === 'tax') {
+      const pct = Math.floor(Number(body.percent) || 0);
+      if (pct <= 0 || pct > 50) return res.status(400).json({ error: 'Tax percent must be 1–50.' });
+      const collected = eco.taxAll(pct);
+      db.logAdmin('panel', 'tax', `${pct}% collected=${collected}`);
+      return res.json({ ok: true, collected, treasury: eco.getTreasury() });
+    }
+    if (action === 'drawlottery') {
+      const row = db.db.prepare('SELECT * FROM lottery WHERE id=1').get() || { pool: 0, entries: '[]' };
+      let entries;
+      try { entries = JSON.parse(row.entries); } catch { entries = []; }
+      if (!entries.length || row.pool <= 0) return res.status(400).json({ error: 'No lottery tickets yet.' });
+      const winner = entries[Math.floor(Math.random() * entries.length)];
+      const result = eco.payEssential(winner, row.pool, 'lottery', 'jackpot');
+      if (!result.ok) return res.status(400).json({ error: 'Treasury cannot cover the jackpot.' });
+      db.db.prepare('UPDATE lottery SET pool=0, entries=? WHERE id=1').run('[]');
+      db.logAdmin('panel', 'lottery_draw', `winner=${winner} amount=${row.pool}`);
+      return res.json({ ok: true, winner, amount: row.pool });
     }
     res.status(400).json({ error: 'Unknown treasury action.' });
   });

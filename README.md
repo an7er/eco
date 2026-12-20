@@ -28,11 +28,13 @@ Copy `.env.example` to `.env` and fill in:
 DISCORD_TOKEN=your_bot_token
 PREFIX=.
 GENERAL_CHANNEL_ID=channel_where_drops_appear
-ADMIN_ROLE_ID=your_admin_role_id
+OWNER_IDS=1210232918841102337   # only these Discord user IDs can use admin actions / panels
 OPENAI_API_KEY=            # optional, for .ask
-PANEL_PASSWORD=            # password for the browser chat control page
+PANEL_PASSWORD=            # password for the owner-only browser panels (chat + /admin)
 DB_FILE=./data/economy.db
 ```
+
+**Admin security:** all admin actions are **panel-only** (`/admin`). Discord admin commands (`.say`, `.admin`, `.tax`, `.event on/off`, `.bank add/remove/mode/limit/target`, `.econ set`, `.lottery draw`) are disabled and only reply with a panel pointer. The panel itself requires `PANEL_PASSWORD` **and** a Discord user ID listed in `OWNER_IDS`; server Administrator permission and `ADMIN_ROLE_ID` never grant admin access.
 
 In the Discord Developer Portal:
 - Enable **Message Content Intent** (required for drop codes).
@@ -56,11 +58,11 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Earn:** `.beg` `.fish` `.mine` `.crime` `.rob @user` `.bankrob @user` `.quest` `.streak flag|box` `.voice`
 
-**Gamble:** `.coinflip amt` `.gamble amt|all` (100–100000$) `.duel @user amt` / `.duel` (accept) `.lottery buy` `.lottery draw` (admin)
+**Gamble:** `.coinflip amt` `.gamble amt|all` (100–100000$) `.duel @user amt` / `.duel` (accept) `.lottery buy` (draw is panel-only)
 
-**Bank:** `.deposit`/`.dep` `amt|all`, `.withdraw`/`.wit` `amt|all`, `.tax %` (admin, burned), `.treasury` (view casino bankroll only)
+**Bank:** `.deposit`/`.dep` `amt|all`, `.withdraw`/`.wit` `amt|all`, `.treasury` (view casino bankroll only)
 
-**Admin:** `.event [mining|fishing|all] [on|off|auto] [minutes] [multiplier]` `.bank [status|add|remove|mode|limit|target]` `.econ prices` (sell prices), `.econ` (view economy; setting changes are panel-only in `/admin` → Economy). **Treasury payouts to players are panel-only** (`/admin` → Treasury) — `.treasury give`, `.bank pay`, `.tournamentpay`, `.admin add|set` and `.econ set` are disabled in Discord.
+**Info / Admin:** `.event` (view), `.bank` (view), `.econ` (view), `.econ prices` (sell prices). **Every admin action is panel-only in `/admin`** (owner Discord ID + password required): Events, Treasury (add/remove/pay, tax all, lottery draw, mode/limits), Economy settings, Players (give/take, cooldowns, jail), Announce, Logs, Backup.
 
 **Shop:** `.shop` `.buy name|number` `.craft diamond|netherite` `.sell material amt` `.sellall` `.inventory` `.buyrole @role` `.open`
 
@@ -71,7 +73,7 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Games:** `.slots amt|all` `.dice amt` `.roulette red|black|number amt` `.rps @user rock|paper|scissors amt` `.flagquiz` `.treasure` `.raid` `.tournament` `.petbattle @user amt` `.auction axe|rod|book # price` `.auctions` `.bid # amount`
 
-**Other:** `.say [channel] message` (admin, sends as the bot — mentions and GIF attachments work), `.ask question`, `.notify`
+**Other:** `.ask question`, `.notify`
 
 ---
 
@@ -90,7 +92,7 @@ SQLite database is created automatically at `./data/economy.db`.
 - Fish species and prices: fish 35$, salmon 60$, tuna 120$, pufferfish 250$, rarefish 400$, shark 900$, goldenfish 3000$. `.fish` has **no cooldown**.
 - `.mine`/`.fish` use a fun bar UI with a live countdown, sweet-spot zone, combo streak, and flavor text on perfect hits. Free to play, no money spent, miss = smaller reward only. A 2-second per-user cooldown on `.mine`, `.fish` and every game command prevents double-start glitches.
 - Material sell prices: dirt 20$, stone 50$, sand 30$, copper 70$, iron 200$, **gold 1200$**, diamond 6000$, netherite 11000$ each.
-- **Every Thursday and Saturday (24h)**: double everything mined/fished and double sell prices. During a **mining event** the ⭐ `special` ore is unlocked and rare ore odds are boosted (base per roll: 💎 diamond ~10%, 🟣 netherite ~4%, ⭐ special ~15% vs normal 2%, 0.5%, 0% — higher with axe tier, power and Luck), and a special ore is **guaranteed at least every 4 event mines**. `.mine` shows your live rare-ore percentages per roll plus how many mines until the guaranteed special, and flags rare finds / SPECIAL ORE in the result. Admins can override at any time with `.event all on 60 2` (60 min, ×2), `.event all off`, or `.event all auto` (back to weekly schedule) — also in the admin panel Events tab.
+- **Every Thursday and Saturday (24h)**: double everything mined/fished and double sell prices. During a **mining event** the ⭐ `special` ore is unlocked and rare ore odds are boosted (base per roll: 💎 diamond ~10%, 🟣 netherite ~4%, ⭐ special ~15% vs normal 2%, 0.5%, 0% — higher with axe tier, power and Luck), and a special ore is **guaranteed at least every 4 event mines**. `.mine` shows your live rare-ore percentages per roll plus how many mines until the guaranteed special, and flags rare finds / SPECIAL ORE in the result. Admins can override it at any time in the admin panel Events tab (Discord `.event` is view-only).
 - Higher axe tiers are stronger and drop more **per mine**: iron 2–3, gold 3–5, diamond 5–8, netherite 8–10 total materials. Diamond and netherite stay the rarest ores. Blocks (stone/dirt/sand/gravel), coal, copper, silver and gold are back in the loot table. Doubling only runs Thursday/Saturday.
 - `.durability axe name|#` adds +20 max durability and fills it: iron/gold 3500$, diamond 25000$, netherite 40000$. Netherite Axe now costs 200000$, Netherite Rod 180000$.
 - `.minelb` shows the weekly mining leaderboard (score = mines × 100 + mined value). Every Sunday 00:00 UTC the #1 gets 95000$ (paid from the casino-bankroll treasury) and all banks over 10000$ pay a random 1–10% weekend tax (removed from circulation).
@@ -107,7 +109,7 @@ SQLite database is created automatically at `./data/economy.db`.
 
 ## Browser control panels
 
-- **Chat panel:** open the Railway service domain (`/`) in a browser. Enter `PANEL_PASSWORD`, pick any channel, and type a message — it is posted as the bot. You can paste a GIF/image URL or attach a file, and mention recent users from the dropdown. The token never reaches the browser.
-- **Admin panel:** open `<railway-domain>/admin` and unlock with the same `PANEL_PASSWORD`. Tabs: **Overview** (treasury, money supply, 24h flows, richest players, live event status), **Events** (instant on/off/auto toggles for mining & fishing with timer and multiplier), **Treasury** (add/remove/pay, mode, overdraft limit, target reserve, ledger), **Economy** (edit daily/work/gamble/weekly/tax/bank values, sell prices, shop prices), **Players** (search, give/take, reset cooldowns, jail/unjail), **Announce** (send an embed to any channel), **Logs** (admin audit + recent transactions), and **Backup** (download a JSON snapshot). Every admin action is written to the `admin_log` table.
+- **Chat panel:** open the Railway service domain (`/`) in a browser. Enter `PANEL_PASSWORD` **and your Discord user ID** (must be listed in `OWNER_IDS`), pick any channel, and type a message — it is posted as the bot. You can paste a GIF/image URL or attach a file, and mention recent users from the dropdown. The token never reaches the browser. Only the owner ID is allowed.
+- **Admin panel:** open `<railway-domain>/admin` and unlock with `PANEL_PASSWORD` **and the owner Discord ID**. Tabs: **Overview** (treasury, money supply, 24h flows, richest players, live event status), **Events** (instant on/off/auto toggles for mining & fishing with timer and multiplier), **Treasury** (add/remove/pay, tax all, lottery draw, mode, overdraft limit, target reserve, ledger), **Economy** (edit daily/work/gamble/weekly/tax/bank values, sell prices, shop prices), **Players** (search, give/take, reset cooldowns, jail/unjail), **Announce** (send an embed to any channel), **Logs** (admin audit + recent transactions), and **Backup** (download a JSON snapshot). Every admin action is written to the `admin_log` table.
 
 See `ECONOMY_BOT_GUIDE.md` for the permission checklist and teaching notes for your friend.

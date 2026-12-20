@@ -64,8 +64,9 @@
 <div id="login">
   <div class="card">
     <h1>⚔️ Admin Panel</h1>
-    <p>Enter the panel password to control the economy.</p>
+    <p>Owner only. Enter the panel password and your Discord user ID.</p>
     <input id="pw" type="password" placeholder="Password">
+    <input id="owner" type="text" inputmode="numeric" placeholder="Your Discord user ID">
     <button class="primary" id="unlock" style="width:100%">Unlock</button>
   </div>
 </div>
@@ -156,7 +157,7 @@
           <label>Target reserve $</label><input id="bankTarget" type="number" min="0" style="width:150px">
           <button class="primary small" id="saveTarget">Save target</button>
         </div>
-        <p class="muted">Sell price multiplier scales from ×0.50 (empty bank) to ×1.00 (at target reserve) automatically.</p>
+        <p class="muted">Sell prices are minted and do not scale with the treasury. Target reserve and overdraft limit affect the payout guard only.</p>
       </div>
       <div class="panel">
         <h2>Add / remove / pay</h2>
@@ -171,6 +172,17 @@
           <button class="primary" id="trPayBtn">Pay from treasury</button>
         </div>
         <p class="muted">Adding/removing is an explicit admin mint/burn. Paying moves the prize pool → player and is refused if the pool can't cover it.</p>
+      </div>
+      <div class="panel">
+        <h2>Tax all cash &amp; lottery draw</h2>
+        <div class="row">
+          <label>Tax all cash %</label><input id="taxPct" type="number" min="1" max="50" placeholder="1–50" style="width:100px">
+          <button class="primary red small" id="trTax">Tax all players</button>
+        </div>
+        <div class="row">
+          <button class="primary small" id="trDraw">Draw lottery winner</button>
+        </div>
+        <p class="muted">Tax removes that % of every player's cash from circulation. Lottery draw pays the current pool to a random ticket holder from the treasury.</p>
       </div>
       <div class="panel">
         <h2>Treasury ledger</h2>
@@ -246,6 +258,7 @@
 
 <script>
 let pw = localStorage.getItem('panelpw') || '';
+let owner = localStorage.getItem('panelowner') || '';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US') + '$';
@@ -261,7 +274,7 @@ function toast(text, kind = 'ok') {
 }
 
 async function api(url, options = {}) {
-  const res = await fetch(url, { ...options, headers: { 'x-panel-password': pw, 'Content-Type': 'application/json', ...(options.headers || {}) } });
+  const res = await fetch(url, { ...options, headers: { 'x-panel-password': pw, 'x-owner-id': owner, 'Content-Type': 'application/json', ...(options.headers || {}) } });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Request failed');
   return data;
@@ -457,7 +470,7 @@ async function loadLogs() {
 // ---------- Backup ----------
 async function downloadBackup() {
   try {
-    const res = await fetch('/api/admin/backup', { headers: { 'x-panel-password': pw } });
+    const res = await fetch('/api/admin/backup', { headers: { 'x-panel-password': pw, 'x-owner-id': owner } });
     if (!res.ok) throw new Error('Backup failed');
     const blob = await res.blob();
     const a = document.createElement('a');
@@ -480,6 +493,14 @@ $('saveTarget').onclick = () => treasuryAction({ action: 'target', amount: Numbe
 $('trAdd').onclick = () => treasuryAction({ action: 'add', amount: Number($('trAmount').value) }, 'Added to treasury');
 $('trRemove').onclick = () => treasuryAction({ action: 'remove', amount: Number($('trAmount').value) }, 'Removed from treasury');
 $('trPayBtn').onclick = () => treasuryAction({ action: 'pay', userId: $('trUser').value.trim(), amount: Number($('trPay').value) }, 'Paid from treasury');
+$('trTax').onclick = () => treasuryAction({ action: 'tax', percent: Number($('taxPct').value) }, 'Tax applied');
+$('trDraw').onclick = async () => {
+  try {
+    const r = await api('/api/admin/treasury', { method: 'POST', body: JSON.stringify({ action: 'drawlottery' }) });
+    toast(`Lottery won by ${r.winner} for ${fmt(r.amount)}`);
+    loadTreasury();
+  } catch (e) { toast(e.message, 'err'); }
+};
 $('saveSettings').onclick = saveSettings;
 $('plLoad').onclick = loadPlayers;
 $('plSearch').onkeydown = e => { if (e.key === 'Enter') loadPlayers(); };
@@ -502,8 +523,10 @@ $('anSend').onclick = async () => {
 
 async function unlock() {
   pw = $('pw').value.trim();
-  if (!pw) return;
+  owner = $('owner').value.trim();
+  if (!pw || !owner) { toast('Password and Discord ID are required', 'err'); return; }
   localStorage.setItem('panelpw', pw);
+  localStorage.setItem('panelowner', owner);
   try {
     await api('/api/admin/overview');
     $('login').style.display = 'none';
@@ -512,7 +535,7 @@ async function unlock() {
   } catch (e) { alert(e.message); }
 }
 $('unlock').onclick = unlock;
-if (pw) { $('pw').value = pw; unlock(); }
+if (pw) { $('pw').value = pw; $('owner').value = owner; if (owner) unlock(); }
 setInterval(() => {
   if ($('app').style.display === 'block' && document.querySelector('nav button.active')?.dataset.tab === 'overview') loadOverview();
 }, 15000);
