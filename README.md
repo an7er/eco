@@ -68,6 +68,7 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Gear:** `.equip axe|rod name|#` `.repair name|#` `.combine # #` `.upgrade axe|rod name|#` `.enchant kind item book` `.inventory`/`.inv`
 
+**Grow House:** `.grow` `.products` `.plant name [n]` `.plots` `.harvest` `.stock` `.sellstock name|all [qty]` `.orders` `.serve #` `.cosmetics` `.buycosmetic id|#` `.equipcos id|#` `.design` `.routes` `.dispatch name|#` `.deliveries` `.crew` `.recruit` `.train #` `.fronts` `.buyfront name|#` `.upgradefront name|#` `.collectfronts` `.heat` `.notices` `.coop` `.glb` `.slb` `.soldlb` `.levellb` `.pass`
 **Passive:** `.income` `.collect` `.properties` `.buyproperty name|#` `.sellproperty name|#` `.upgrade business|pet|house|farm` `.upgrade property name|#` `.title text` `.nickname text` `.gift @user amt` `.give @user money|material|item amt`
 
 
@@ -101,6 +102,18 @@ SQLite database is created automatically at `./data/economy.db`.
   - **Upgrades:** every business/pet/house/farm and property has **Lv 1–5**. Each level adds **+40% of the base rate**; upgrading from level L costs **60% of base price × L** (burned, not from treasury). `.upgrade business`, `.upgrade pet`, `.upgrade house`, `.upgrade farm`, `.upgrade property <name|#>`.
   - **Properties (multi-slot, max 8):** bought from the shop or `.buyproperty <name|#>`: Studio Apartment 200k (130$/h), Corner Cafe 500k (400$/h), Artisan Bakery 1M (950$/h), Warehouse 2M (2,300$/h), Grand Hotel 5M (6,500$/h), Shopping Mall 12M (18,000$/h), Luxury Villa 24M (40,000$/h), Private Island 60M (110,000$/h). Upgradable to Lv 5 like the other slots. `.sellproperty <name|#>` sells for **55%** of everything invested (base price + upgrades) and removes it from the slot.
   - `.collect` pays every full hour since the last collect and shows a per-item breakdown; `.income` shows all owned sources, levels, hourly total, what is ready now, and upgrade costs; `.properties` lists owned properties with ready amount and sell value.
+- **Grow House (crime-tycoon idle game, all fictional & abstract — timers, coins, XP, DB rows only):** runs on the same wallet as the rest of the bot (`users.cash` = coins; `.balance` shows it). Rewards are **minted**, purchases/upgrades/fines are **burned**, and nothing touches the casino treasury. Start with `.grow`. Data lives in `grow_*` tables (`src/grow-store.js`, `src/grow-game.js`, `src/grow-content.js`, `src/grow-commands.js`).
+  - **Grow & sell:** `.products [page]` `.plant <product> [n]` `.plots` `.harvest` `.stock` `.sellstock <product|all> [qty]`. 20 fictional products (Green Leaf 10$, 2m, 12$/unit → Eclipse Extract Lv70, 100k$, 95m, 22k$/unit), 1–8 plots unlocked at Lv 1/5/10/18/28/38/50/60, use-based product **mastery Lv 0–10** (+2% yield & price per level).
+  - **Customer orders:** `.orders` `.serve <#>` — 3 rotating buyers, ×1.15–1.90 price, 35–70m expiry.
+  - **Hideout:** `.design` `.cosmetics` `.buycosmetic <id|#>` `.equipcos <id|#>` — 20 cosmetics across walls/floors/furniture/lighting/theme with small capped bonuses (sell/grow/yield/heat/raid).
+  - **Delivery routes:** `.routes` `.dispatch <route|#>` `.deliveries` — 8 fictional cities (10m/350$ → 24h/150,000$), 1–4 courier slots by level.
+  - **Crew:** `.crew` `.recruit` `.train <#>` — max 12, Common 60% / Rare 27% / Epic 10% / Legendary 3%, six abilities (grow/yield/heat/raid/sell/route), Lv 1–10.
+  - **Front businesses:** `.fronts` `.buyfront <name|#>` `.upgradefront <name|#>` `.collectfronts` — 7 passive fronts (Laundromat → Marina), offline cap 6h (+2h/level), Lv 1–5.
+  - **Heat & raids:** `.heat` `.notices` — selling/harvesting/serving raise heat (decays 0.65/min); above 55 heat every sale/harvest can trigger a raid (up to 32% at 100) that confiscates 30% of stock and fines 8% of coins (+100/level), then heat drops to 20. Crew/hideout reduce heat gain and raid chance.
+  - **Co-op:** `.coop` `.coop invite @user` `.coop accept` `.coop leave` `.coop kick @user` — a fresh partner's wallet and empty operation merge into the leader's; an established partner keeps their own profile and is linked as partner.
+  - **Leaderboards:** `.glb` (global net worth), `.slb` (server net worth), `.soldlb` (total sold), `.levellb` (level).
+  - **Season pass:** `.pass` `.pass premium` `.pass claim` — monthly 20-tier pass, free coin track + cosmetic-only premium track (25,000$ coins + titles at tiers 5/10/15/20), pass XP from harvesting/selling/orders/routes/fronts.
+  - Economy `.daily`/`.streak`, `.lb`, `.sell` (materials), `.equip` (gear), `.shop`/`.buy` are unchanged.
 - **Casino games (random per-round odds):** `.coinflip`, `.dice`, `.gamble` and `.slots` roll a fresh win chance every round inside a medium band, so the odds are never the same twice and the payout stays below the stake on average (house edge protected):
   - `.coinflip` — 45–52% win chance, ×1.9 payout
   - `.dice` — 42–49% win chance, 5% tie (stake returned), ×1.9 payout

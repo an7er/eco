@@ -10,10 +10,11 @@ const games = require('./games');
 const weekly = require('./weekly');
 const events = require('./events');
 const runtime = require('./runtime');
+const grow = require('./grow-commands');
 const { startPanel } = require('./panel');
 const { trackReplies, rememberShopMessage, clearShopMessages } = require('./cleanup');
 
-Object.assign(commands, games.commands, weekly.commands);
+Object.assign(commands, games.commands, weekly.commands, grow.commands);
 
 const GAME_COMMANDS = new Set([
   'slots', 'dice', 'roulette', 'coinflip', 'gamble', 'duel', 'lottery',
