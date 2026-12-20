@@ -222,14 +222,14 @@ const SHOP_ITEMS = [
   ['Farm: Hydroponic', 150000, 'farm', { rate: 260 }],
   ['Farm: Orchard', 400000, 'farm', { rate: 700 }],
   ['Farm: Ranch', 1000000, 'farm', { rate: 1600 }],
-  ['Property: Studio Apartment', 100000, 'property', { rate: 130 }],
-  ['Property: Corner Cafe', 250000, 'property', { rate: 400 }],
-  ['Property: Artisan Bakery', 500000, 'property', { rate: 950 }],
-  ['Property: Warehouse', 1000000, 'property', { rate: 2300 }],
-  ['Property: Grand Hotel', 2500000, 'property', { rate: 6500 }],
-  ['Property: Shopping Mall', 6000000, 'property', { rate: 18000 }],
-  ['Property: Luxury Villa', 12000000, 'property', { rate: 40000 }],
-  ['Property: Private Island', 30000000, 'property', { rate: 110000 }],
+  ['Property: Studio Apartment', 200000, 'property', { rate: 130 }],
+  ['Property: Corner Cafe', 500000, 'property', { rate: 400 }],
+  ['Property: Artisan Bakery', 1000000, 'property', { rate: 950 }],
+  ['Property: Warehouse', 2000000, 'property', { rate: 2300 }],
+  ['Property: Grand Hotel', 5000000, 'property', { rate: 6500 }],
+  ['Property: Shopping Mall', 12000000, 'property', { rate: 18000 }],
+  ['Property: Luxury Villa', 24000000, 'property', { rate: 40000 }],
+  ['Property: Private Island', 60000000, 'property', { rate: 110000 }],
   ['Bank Protection (3d)', 10000, 'bankprotect', {}]
 ];
 
