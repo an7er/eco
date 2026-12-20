@@ -4,7 +4,7 @@ const db = require('./db');
 const eco = require('./economy');
 const gear = require('./gear');
 const drops = require('./drops');
-const { randInt, pick, money, mentionedId, baseEmbed, fmtDuration } = require('./utils');
+const { randInt, pick, money, mentionedId, baseEmbed, fmtDuration, rollChance } = require('./utils');
 
 const commands = {};
 let quiz = null;
@@ -53,14 +53,31 @@ commands.slots = async (msg, args) => {
   if (!bet) return msg.reply({ content: 'Usage: `.slots amount|all` (min 100)' });
   if (!eco.canCoverBet(bet, 25)) return msg.reply({ content: betLimitMsg(25) });
   if (!eco.collect(msg.author.id, bet, 'slots', 'bet')) return msg.reply({ content: 'Not enough cash.' });
+  // Slots: per-spin randomized win chance (35–50%). Displays stay consistent
+  // with the outcome (pair/triple = win, all different = loss).
   const icons = ['🍒', '🍋', '🔔', '⭐', '💎'];
-  const reels = [pick(icons), pick(icons), pick(icons)];
-  const triple = reels[0] === reels[1] && reels[1] === reels[2];
-  const pair = reels[0] === reels[1] || reels[1] === reels[2] || reels[0] === reels[2];
-  const mult = triple ? (reels[0] === '💎' ? 25 : 10) : pair ? 2 : 0;
+  const winChance = rollChance(35, 50);
+  let reels, mult = 0;
+  if (Math.random() * 100 < winChance) {
+    if (Math.random() * 100 < 3) {
+      const icon = pick(icons);
+      reels = [icon, icon, icon];
+      mult = icon === '💎' ? 22 : 8;
+    } else {
+      const icon = pick(icons);
+      const other = pick(icons.filter(i => i !== icon));
+      const pos = randInt(0, 2);
+      reels = [icon, icon, icon];
+      reels[pos] = other;
+      mult = 1.7;
+    }
+  } else {
+    const shuffled = [...icons].sort(() => Math.random() - 0.5);
+    reels = shuffled.slice(0, 3);
+  }
   const win = Math.floor(bet * mult);
   if (win) eco.payEssential(msg.author.id, win, 'slots', 'win');
-  return msg.reply({ content: `🎰 **${reels.join(' ')}**\n${win ? `You won **${money(win)}** (×${mult})!` : `No win — ${money(bet)} went to the server treasury.`}` });
+  return msg.reply({ content: `🎰 **${reels.join(' ')}**\n${win ? `You won **${money(win)}** (×${mult} · win chance ${winChance}%)!` : `No win — ${money(bet)} went to the server treasury. (win chance ${winChance}%)`}` });
 };
 
 // ---------- Dice ----------
@@ -69,11 +86,27 @@ commands.dice = async (msg, args) => {
   if (!bet) return msg.reply({ content: 'Usage: `.dice amount|all` (min 100)' });
   if (!eco.canCoverBet(bet, 1.9)) return msg.reply({ content: betLimitMsg(1.9) });
   if (!eco.collect(msg.author.id, bet, 'dice', 'bet')) return msg.reply({ content: 'Not enough cash.' });
-  const you = randInt(1, 6), bot = randInt(1, 6);
-  let result;
-  if (you > bot) { const win = Math.floor(bet * 1.9); eco.payEssential(msg.author.id, win, 'dice', 'win'); result = `You win **${money(win)}**!`; }
-  else if (you < bot) { result = `You lose **${money(bet)}** to the server treasury.`; }
-  else { eco.payEssential(msg.author.id, bet, 'dice', 'push'); result = `Tie — **${money(bet)}** returned.`; }
+  // Per-roll randomized odds: win 42–49%, tie 5%, lose the rest. The shown dice
+  // always match the rolled outcome.
+  const winChance = rollChance(42, 49);
+  const tieChance = 5;
+  const roll = Math.random() * 100;
+  let you, bot, result;
+  if (roll < winChance) {
+    bot = randInt(1, 5);
+    you = randInt(bot + 1, 6);
+    const win = Math.floor(bet * 1.9);
+    eco.payEssential(msg.author.id, win, 'dice', 'win');
+    result = `You win **${money(win)}**! (win chance ${winChance}%)`;
+  } else if (roll < winChance + tieChance) {
+    you = bot = randInt(1, 6);
+    eco.payEssential(msg.author.id, bet, 'dice', 'push');
+    result = `Tie — **${money(bet)}** returned. (win chance ${winChance}%, tie 5%)`;
+  } else {
+    you = randInt(1, 5);
+    bot = randInt(you + 1, 6);
+    result = `You lose **${money(bet)}** to the server treasury. (win chance ${winChance}%)`;
+  }
   return msg.reply({ content: `🎲 You: **${you}** · Bot: **${bot}**\n${result}` });
 };
 

@@ -8,7 +8,7 @@ const games = require('./games');
 const events = require('./events');
 const runtime = require('./runtime');
 const {
-  randInt, money, mentionedId, isAdmin, baseEmbed, bar, fmtDuration
+  randInt, money, mentionedId, isAdmin, baseEmbed, bar, fmtDuration, rollChance
 } = require('./utils');
 
 const replies = {
@@ -362,12 +362,14 @@ commands.coinflip = async (msg, args) => {
   if (!amt || amt < 100) return replies.err(msg, 'Usage: `.coinflip amount` (min $100)');
   if (!eco.canCoverBet(amt, 1.9)) return replies.err(msg, betLimitMsg(1.9));
   if (!eco.collect(msg.author.id, amt, 'bet', 'coinflip')) return replies.err(msg, 'Not enough cash.');
-  if (Math.random() < 0.5) {
+  // Each flip gets its own randomized win chance (45–52%) so odds vary every round.
+  const winChance = rollChance(45, 52);
+  if (Math.random() * 100 < winChance) {
     const win = Math.floor(amt * 1.9);
     eco.payEssential(msg.author.id, win, 'win', 'coinflip win');
-    replies.ok(msg, `🪙 Heads! You won **${money(win)}**!`);
+    replies.ok(msg, `🪙 Heads! You won **${money(win)}**! (win chance ${winChance}%)`);
   } else {
-    replies.ok(msg, `🪙 Tails! You lost **${money(amt)}** to the server treasury.`);
+    replies.ok(msg, `🪙 Tails! You lost **${money(amt)}** to the server treasury. (win chance ${winChance}%)`);
   }
 };
 
@@ -380,18 +382,20 @@ commands.gamble = async (msg, args) => {
   }
   if (!eco.canCoverBet(amt, 2.5)) return replies.err(msg, betLimitMsg(2.5));
   if (!eco.collect(msg.author.id, amt, 'bet', 'gamble')) return replies.err(msg, 'Not enough cash.');
-  const r = Math.random();
+  // Per-round randomized win chance (40–55%); on a win the payout tier is rolled
+  // too, so the odds and multiplier are never the same twice in a row.
+  const winChance = rollChance(40, 55);
   let mult = 0;
-  if (r < 0.45) mult = 0;
-  else if (r < 0.75) mult = 1.2;
-  else if (r < 0.92) mult = 1.6;
-  else mult = 2.5;
+  if (Math.random() * 100 < winChance) {
+    const tier = Math.random();
+    mult = tier < 0.45 ? 1.2 : tier < 0.80 ? 1.6 : 2.5;
+  }
   if (mult === 0) {
-    return replies.ok(msg, `🎲 You lost **${money(amt)}** to the server treasury.`);
+    return replies.ok(msg, `🎲 You lost **${money(amt)}** to the server treasury. (win chance ${winChance}%)`);
   }
   const win = Math.floor(amt * mult);
   eco.payEssential(msg.author.id, win, 'win', 'gamble win');
-  replies.ok(msg, `🎲 You won **${money(win)}** (×${mult})!`);
+  replies.ok(msg, `🎲 You won **${money(win)}** (×${mult} · win chance ${winChance}%)!`);
 };
 
 commands.duel = async (msg, args) => {

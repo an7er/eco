@@ -96,6 +96,12 @@ SQLite database is created automatically at `./data/economy.db`.
 - Higher axe tiers are stronger and drop more **per mine**: iron 2–3, gold 3–5, diamond 5–8, netherite 8–10 total materials. Diamond and netherite stay the rarest ores. Blocks (stone/dirt/sand/gravel), coal, copper, silver and gold are back in the loot table. Doubling only runs Thursday/Saturday.
 - `.durability axe name|#` adds +20 max durability and fills it: iron/gold 3500$, diamond 25000$, netherite 40000$. Netherite Axe now costs 200000$, Netherite Rod 180000$.
 - `.minelb` shows the weekly mining leaderboard (score = mines × 100 + mined value). Every Sunday 00:00 UTC the #1 gets 95000$ (paid from the casino-bankroll treasury) and all banks over the configured minimum pay the weekend bank tax (removed from circulation). The tax is set in `/admin` → Economy: **Percent** mode takes a chosen % (1–50) of every qualifying bank, **Exact amount** mode takes a fixed $ amount from every qualifying bank (never more than the balance).
+- **Casino games (random per-round odds):** `.coinflip`, `.dice`, `.gamble` and `.slots` roll a fresh win chance every round inside a medium band, so the odds are never the same twice and the payout stays below the stake on average (house edge protected):
+  - `.coinflip` — 45–52% win chance, ×1.9 payout
+  - `.dice` — 42–49% win chance, 5% tie (stake returned), ×1.9 payout
+  - `.gamble` — 40–55% win chance; winning tier rolled per round ×1.2 / ×1.6 / ×2.5
+  - `.slots` — 35–50% win chance; pair ×1.7, triple ×8, 💎 triple ×22
+  The rolled win chance is shown in the result message. `.roulette` keeps its standard wheel odds.
 - `.slots`, `.dice`, `.gamble` accept any bet from 100$ upward. `special` ore only spawns during a mining event (Thursday/Saturday or admin-forced). Doubling applies only during that event — to mined materials, fish, and sell prices; Luck enchants work normally every day.
 - `.equip` and `.repair` accept a name/tier or an index (e.g. `.equip axe iron`, `.repair iron axe`).
 - Pets in shop: Cat, Wolf, Fox, Turtle, Hawk, Dragon — used by `.petbattle`.
