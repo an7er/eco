@@ -60,7 +60,7 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Bank:** `.deposit`/`.dep` `amt|all`, `.withdraw`/`.wit` `amt|all`, `.tax %` (admin, burned), `.treasury` (view casino bankroll only)
 
-**Admin:** `.event [mining|fishing|all] [on|off|auto] [minutes] [multiplier]` `.bank [status|add|remove|mode|limit|target]` `.econ [set key value|prices]` `.admin remove @user amt`. **Treasury payouts to players are panel-only** (`/admin` → Treasury) — `.treasury give`, `.bank pay`, `.tournamentpay` and `.admin add|set` are disabled in Discord.
+**Admin:** `.event [mining|fishing|all] [on|off|auto] [minutes] [multiplier]` `.bank [status|add|remove|mode|limit|target]` `.econ prices` (sell prices), `.econ` (view economy; setting changes are panel-only in `/admin` → Economy). **Treasury payouts to players are panel-only** (`/admin` → Treasury) — `.treasury give`, `.bank pay`, `.tournamentpay`, `.admin add|set` and `.econ set` are disabled in Discord.
 
 **Shop:** `.shop` `.buy name|number` `.craft diamond|netherite` `.sell material amt` `.sellall` `.inventory` `.buyrole @role` `.open`
 

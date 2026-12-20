@@ -67,7 +67,7 @@ commands.help = async (msg) => {
     `**Earn:** \`.beg\` \`.fish\` \`.mine\` \`.crime\` \`.rob @user\` \`.bankrob @user\` \`.quest\` \`.streak flag|box\` \`.voice\`\n` +
     `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` (100$+) \`.duel @user amt\` \`.lottery buy|draw\`\n` +
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.tax %\` (admin), \`.treasury\`\n` +
-    `**Admin:** \`.bank\` \`.event\` \`.econ\` \`.admin remove\` \`.say\` (treasury payouts: admin panel only)\n` +
+    `**Admin:** \`.bank\` \`.event\` \`.econ\` \`.admin remove\` \`.say\` (treasury payouts & economy settings: admin panel only)\n` +
     `**Shop:** \`.shop\` \`.buy name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
     `**Gear:** \`.equip axe|rod name|#\` \`.repair name|#\` \`.durability axe name|#\` \`.combine # #\` \`.upgrade axe|rod name|#\` \`.enchant kind item book\` \`.open\` \`.inv\`\n` +
     `**Passive:** \`.collect\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
@@ -627,13 +627,7 @@ commands.econ = async (msg, args) => {
     return replies.embed(msg, baseEmbed('💱 Current Sell Prices', rows.join('\n'), 0x5865f2));
   }
   if (action === 'set') {
-    if (!admin) return replies.err(msg, 'Admin only.');
-    const key = args[1], value = parseInt(args[2]);
-    if (!key || !Number.isFinite(value)) return replies.err(msg, 'Usage: `.econ set key value`');
-    const res = runtime.set(key, value);
-    if (!res.ok) return replies.err(msg, res.error);
-    db.logAdmin(msg.author.id, 'econ_set', `${key}=${value}`);
-    return replies.ok(msg, `💱 **${key}** set to **${value}**.`);
+    return replies.err(msg, 'Economy settings are only available in the admin panel: /admin → Economy tab.');
   }
   const s = runtime.describe();
   const ms = eco.moneySupply();
@@ -644,7 +638,7 @@ commands.econ = async (msg, args) => {
     `**Weekly prize:** ${money(s.weeklyPrize)} · **Weekend tax min bank:** ${money(s.weekendTaxMinBank)}`,
     `**Overdraft limit:** ${money(s.bankOverdraftLimit)} · **Target reserve:** ${money(s.bankTargetReserve)}`,
     `**Event multiplier default:** ×${s.eventMultiplierDefault}`,
-    admin ? '\nUse `.econ set <key> <value>` or `.econ prices`.' : '\nUse `.econ prices` to see sell prices.'
+    admin ? '\nUse `.econ prices` to see sell prices.\nEditing settings is panel-only: `/admin` → Economy tab.' : '\nUse `.econ prices` to see sell prices.'
   ];
   return replies.embed(msg, baseEmbed('📊 Economy', lines.join('\n'), 0x5865f2));
 };
