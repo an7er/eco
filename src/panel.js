@@ -433,7 +433,7 @@ function startPanel(client) {
   });
 
   admin.post('/announce', async (req, res) => {
-    const { channelId, title, message, color } = req.body || {};
+    const { channelId, title, message, color, mentionBankOver } = req.body || {};
     if (!channelId || !message) return res.status(400).json({ error: 'Missing channel or message.' });
     const ch = await client.channels.fetch(channelId).catch(() => null);
     if (!ch || typeof ch.send !== 'function') return res.status(400).json({ error: 'Bad channel.' });
@@ -443,10 +443,30 @@ function startPanel(client) {
       .setDescription(String(message).slice(0, 4000))
       .setColor(col)
       .setTimestamp();
-    const sent = await ch.send({ embeds: [embed] }).catch(() => null);
+    // Optional: ping every player whose bank balance is above the given threshold.
+    let mentionIds = [];
+    let content = null;
+    const threshold = Math.floor(Number(mentionBankOver) || 0);
+    if (threshold > 0) {
+      const rows = db.db.prepare('SELECT id, bank FROM users WHERE bank > ? ORDER BY bank DESC').all(threshold);
+      mentionIds = rows.map(r => r.id);
+      if (mentionIds.length) {
+        const tags = mentionIds.map(id => `<@${id}>`).join(' ');
+        if (tags.length > 2000) {
+          return res.status(400).json({ error: `Too many players (${mentionIds.length}) to tag in one message — raise the bank threshold.` });
+        }
+        content = tags;
+      }
+    }
+    const payload = { embeds: [embed] };
+    if (content) {
+      payload.content = content;
+      payload.allowedMentions = { parse: [], users: mentionIds };
+    }
+    const sent = await ch.send(payload).catch(() => null);
     if (!sent) return res.status(500).json({ error: 'Send failed.' });
-    db.logAdmin('panel', 'announce', `channel=${channelId} title=${title || ''}`);
-    res.json({ ok: true, id: sent.id });
+    db.logAdmin('panel', 'announce', `channel=${channelId} title=${title || ''} mentioned=${mentionIds.length}${threshold > 0 ? ` bank>${threshold}` : ''}`);
+    res.json({ ok: true, id: sent.id, mentioned: mentionIds.length });
   });
 
   admin.get('/logs', (req, res) => {

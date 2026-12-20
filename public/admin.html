@@ -238,6 +238,11 @@
         <div class="row"><input id="anTitle" type="text" placeholder="Title" value="📣 Announcement" style="flex:1;min-width:200px"></div>
         <textarea id="anMessage" placeholder="Message…"></textarea>
         <div class="row" style="margin-top:10px">
+          <label><input id="anMentionRich" type="checkbox" style="width:auto;margin:0 6px 0 0">Tag players with bank over $</label>
+          <input id="anBankMin" type="number" min="1" value="1000" style="width:120px">
+          <span class="muted">Pings every player whose bank balance is above this amount.</span>
+        </div>
+        <div class="row" style="margin-top:10px">
           <label>Color</label><input id="anColor" type="text" value="#f0b232" style="width:110px">
           <button class="primary" id="anSend">Send announcement</button>
         </div>
@@ -523,12 +528,13 @@ $('plUnjail').onclick = () => playerAction('unjail');
 $('anSend').onclick = async () => {
   try {
     const color = parseInt($('anColor').value.replace('#', ''), 16);
-    await api('/api/admin/announce', { method: 'POST', body: JSON.stringify({
+    const mentionBankOver = $('anMentionRich').checked ? Number($('anBankMin').value) : 0;
+    const r = await api('/api/admin/announce', { method: 'POST', body: JSON.stringify({
       channelId: $('anChannel').value, title: $('anTitle').value, message: $('anMessage').value,
-      color: Number.isFinite(color) ? color : 0xf0b232
+      color: Number.isFinite(color) ? color : 0xf0b232, mentionBankOver
     }) });
     $('anMessage').value = '';
-    toast('Announcement sent');
+    toast(mentionBankOver > 0 ? `Announcement sent — tagged ${r.mentioned || 0} player(s)` : 'Announcement sent');
   } catch (e) { toast(e.message, 'err'); }
 };
 $('anReload').onclick = () => loadChannels();
