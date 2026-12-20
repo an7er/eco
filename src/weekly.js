@@ -1,7 +1,7 @@
 const config = require('./config');
 const db = require('./db');
 const eco = require('./economy');
-const { randInt, money, baseEmbed } = require('./utils');
+const { money, baseEmbed } = require('./utils');
 
 const commands = {};
 
@@ -39,13 +39,17 @@ async function tick(client) {
   if (db.getSetting(flag)) return;
   db.setSetting(flag, '1');
 
-  // Weekend bank tax: everyone with more than 10k in bank pays a random 1-10%.
-  const pct = randInt(1, 10);
+  // Weekend bank tax: either a % of every bank above the minimum, or an exact
+  // fixed amount (clamped so it never takes more than the bank balance).
+  const taxMode = config.weekendTaxMode === 'fixed' ? 'fixed' : 'percent';
+  const pct = Math.max(1, Math.min(50, Number(config.weekendTaxPercent) || 5));
+  const fixed = Math.max(1, Number(config.weekendTaxFixed) || 1);
   let taxed = 0, taxedUsers = 0;
   for (const id of db.allUsers()) {
     const u = eco.get(id);
     if (u.bank <= config.weekendTaxMinBank) continue;
-    const amount = Math.floor(u.bank * pct / 100);
+    let amount = taxMode === 'fixed' ? fixed : Math.floor(u.bank * pct / 100);
+    amount = Math.min(amount, u.bank);
     if (amount <= 0) continue;
     u.bank -= amount;
     eco.save(u);
@@ -77,7 +81,7 @@ async function tick(client) {
   if (!channel) return;
   const lines = [
     `🏆 **Weekly mining winner:** ${top ? `<@${top.id}> — ${money(prizePaid)}${prizePaid < config.weeklyPrize ? ' (bank reserve was low)' : ''}` : 'no one'}`,
-    `💼 Weekend bank tax: **${pct}%** from ${taxedUsers} players — **${money(taxed)}** removed from circulation.`,
+    `💼 Weekend bank tax (${taxMode === 'fixed' ? `${money(fixed)} each` : `${pct}%`}): from ${taxedUsers} players — **${money(taxed)}** removed from circulation.`,
     `📊 New week started — use \`.minelb\` to follow the race.`
   ];
   await channel.send({ embeds: [baseEmbed('📅 New Week', lines.join('\n'), 0xf0b232)] }).catch(() => {});

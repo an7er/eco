@@ -531,7 +531,7 @@ commands.econ = async (msg, args) => {
     `**Treasury:** ${money(ms.treasury)} · **Money supply:** ${money(ms.total)} · **Mode:** ${eco.getBankMode()}`,
     `**Sells:** minted (not deducted from the treasury) · **Events:** ×${s.eventMultiplierDefault} ore & sell`,
     `**Daily:** ${money(s.dailyMin)}–${money(s.dailyMax)} · **Work:** ${money(s.workMin)}–${money(s.workMax)}`,
-    `**Weekly prize:** ${money(s.weeklyPrize)} · **Weekend tax min bank:** ${money(s.weekendTaxMinBank)}`,
+    `**Weekly prize:** ${money(s.weeklyPrize)} · **Weekend tax:** ${s.weekendTaxMode === 'fixed' ? `${money(s.weekendTaxFixed)} per bank` : `${s.weekendTaxPercent}% of bank`} over ${money(s.weekendTaxMinBank)}`,
     `**Overdraft limit:** ${money(s.bankOverdraftLimit)} · **Target reserve:** ${money(s.bankTargetReserve)}`,
     `**Event multiplier default:** ×${s.eventMultiplierDefault}`,
     admin ? '\nUse `.econ prices` to see sell prices.\nEditing settings is panel-only: `/admin` → Economy tab.' : '\nUse `.econ prices` to see sell prices.'

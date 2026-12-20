@@ -401,12 +401,18 @@ async function loadEconomy() {
     const labels = {
       dailyMin: 'Daily min', dailyMax: 'Daily max', workMin: 'Work min', workMax: 'Work max',
       gambleMinBet: 'Gamble min bet', gambleMaxBet: 'Gamble max bet', weeklyPrize: 'Weekly prize',
-      weekendTaxMinBank: 'Weekend tax min bank', bankOverdraftLimit: 'Overdraft limit',
-      bankTargetReserve: 'Target reserve', eventMultiplierDefault: 'Event multiplier default'
+      weekendTaxMinBank: 'Weekend tax min bank ($)', weekendTaxMode: 'Weekend tax mode',
+      weekendTaxPercent: 'Weekend tax % (percent mode)', weekendTaxFixed: 'Weekend tax exact $ (fixed mode)',
+      bankOverdraftLimit: 'Overdraft limit', bankTargetReserve: 'Target reserve', eventMultiplierDefault: 'Event multiplier default'
     };
-    $('settingsRow').innerHTML = Object.entries(d.settings).map(([k, v]) =>
-      `<label style="display:flex;flex-direction:column;gap:4px">${esc(labels[k] || k)}<input data-setting="${esc(k)}" type="number" value="${esc(v)}" style="width:150px"></label>`
-    ).join('');
+    $('settingsRow').innerHTML = Object.entries(d.settings).map(([k, v]) => {
+      if (k === 'weekendTaxMode') {
+        return `<label style="display:flex;flex-direction:column;gap:4px">${esc(labels[k])}<select data-setting-mode="${esc(k)}" style="width:150px">` +
+          `<option value="percent"${v === 'percent' ? ' selected' : ''}>Percent (%)</option>` +
+          `<option value="fixed"${v === 'fixed' ? ' selected' : ''}>Exact amount ($)</option></select></label>`;
+      }
+      return `<label style="display:flex;flex-direction:column;gap:4px">${esc(labels[k] || k)}<input data-setting="${esc(k)}" type="number" value="${esc(v)}" style="width:150px"></label>`;
+    }).join('');
     $('pricesBox').innerHTML = `<table><tr><th>Item</th><th class="num">Base</th><th class="num">Current</th></tr>${
       Object.entries(d.prices).map(([k, p]) => `<tr><td>${esc(k)}</td><td class="num">${fmt(p.base)}</td><td class="num">${fmt(p.now)}</td></tr>`).join('')
     }</table><p class="muted">Sell multiplier ×${Number(d.sellMultiplier).toFixed(2)} · event multiplier ×${d.eventMultiplier}</p>`;
@@ -428,6 +434,10 @@ async function loadEconomy() {
 
 async function saveSettings() {
   try {
+    const selects = [...document.querySelectorAll('[data-setting-mode]')];
+    for (const select of selects) {
+      await api('/api/admin/economy', { method: 'POST', body: JSON.stringify({ action: 'setting', key: select.dataset.settingMode, value: select.value }) });
+    }
     const inputs = [...document.querySelectorAll('[data-setting]')];
     for (const input of inputs) {
       await api('/api/admin/economy', { method: 'POST', body: JSON.stringify({ action: 'setting', key: input.dataset.setting, value: Number(input.value) }) });
