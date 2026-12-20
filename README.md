@@ -102,6 +102,7 @@ SQLite database is created automatically at `./data/economy.db`.
   - `.gamble` — 40–55% win chance; winning tier rolled per round ×1.2 / ×1.6 / ×2.5
   - `.slots` — 35–50% win chance; pair ×1.7, triple ×8, 💎 triple ×22
   The rolled win chance is shown in the result message. `.roulette` keeps its standard wheel odds.
+  Rolls use OS cryptographic randomness and are independent each round. A per-player streak guard lowers the win chance after consecutive wins (up to −12%) and raises it slightly after consecutive losses (+6% max, never above the game's cap), so "win small twice then `.gamble all`" cannot ride a guaranteed hot streak. Streaks are stored in the DB across restarts.
 - `.slots`, `.dice`, `.gamble` accept any bet from 100$ upward. `special` ore only spawns during a mining event (Thursday/Saturday or admin-forced). Doubling applies only during that event — to mined materials, fish, and sell prices; Luck enchants work normally every day.
 - `.equip` and `.repair` accept a name/tier or an index (e.g. `.equip axe iron`, `.repair iron axe`).
 - Pets in shop: Cat, Wolf, Fox, Turtle, Hawk, Dragon — used by `.petbattle`.

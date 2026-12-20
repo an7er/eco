@@ -7,8 +7,9 @@ const minigames = require('./minigames');
 const games = require('./games');
 const events = require('./events');
 const runtime = require('./runtime');
+const fair = require('./fair');
 const {
-  randInt, money, mentionedId, isAdmin, baseEmbed, bar, fmtDuration, rollChance
+  randInt, money, mentionedId, isAdmin, baseEmbed, bar, fmtDuration
 } = require('./utils');
 
 const replies = {
@@ -362,13 +363,16 @@ commands.coinflip = async (msg, args) => {
   if (!amt || amt < 100) return replies.err(msg, 'Usage: `.coinflip amount` (min $100)');
   if (!eco.canCoverBet(amt, 1.9)) return replies.err(msg, betLimitMsg(1.9));
   if (!eco.collect(msg.author.id, amt, 'bet', 'coinflip')) return replies.err(msg, 'Not enough cash.');
-  // Each flip gets its own randomized win chance (45–52%) so odds vary every round.
-  const winChance = rollChance(45, 52);
-  if (Math.random() * 100 < winChance) {
+  // Each flip gets its own crypto-random win chance (45–52%, capped for EV<1).
+  // Consecutive wins lower the next chance (anti hot-streak), losses raise it slightly.
+  const winChance = fair.winChance(msg.author.id, 45, 52, 52);
+  if (fair.hit(winChance)) {
+    fair.record(msg.author.id, true);
     const win = Math.floor(amt * 1.9);
     eco.payEssential(msg.author.id, win, 'win', 'coinflip win');
     replies.ok(msg, `🪙 Heads! You won **${money(win)}**! (win chance ${winChance}%)`);
   } else {
+    fair.record(msg.author.id, false);
     replies.ok(msg, `🪙 Tails! You lost **${money(amt)}** to the server treasury. (win chance ${winChance}%)`);
   }
 };
@@ -382,14 +386,15 @@ commands.gamble = async (msg, args) => {
   }
   if (!eco.canCoverBet(amt, 2.5)) return replies.err(msg, betLimitMsg(2.5));
   if (!eco.collect(msg.author.id, amt, 'bet', 'gamble')) return replies.err(msg, 'Not enough cash.');
-  // Per-round randomized win chance (40–55%); on a win the payout tier is rolled
-  // too, so the odds and multiplier are never the same twice in a row.
-  const winChance = rollChance(40, 55);
+  // Per-round crypto-random win chance (40–55%) with streak guard; on a win the
+  // payout tier is rolled too, so odds and multiplier are never the same twice.
+  const winChance = fair.winChance(msg.author.id, 40, 55, 58);
   let mult = 0;
-  if (Math.random() * 100 < winChance) {
-    const tier = Math.random();
-    mult = tier < 0.45 ? 1.2 : tier < 0.80 ? 1.6 : 2.5;
+  if (fair.hit(winChance)) {
+    const tier = fair.rollPercent();
+    mult = tier < 45 ? 1.2 : tier < 80 ? 1.6 : 2.5;
   }
+  fair.record(msg.author.id, mult > 0);
   if (mult === 0) {
     return replies.ok(msg, `🎲 You lost **${money(amt)}** to the server treasury. (win chance ${winChance}%)`);
   }

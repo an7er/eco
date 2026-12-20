@@ -2,9 +2,6 @@ const { EmbedBuilder } = require('discord.js');
 
 const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
-// Per-round randomized win chance: integer percentage between min and max
-// (inclusive). Used by casino games so the odds are never the same twice in a row.
-const rollChance = (min, max) => randInt(min, max);
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const money = n => Math.round(n) + '$';
 
@@ -67,6 +64,6 @@ async function safeReply(interaction, options) {
 }
 
 module.exports = {
-  randInt, pick, clamp, money, codeGen, isAdmin, rollChance,
+  randInt, pick, clamp, money, codeGen, isAdmin,
   mentionedId, bar, fmtDuration, baseEmbed, safeReply
 };

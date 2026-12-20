@@ -4,7 +4,8 @@ const db = require('./db');
 const eco = require('./economy');
 const gear = require('./gear');
 const drops = require('./drops');
-const { randInt, pick, money, mentionedId, baseEmbed, fmtDuration, rollChance } = require('./utils');
+const fair = require('./fair');
+const { randInt, pick, money, mentionedId, baseEmbed, fmtDuration } = require('./utils');
 
 const commands = {};
 let quiz = null;
@@ -53,13 +54,15 @@ commands.slots = async (msg, args) => {
   if (!bet) return msg.reply({ content: 'Usage: `.slots amount|all` (min 100)' });
   if (!eco.canCoverBet(bet, 25)) return msg.reply({ content: betLimitMsg(25) });
   if (!eco.collect(msg.author.id, bet, 'slots', 'bet')) return msg.reply({ content: 'Not enough cash.' });
-  // Slots: per-spin randomized win chance (35–50%). Displays stay consistent
-  // with the outcome (pair/triple = win, all different = loss).
+  // Slots: per-spin crypto-random win chance (35–50%) with streak guard. Displays
+  // stay consistent with the outcome (pair/triple = win, all different = loss).
   const icons = ['🍒', '🍋', '🔔', '⭐', '💎'];
-  const winChance = rollChance(35, 50);
+  const winChance = fair.winChance(msg.author.id, 35, 50, 50);
+  const isWin = fair.hit(winChance);
+  fair.record(msg.author.id, isWin);
   let reels, mult = 0;
-  if (Math.random() * 100 < winChance) {
-    if (Math.random() * 100 < 3) {
+  if (isWin) {
+    if (fair.rollPercent() < 3) {
       const icon = pick(icons);
       reels = [icon, icon, icon];
       mult = icon === '💎' ? 22 : 8;
@@ -86,23 +89,24 @@ commands.dice = async (msg, args) => {
   if (!bet) return msg.reply({ content: 'Usage: `.dice amount|all` (min 100)' });
   if (!eco.canCoverBet(bet, 1.9)) return msg.reply({ content: betLimitMsg(1.9) });
   if (!eco.collect(msg.author.id, bet, 'dice', 'bet')) return msg.reply({ content: 'Not enough cash.' });
-  // Per-roll randomized odds: win 42–49%, tie 5%, lose the rest. The shown dice
-  // always match the rolled outcome.
-  const winChance = rollChance(42, 49);
+  // Per-roll crypto-random odds with streak guard: win 42–49%, tie 5%, lose the
+  // rest. The shown dice always match the rolled outcome.
+  const winChance = fair.winChance(msg.author.id, 42, 49, 49);
   const tieChance = 5;
-  const roll = Math.random() * 100;
   let you, bot, result;
-  if (roll < winChance) {
+  if (fair.hit(winChance)) {
+    fair.record(msg.author.id, true);
     bot = randInt(1, 5);
     you = randInt(bot + 1, 6);
     const win = Math.floor(bet * 1.9);
     eco.payEssential(msg.author.id, win, 'dice', 'win');
     result = `You win **${money(win)}**! (win chance ${winChance}%)`;
-  } else if (roll < winChance + tieChance) {
+  } else if (fair.rollPercent() < tieChance) {
     you = bot = randInt(1, 6);
     eco.payEssential(msg.author.id, bet, 'dice', 'push');
     result = `Tie — **${money(bet)}** returned. (win chance ${winChance}%, tie 5%)`;
   } else {
+    fair.record(msg.author.id, false);
     you = randInt(1, 5);
     bot = randInt(you + 1, 6);
     result = `You lose **${money(bet)}** to the server treasury. (win chance ${winChance}%)`;
