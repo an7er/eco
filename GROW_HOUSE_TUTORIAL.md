@@ -164,7 +164,7 @@ All show the top 10.
 
 | What | Command |
 | --- | --- |
-| Hub / profile | `.grow` (`.operation`, `.op`) |
+| Hub / hideout card | `.grow` (`.operation`, `.op`) · `.hideout` / `.card` posts just the pixel-art hideout card |
 | Products | `.products [1|2]` |
 | Plant / plots / harvest | `.plant <product> [how many]` · `.plots` · `.harvest` |
 | Stock & sell | `.stock` · `.sellstock <product\|all> [qty]` |

@@ -5,6 +5,7 @@ const eco = require('./economy');
 const S = require('./grow-store');
 const C = require('./grow-content');
 const G = require('./grow-game');
+const card = require('./grow-card');
 const { money, fmtDuration, baseEmbed, clamp } = require('./utils');
 const { replies } = require('./commands');
 
@@ -34,6 +35,38 @@ function saveWithNotices(p, text) {
   return text;
 }
 
+// ---------- Hideout card (rendered PNG, original pixel-art design) ----------
+function cardView(p, name, viewHint) {
+  const now = Date.now();
+  const plots = G.getPlots(p.id);
+  const max = G.maxPlots(p);
+  const plotStates = [];
+  for (let s = 0; s < max; s++) {
+    const pl = plots.find(x => x.slot === s);
+    plotStates.push(!pl ? 'empty' : pl.ready_at <= now ? 'ready' : 'growing');
+  }
+  const stock = S.getStock(p.id);
+  return {
+    name,
+    level: p.level, xp: p.xp, xpNeed: G.xpForLevel(p.level), coins: p.coins,
+    stockQty: Object.values(stock).reduce((a, b) => a + b, 0),
+    stockValue: G.stockValue(p.id),
+    heat: p.heat, crew: (p.crew || []).map(m => m.rarity), crewMax: C.MAX_CREW,
+    plots: max, plotStates,
+    equipped: (p.hideout && p.hideout.equipped) || {},
+    coop: !!p.coop,
+    fronts: Object.keys(p.fronts || {}).length,
+    activeRoutes: G.activeDeliveries(p).length,
+    raids: p.raidCount || 0,
+    title: p.title || '',
+    viewHint
+  };
+}
+
+function renderCardFile(p, name, viewHint) {
+  return { attachment: card.renderHideout(cardView(p, name, viewHint)), name: 'grow-house.png' };
+}
+
 // ---------- Hub / operation ----------
 commands.grow = async (msg) => {
   const { p } = resolveProfile(msg);
@@ -50,7 +83,7 @@ commands.grow = async (msg) => {
     '',
     '**Grow & sell:** `.products` `.plant <product> [n]` `.plots` `.harvest` `.stock` `.sellstock <product|all> [qty]`',
     '**Orders:** `.orders` `.serve <#>`',
-    '**Hideout:** `.design` `.cosmetics` `.buycosmetic <id|#>` `.equipcos <id|#>`',
+    '**Hideout card:** `.hideout` · **Hideout:** `.design` `.cosmetics` `.buycosmetic <id|#>` `.equipcos <id|#>`',
     '**Routes:** `.routes` `.dispatch <route|#>` `.deliveries`',
     '**Crew:** `.crew` `.recruit` `.train <#>`',
     '**Fronts:** `.fronts` `.buyfront <name|#>` `.upgradefront <name|#>` `.collectfronts`',
@@ -58,10 +91,21 @@ commands.grow = async (msg) => {
     '**Boards:** `.glb` `.slb` `.soldlb` `.levellb` · **Pass:** `.pass`',
     'All fictional & abstract — no real-world anything.'
   ].filter(s => s !== undefined && s !== null && s !== false).join('\n'), 0x2ecc71);
-  return replies.embed(msg, e);
+  e.setImage('attachment://grow-house.png');
+  return msg.reply({ embeds: [e], files: [renderCardFile(p, msg.author.username || 'player')] });
 };
 commands.operation = commands.grow;
 commands.op = commands.grow;
+
+commands.hideout = async (msg) => {
+  const { p, name } = resolveProfile(msg);
+  G.syncHeat(p);
+  S.saveProfile(p);
+  const e = baseEmbed('🏠 Grow House — Hideout', `**${name}** · Level ${p.level} · Wallet ${money(p.coins)} · Heat ${Math.round(p.heat)}/100\nEquip cosmetics with \`.cosmetics\` / \`.buycosmetic <id|#>\` · \`.design\` for bonuses.`, 0x2ecc71);
+  e.setImage('attachment://grow-house.png');
+  return msg.reply({ embeds: [e], files: [renderCardFile(p, name)] });
+};
+commands.card = commands.hideout;
 
 // ---------- 1. Grow & sell ----------
 commands.products = async (msg, args) => {
@@ -195,7 +239,7 @@ commands.serve = async (msg, args) => {
 
 // ---------- 3. Hideout customization ----------
 commands.design = async (msg) => {
-  const { p } = resolveProfile(msg);
+  const { p, name } = resolveProfile(msg);
   const equipped = (p.hideout && p.hideout.equipped) || {};
   const owned = (p.hideout && p.hideout.owned) || [];
   const b = G.bonuses(p);
@@ -205,7 +249,9 @@ commands.design = async (msg) => {
     return `**${s}:** ${it ? it.emoji + ' ' + it.name : '— empty —'}`;
   });
   const bonusLine = Object.entries(b).filter(([, v]) => v > 0).map(([k, v]) => `${k} +${pct(v)}`).join(' · ') || 'none';
-  return replies.embed(msg, baseEmbed('🏠 Hideout Design', lines.join('\n') + `\n\n**Owned cosmetics:** ${owned.length}/${C.COSMETICS.length}\n**Active bonuses:** ${bonusLine}\nBrowse: \`.cosmetics\` · Buy: \`.buycosmetic <id|#>\` · Equip: \`.equipcos <id|#>\``, 0x9b59b6));
+  const e = baseEmbed('🏠 Hideout Design', lines.join('\n') + `\n\n**Owned cosmetics:** ${owned.length}/${C.COSMETICS.length}\n**Active bonuses:** ${bonusLine}\nBrowse: \`.cosmetics\` · Buy: \`.buycosmetic <id|#>\` · Equip: \`.equipcos <id|#>\``, 0x9b59b6);
+  e.setImage('attachment://grow-house.png');
+  return msg.reply({ embeds: [e], files: [renderCardFile(p, name, 'USE .COSMETICS .BUYCOSMETIC .EQUIPCOS')] });
 };
 
 commands.cosmetics = async (msg) => {
