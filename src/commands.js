@@ -537,7 +537,7 @@ commands.econ = async (msg, args) => {
   if (action === 'prices') {
     const minable = new Set(gear.MATERIALS);
     const rows = Object.entries(config.materialValue).filter(([k]) => minable.has(k)).map(([k]) => {
-      const eventTag = gear.FISH.includes(k) ? ' 🎣' : ' ⛏️';
+      const eventTag = gear.FISH.includes(k) ? ' 🎣' : (k === 'special' ? ' ⭐' : ' ⛏️');
       return `${k}: ${money(gear.materialPrice(k))}${eventTag}`;
     });
     return replies.embed(msg, baseEmbed('💱 Current Sell Prices', rows.join('\n'), 0x5865f2));
