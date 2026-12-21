@@ -64,6 +64,7 @@ module.exports = {
   axeRentMines: 10,
   axePowerMax: 16,
   axeDurability: { copper: 40, iron: 80, gold: 100, diamond: 140, netherite: 220 },
+  rodDurability: { wood: 40, iron: 80, gold: 100, diamond: 140, netherite: 220 },
   repairCost: { copper: 3, iron: 4, gold: 5, diamond: 5, netherite: 6 },
   craftCost: { diamond: 300, netherite: 500 },
   durabilityBoostAmount: 20,

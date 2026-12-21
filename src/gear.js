@@ -113,9 +113,12 @@ function newAxe(tier, rented = false) {
 }
 
 function newRod(tier = 'wood') {
+  const max = config.rodDurability[tier] || config.axeDurability[tier] || 40;
   return {
     id: Math.random().toString(36).slice(2, 9),
-    kind: 'rod', tier, power: 0, enchants: {}
+    kind: 'rod', tier, power: 0,
+    durability: max, maxDurability: max,
+    enchants: {}
   };
 }
 
@@ -229,6 +232,17 @@ function miningYield(u, perfect) {
 function fishingYield(u, perfect) {
   const rod = getEquipped(u, 'rod');
   if (!rod) return { error: 'You need an equipped fishing rod! Use `.shop` to buy one.' };
+  // Rods have durability like axes: PERFECT wears 2, a miss wears 3.
+  if (typeof rod.maxDurability !== 'number') {
+    rod.maxDurability = config.rodDurability[rod.tier] || config.axeDurability[rod.tier] || 40;
+  }
+  if (typeof rod.durability !== 'number') rod.durability = rod.maxDurability;
+  rod.durability -= perfect ? 2 : 3;
+  if (rod.durability <= 0) {
+    u.inventory.rods = u.inventory.rods.filter(r => r.id !== rod.id);
+    if (u.gear.rod === rod.id) u.gear.rod = null;
+    return { broken: true, loot: {} };
+  }
   const luck = rod.enchants?.luck || 0;
   const tierBonus = TIER_POWER[rod.tier] || 0;
   const power = enchantPower(rod) + luck * 2 + tierBonus;
@@ -251,17 +265,18 @@ function fishingYield(u, perfect) {
   return { loot: { [key]: gain }, doubled, doubleChance };
 }
 
-function repairAxe(u, index) {
-  const axe = u.inventory.axes[index];
-  if (!axe) return { error: 'Axe not found.' };
-  if (axe.rented) return { error: 'Rented axes cannot be repaired — they break after 10 mines.' };
-  const cost = config.repairCost[axe.tier] || 4;
-  const mat = axe.tier;
+function repairAxe(u, index, kind = 'axe') {
+  const item = u.inventory[kind + 's'][index];
+  if (!item) return { error: 'Item not found.' };
+  if (item.rented) return { error: 'Rented axes cannot be repaired — they break after 10 mines.' };
+  if (typeof item.maxDurability !== 'number') return { error: 'Item has no durability.' };
+  const cost = config.repairCost[item.tier] || 4;
+  const mat = item.tier;
   if ((u.inventory.materials[mat] || 0) < cost) {
-    return { error: `You need ${cost} ${mat} to repair this ${axe.tier} axe.` };
+    return { error: `You need ${cost} ${mat} to repair this ${item.tier} ${kind}.` };
   }
   u.inventory.materials[mat] -= cost;
-  axe.durability = axe.maxDurability;
+  item.durability = item.maxDurability;
   return { ok: true, cost, mat };
 }
 

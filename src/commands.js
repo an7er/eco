@@ -72,7 +72,7 @@ commands.help = async (msg) => {
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.treasury\`\n` +
     `**Info:** \`.bank\` \`.event\` \`.econ\` \`.econ prices\` (view only — all admin actions are panel-only at \`/admin\`)\n` +
     `**Shop:** \`.shop [category|#]\` (category pages: loot, axes, rods, books, protection, businesses, pets, houses, farms, properties) \`.buy name|#\` \`.buyproperty name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
-    `**Gear:** \`.equip axe|rod name|#\` \`.repair name|#\` \`.durability axe name|#\` \`.combine # #\` \`.upgrade axe|rod name|#\` \`.enchant kind item book\` \`.open\` \`.inv\`\n` +
+    `**Gear:** \`.equip axe|rod name|#\` \`.repair name|#\` \`.durability axe|rod name|#\` \`.combine # #\` \`.upgrade axe|rod name|#\` \`.enchant kind item book\` \`.open\` \`.inv\`\n` +
     `**Passive:** \`.income\` \`.collect\` \`.properties\` \`.sellproperty name|#\` \`.upgrade business|pet|house|farm\` \`.upgrade property name|#\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
     `**Grow House:** \`.grow\` \`.hood\` (basement + 🔄 Refresh button) \`.hideout\` \`.products\` \`.plant name [n]\` \`.plots\` \`.harvest\` \`.stock\` \`.sellstock name|all [qty]\` \`.orders\` \`.serve #\` \`.cosmetics\` \`.buycosmetic id|#\` \`.equipcos id|#\` \`.design\` \`.routes\` \`.dispatch name|#\` \`.deliveries\` \`.crew\` \`.recruit\` \`.train #\` \`.fronts\` \`.buyfront name|#\` \`.upgradefront name|#\` \`.collectfronts\` \`.heat\` \`.notices\` \`.coop\` \`.glb\` \`.slb\` \`.pass\` \`.guide [1-8]\` (full guide)\n` +
     `**Games:** \`.slots amt\` \`.dice amt\` \`.roulette red|black|num amt\` \`.rps @user move amt\` \`.flagquiz\` \`.treasure\` \`.raid\` \`.petbattle @user amt\` \`.minelb\`\n` +
@@ -170,6 +170,7 @@ commands.fish = async (msg) => {
       const res = gear.fishingYield(uu, perfect);
       if (res.error) return msg.reply(`❌ ${res.error}`);
       eco.save(uu);
+      if (res.broken) return msg.reply('🎣 Your rod broke! No catch this time.');
       games.trackAction(msg.author.id, 'fish');
       const text = Object.entries(res.loot).map(([k, v]) => `${k}: ${v}`).join(', ');
       const haul = res.doubled ? ` ✨ **DOUBLE HAUL ×2!**${res.doubleChance ? ` (${res.doubleChance}% Power chance)` : ''}` : '';
@@ -908,7 +909,7 @@ commands.inventory = async (msg) => {
     return parts.length ? ` · ench: ${parts.join(', ')}` : '';
   };
   const axes = u.inventory.axes.map((a, i) => `[${i}] ${a.tier} axe ${a.rented ? `(rented ${a.uses})` : `+${a.power} (${a.durability}/${a.maxDurability})`}${a.rented ? '' : enchNote(a)}`).join('\n') || 'none';
-  const rods = u.inventory.rods.map((r, i) => `[${i}] ${r.tier} rod +${r.power}${enchNote(r)}`).join('\n') || 'none';
+  const rods = u.inventory.rods.map((r, i) => `[${i}] ${r.tier} rod +${r.power}${typeof r.maxDurability === 'number' ? ` (${r.durability}/${r.maxDurability})` : ''}${enchNote(r)}`).join('\n') || 'none';
   const books = u.inventory.books.map((b, i) => `[${i}] ${b.type} book +${b.level}`).join(', ') || 'none';
   const items = [...new Set(u.inventory.items)].map(i => `${i}: ${u.inventory.items.filter(x => x === i).length}`).join(', ') || 'none';
   replies.embed(msg, baseEmbed('🎒 Inventory',
@@ -974,18 +975,21 @@ commands.equip = async (msg, args) => {
 
 commands.repair = async (msg, args) => {
   const u = eco.get(msg.author.id);
-  const idx = findItemIndex(u.inventory.axes, args.join(' ').trim());
-  if (idx < 0) return replies.err(msg, 'Axe not found. Use `.repair iron` or `.repair 0`.');
-  const tier = u.inventory.axes[idx].tier;
-  const res = gear.repairAxe(u, idx);
+  const query = args.join(' ').trim();
+  let kind = null, idx = -1;
+  if (findItemIndex(u.inventory.axes, query) >= 0) { kind = 'axe'; idx = findItemIndex(u.inventory.axes, query); }
+  else if (findItemIndex(u.inventory.rods, query) >= 0) { kind = 'rod'; idx = findItemIndex(u.inventory.rods, query); }
+  if (idx < 0) return replies.err(msg, `Axe or rod not found. Use \`.repair iron\` or \`.repair 0\`.`);
+  const tier = u.inventory[kind + 's'][idx].tier;
+  const res = gear.repairAxe(u, idx, kind);
   if (res.error) return replies.err(msg, res.error);
   eco.save(u);
-  replies.ok(msg, `🔧 Repaired your ${tier} axe with ${res.cost} ${res.mat}!`);
+  replies.ok(msg, `🔧 Repaired your ${tier} ${kind} with ${res.cost} ${res.mat}!`);
 };
 
 commands.durability = async (msg, args) => {
   const kind = (args[0] || '').toLowerCase();
-  if (kind !== 'axe') return replies.err(msg, 'Usage: `.durability axe name|index`');
+  if (!['axe', 'rod'].includes(kind)) return replies.err(msg, 'Usage: `.durability axe|rod name|index`');
   const u = eco.get(msg.author.id);
   const list = u.inventory[kind + 's'];
   const idx = findItemIndex(list, args.slice(1).join(' ').trim());
