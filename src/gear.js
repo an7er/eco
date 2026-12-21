@@ -64,6 +64,13 @@ function miningRates(u) {
   return out;
 }
 const BOOKS = ['luck', 'durability', 'power', 'critical'];
+// Power book "Double Haul": +5% chance per Power point to double the whole
+// mine or fishing catch (enchant cap +16 -> 80% max).
+const POWER_DOUBLE_PER_LEVEL = 5;
+const POWER_DOUBLE_MAX = 80;
+function powerDoubleChance(item) {
+  return Math.min(POWER_DOUBLE_MAX, (item?.enchants?.power || 0) * POWER_DOUBLE_PER_LEVEL);
+}
 const MATERIALS = ['stone', 'dirt', 'sand', 'gravel', 'coal', 'copper', 'iron', 'silver', 'gold', 'diamond', 'netherite', 'special', 'fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'];
 const FISH = ['fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'];
 
@@ -182,11 +189,17 @@ function miningYield(u, perfect) {
       u.stats.luckPity = 0;
     }
   }
+  // Double Haul (Power book): each Power point gives a 5% chance to double
+  // the entire harvest (ores, rare finds, events and all).
+  const doubleChance = Math.min(POWER_DOUBLE_MAX, (axe.enchants?.power || 0) * POWER_DOUBLE_PER_LEVEL);
+  const doubled = doubleChance > 0 && Math.random() * 100 < doubleChance;
   for (const [k, v] of Object.entries(loot)) {
-    u.inventory.materials[k] = (u.inventory.materials[k] || 0) + v;
-    u.stats.weekValue = (u.stats.weekValue || 0) + (config.materialValue[k] || 0) * v;
+    const gain = doubled ? v * 2 : v;
+    loot[k] = gain;
+    u.inventory.materials[k] = (u.inventory.materials[k] || 0) + gain;
+    u.stats.weekValue = (u.stats.weekValue || 0) + (config.materialValue[k] || 0) * gain;
   }
-  return { loot };
+  return { loot, doubled, doubleChance };
 }
 
 function fishingYield(u, perfect) {
@@ -205,8 +218,13 @@ function fishingYield(u, perfect) {
   else if (roll > 0.38) key = 'salmon';
   else key = 'fish';
   const count = ((key === 'goldenfish' || key === 'shark') ? 1 : (perfect ? randInt(2, 4) : randInt(1, 2))) * config.eventMultiplierFor('fish');
-  u.inventory.materials[key] = (u.inventory.materials[key] || 0) + count;
-  return { loot: { [key]: count } };
+  // Double Haul (Power book): each Power point gives a 5% chance to double the
+  // whole catch (same species).
+  const doubleChance = Math.min(POWER_DOUBLE_MAX, (rod.enchants?.power || 0) * POWER_DOUBLE_PER_LEVEL);
+  const doubled = doubleChance > 0 && Math.random() * 100 < doubleChance;
+  const gain = doubled ? count * 2 : count;
+  u.inventory.materials[key] = (u.inventory.materials[key] || 0) + gain;
+  return { loot: { [key]: gain }, doubled, doubleChance };
 }
 
 function repairAxe(u, index) {
@@ -331,6 +349,7 @@ function sellAll(u) {
 
 module.exports = {
   AXE_TIERS, ROD_TIERS, BOOKS, MATERIALS, FISH, SPECIAL_PITY,
+  POWER_DOUBLE_PER_LEVEL, POWER_DOUBLE_MAX, powerDoubleChance,
   newAxe, newRod, newBook, getEquipped, equip,
   enchantPower, miningYield, miningRates, fishingYield, repairAxe, combineAxes,
   upgradePower, enchantItem, lootBoxReward, materialPrice, sellValue, sellAll

@@ -155,7 +155,7 @@ OPENAI_API_KEY=optional
 ### Phase 4 — Voice, shop & progression
 - `.voice` — **$300 at 30 min** + **$1,000 at 1 hour** = **$1,300 per person**
 - Loot boxes from bot store → axes, rods, **enchant books**, more later
-- Enchant books: **Luck, Durability, Power, Critical**, random level roll, usable on axes/rods/swords
+- Enchant books: **Luck** (rareness + yield + pity), **Durability** (+20 max durability & full repair), **Power** (rareness + **Double Haul**: +5% per point chance to double the whole mine/fishing catch, max 80% at +16), **Critical** (effect not implemented yet), random level 1–5 when bought/found, usable on axes/rods
 - `.business`, `.pet`, `.house`, `.farm`, `.title`, `.nickname`, `.insurance`, `.bail`, `.gift @user`
 
 ### Phase 5 — Swords, dungeons & extras

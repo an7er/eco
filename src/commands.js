@@ -172,7 +172,8 @@ commands.fish = async (msg) => {
       eco.save(uu);
       games.trackAction(msg.author.id, 'fish');
       const text = Object.entries(res.loot).map(([k, v]) => `${k}: ${v}`).join(', ');
-      msg.reply(`🎣 You caught: **${text}**${perfect ? ' (PERFECT!)' : ''}`);
+      const haul = res.doubled ? ` ✨ **DOUBLE HAUL ×2!**${res.doubleChance ? ` (${res.doubleChance}% Power chance)` : ''}` : '';
+      msg.reply(`🎣 You caught: **${text}**${perfect ? ' (PERFECT!)' : ''}${haul}`);
     }
   });
 };
@@ -212,7 +213,8 @@ commands.mine = async (msg) => {
       const text = Object.entries(res.loot).map(([k, v]) => `${ORE_ICON[k] || ''}${k}: ${v}`).join(', ');
       const rareNote = res.loot.special ? ' ⭐ SPECIAL ORE!' : ((res.loot.diamond || res.loot.netherite) ? ' ✨ Rare find!' : '');
       const specialLine = res.loot.special ? `\n⭐ **SPECIAL ORE FOUND!** You mined **${res.loot.special} special**!` : '';
-      msg.reply(`⛏️ You mined: **${text || 'nothing'}**${rareNote}${specialLine}${res.broken ? '\n💥 Your axe broke!' : ''}${perfect ? ' (PERFECT!)' : ''}`);
+      const haul = res.doubled ? ` ✨ **DOUBLE HAUL ×2!**${res.doubleChance ? ` (${res.doubleChance}% Power chance)` : ''}` : '';
+      msg.reply(`⛏️ You mined: **${text || 'nothing'}**${rareNote}${haul}${specialLine}${res.broken ? '\n💥 Your axe broke!' : ''}${perfect ? ' (PERFECT!)' : ''}`);
     }
   });
 };
@@ -897,8 +899,16 @@ commands.inventory = async (msg) => {
   const u = eco.get(msg.author.id);
   const m = Object.entries(u.inventory.materials).filter(([, v]) => v > 0)
     .map(([k, v]) => `${k}: ${v}`).join(', ') || 'none';
-  const axes = u.inventory.axes.map((a, i) => `[${i}] ${a.tier} axe ${a.rented ? `(rented ${a.uses})` : `+${a.power} (${a.durability}/${a.maxDurability})`}`).join('\n') || 'none';
-  const rods = u.inventory.rods.map((r, i) => `[${i}] ${r.tier} rod +${r.power}`).join('\n') || 'none';
+  const enchNote = it => {
+    const e = it.enchants || {};
+    const parts = [];
+    if (e.luck) parts.push(`luck ${e.luck}`);
+    if (e.power) parts.push(`power ${e.power} (${gear.powerDoubleChance(it)}% ×2 Double Haul)`);
+    if (e.critical) parts.push(`critical ${e.critical}`);
+    return parts.length ? ` · ench: ${parts.join(', ')}` : '';
+  };
+  const axes = u.inventory.axes.map((a, i) => `[${i}] ${a.tier} axe ${a.rented ? `(rented ${a.uses})` : `+${a.power} (${a.durability}/${a.maxDurability})`}${a.rented ? '' : enchNote(a)}`).join('\n') || 'none';
+  const rods = u.inventory.rods.map((r, i) => `[${i}] ${r.tier} rod +${r.power}${enchNote(r)}`).join('\n') || 'none';
   const books = u.inventory.books.map((b, i) => `[${i}] ${b.type} book +${b.level}`).join(', ') || 'none';
   const items = [...new Set(u.inventory.items)].map(i => `${i}: ${u.inventory.items.filter(x => x === i).length}`).join(', ') || 'none';
   replies.embed(msg, baseEmbed('🎒 Inventory',
