@@ -5,7 +5,7 @@ const pages = [
     title: '🚀 Grow House Guide — 1/8 · Start Here (0$ → first harvest)',
     color: 0x2ecc71,
     body: [
-      '**What this is:** a fictional, abstract crime-tycoon idle game running on your normal economy wallet. `.balance` = your coin purse; sales, purchases and fines all use that same wallet. Rewards are minted, spending and fines are burned — the casino treasury is never touched.',
+      '**What this is:** a fictional, abstract crime-tycoon idle game running on your normal economy wallet. Wallet = **cash + bank** (`.balance` shows both); sales, purchases and fines all use that same wallet total. Rewards are minted, spending and fines are burned — the casino treasury is never touched.',
       '',
       '**Brand-new with 0$ — earn seed money first**',
       '• `.daily` → 700–2,000$ (24h cooldown)',
@@ -145,7 +145,7 @@ const pages = [
       '• Before going offline, harvest and sell first (or keep stock small) — a future harvest/sale rolls with whatever heat is left after decay.',
       '• Sell high-tier stock in smaller batches: a multi-unit sale gives heat ×0.35 × 0.85 per unit (a bit less total heat), but one unlucky raid roll can hit your whole stack — split risky sales.',
       '• Recruit 🧊 heat crew and 🛡️ raid crew, and own Warm Bulbs / floor items if you farm high tiers.',
-      '• A raid fine can never exceed your wallet — banked money in `.bank` is not touched by Grow House fines.',
+      '• A raid fine can never exceed your wallet (cash + bank). The Grow House wallet counts **banked money too** — deposits never make your Grow House money show 0$ or block planting.',
       '`.guide 6` → co-op, leaderboards & season pass.'
     ].join('\n')
   },
@@ -209,12 +209,12 @@ const pages = [
       '• Pass: `.pass` `.pass premium` `.pass claim` · Guide: `.guide [1-8]`',
       '',
       '**FAQ**',
-      '• **Where is my money?** One wallet: `.balance`, `.history` shows Grow House entries as `growhouse`.',
+      '• **Where is my money?** One wallet: `.balance` shows Cash + Bank; Grow House uses **cash + bank** as its wallet (`.grow`/`.hood` show `Wallet (cash + bank)`) and `.history` shows Grow House entries as `growhouse`.',
       '• **Does it affect the casino treasury?** No — rewards are minted, costs and fines are burned.',
       '• **Do timers run offline?** Yes: plots, routes and fronts. Fronts stop at their cap (6h +2h per level).',
       '• **Can I be raided offline?** Raids only roll when you harvest/sell/serve; heat decays while you are away.',
       '• **Why does `.serve` fail?** The buyer wants more of a product than you hold — check `.stock` or serve another order.',
-      '• **Why did `.plant` fail?** Unknown/locked product, all plots busy, or not enough money (`.beg` / `.work`).',
+      '• **Why did `.plant` fail?** Unknown/locked product, all plots busy, or not enough money (cash + bank; `.beg` / `.work`).',
       '• **Why don\'t the basement timers move on their own?** `.hood` is an on-demand snapshot: press the **🔄 Refresh** button under the message to rebuild timers, heat, fronts, routes, orders and the picture. Only the player who opened it can press it.',
       '• **`.daily`/`.streak`?** Those are the economy bot\'s daily rewards; the Grow House season pass is `.pass` and is fed by gameplay.',
       '• **Is any of this real?** No — everything is fictional names, timers and numbers. No real-world instructions of any kind.',

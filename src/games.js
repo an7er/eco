@@ -57,7 +57,8 @@ commands.slots = async (msg, args) => {
   // Slots: per-spin crypto-random win chance (35–50%) with streak guard. Displays
   // stay consistent with the outcome (pair/triple = win, all different = loss).
   const icons = ['🍒', '🍋', '🔔', '⭐', '💎'];
-  const winChance = fair.winChance(msg.author.id, 35, 50, 50);
+  const pray = fair.prayBoost(msg.author.id, 'slots');
+  const winChance = fair.winChance(msg.author.id, 35, 50, 50, pray.bonus);
   const isWin = fair.hit(winChance);
   fair.record(msg.author.id, isWin);
   let reels, mult = 0;
@@ -80,7 +81,8 @@ commands.slots = async (msg, args) => {
   }
   const win = Math.floor(bet * mult);
   if (win) eco.payEssential(msg.author.id, win, 'slots', 'win');
-  return msg.reply({ content: `🎰 **${reels.join(' ')}**\n${win ? `You won **${money(win)}** (×${mult})!` : `No win — ${money(bet)} went to the server treasury.`}` });
+  const bless = pray.bonus ? `\n🙏 Pray boost: +${pray.bonus}% win chance — ${fmtDuration(pray.left)} left` : '';
+  return msg.reply({ content: `🎰 **${reels.join(' ')}**\n${win ? `You won **${money(win)}** (×${mult})!` : `No win — ${money(bet)} went to the server treasury.`}${bless}` });
 };
 
 // ---------- Dice ----------
@@ -91,7 +93,8 @@ commands.dice = async (msg, args) => {
   if (!eco.collect(msg.author.id, bet, 'dice', 'bet')) return msg.reply({ content: 'Not enough cash.' });
   // Per-roll crypto-random odds with streak guard: win 42–49%, tie 5%, lose the
   // rest. The shown dice always match the rolled outcome.
-  const winChance = fair.winChance(msg.author.id, 42, 49, 49);
+  const pray = fair.prayBoost(msg.author.id, 'dice');
+  const winChance = fair.winChance(msg.author.id, 42, 49, 49, pray.bonus);
   const tieChance = 5;
   let you, bot, result;
   if (fair.hit(winChance)) {
@@ -111,7 +114,50 @@ commands.dice = async (msg, args) => {
     bot = randInt(you + 1, 6);
     result = `You lose **${money(bet)}** to the server treasury.`;
   }
-  return msg.reply({ content: `🎲 You: **${you}** · Bot: **${bot}**\n${result}` });
+  const bless = pray.bonus ? `\n🙏 Pray boost: +${pray.bonus}% win chance — ${fmtDuration(pray.left)} left` : '';
+  return msg.reply({ content: `🎲 You: **${you}** · Bot: **${bot}**\n${result}${bless}` });
+};
+
+// ---------- `.pray` — timed win-chance boost ----------
+const PRAY_ALIASES = {
+  gamble: 'gamble', g: 'gamble',
+  dice: 'dice', die: 'dice', d: 'dice',
+  slots: 'slots', slot: 'slots', s: 'slots',
+  coinflip: 'coinflip', coin: 'coinflip', flip: 'coinflip', cf: 'coinflip'
+};
+
+commands.pray = async (msg, args) => {
+  const id = msg.author.id;
+  const now = Date.now();
+  const active = fair.getPray(id, now);
+  const games = Object.keys(fair.PRAY_GAMES);
+  const activeText = Object.keys(active).length
+    ? Object.entries(active).map(([g, until]) => `${fair.PRAY_GAMES[g] || g} — **${fmtDuration(until - now)}** left`).join('\n')
+    : 'none active';
+  const raw = (args[0] || '').toLowerCase();
+  if (!raw) {
+    return msg.reply({
+      embeds: [baseEmbed('🙏 Pray',
+        `Pray for a casino game to bless your luck: **+${fair.PRAY_BONUS_PCT}% win chance** in that game for **${fair.PRAY_DURATION_MS / 60000} minutes**, then it goes back to normal.\n\n` +
+        `**Usage:** \`.pray <game>\`\n**Games:** ${games.map(g => `\`.pray ${g}\``).join(' · ')}\n\n` +
+        `**Active boosts:**\n${activeText}\n\nOnly one game per pray — pray for each game you want blessed.`,
+        0xf5b041)]
+    });
+  }
+  const game = PRAY_ALIASES[raw];
+  if (!game) {
+    return msg.reply({ content: `❌ Unknown game. Pray for one of: ${games.map(g => `\`.pray ${g}\``).join(' · ')}` });
+  }
+  if (active[game] && active[game] > now) {
+    return msg.reply({ content: `🙏 You already prayed for **${game}** — the boost is active for **${fmtDuration(active[game] - now)}** more.` });
+  }
+  const until = now + fair.PRAY_DURATION_MS;
+  fair.setPray(id, game, until);
+  return msg.reply({
+    embeds: [baseEmbed('🙏 Prayer Answered',
+      `You prayed for **${fair.PRAY_GAMES[game]}**.\n**+${fair.PRAY_BONUS_PCT}% win chance** on \`.${game}\` for the next **${fair.PRAY_DURATION_MS / 60000} minutes**.\n\nEnds <t:${Math.floor(until / 1000)}:R> — after that your odds go back to normal.`,
+      0xf5b041)]
+  });
 };
 
 // ---------- Roulette ----------

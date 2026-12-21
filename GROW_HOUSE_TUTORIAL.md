@@ -314,7 +314,7 @@ Economy commands (`.balance`, `.daily`, `.work`, `.beg`, `.bank`, `.sell`, `.sho
 
 ## 7. FAQ
 
-- **Where's my money?** One wallet: `.balance`; `.history` shows Grow House entries as `growhouse`.
+- **Where's my money?** One wallet: `.balance` shows Cash and Bank. Grow House counts **cash + bank** as its wallet (`.grow`, `.hideout`, `.hood` say `Wallet (cash + bank)`): grow rewards mint to cash and grow costs take cash first, then bank — so `.deposit all` never makes your money vanish from Grow House or stops `.plant`. `.history` shows Grow House entries as `growhouse`.
 - **Does it touch the casino treasury?** No — rewards are minted, costs and fines are burned.
 - **Why is my wallet 0$?** New players start at 0$; run `.daily`, `.work`, `.beg` or the free `.dispatch riverside`.
 - **Do timers run offline?** Yes — plots, routes and fronts. Fronts stop at their cap; collect when you can.

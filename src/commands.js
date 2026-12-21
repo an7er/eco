@@ -10,8 +10,9 @@ const runtime = require('./runtime');
 const fair = require('./fair');
 const income = require('./income');
 const {
-  randInt, money, mentionedId, isAdmin, baseEmbed, bar, fmtDuration
+  randInt, money, mentionedId, isAdmin, baseEmbed, bar, fmtDuration, clamp
 } = require('./utils');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } = require('discord.js');
 
 const replies = {
   err: (msg, text) => msg.reply({ content: `❌ ${text}` }),
@@ -67,10 +68,10 @@ commands.help = async (msg) => {
   const e = baseEmbed('📖 Economy Bot Commands',
     `**Core:** \`.balance\`/\`.bal\` [@user] \`.daily\` \`.work\` \`.donate @user amt\` \`.leaderboard\`/\`.lb\` \`.stats\` \`.history\`\n` +
     `**Earn:** \`.beg\` \`.fish\` \`.mine\` \`.crime\` \`.rob @user\` \`.bankrob @user\` \`.quest\` \`.streak flag|box\` \`.voice\`\n` +
-    `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` (100$+) \`.duel @user amt\` \`.lottery buy\`\n` +
+    `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` (100$+) \`.dice amt\` \`.slots amt\` \`.roulette red|black|num amt\` \`.pray gamble|dice|slots|coinflip\` (+15% win chance 15 min) \`.duel @user amt\` \`.lottery buy\`\n` +
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.treasury\`\n` +
     `**Info:** \`.bank\` \`.event\` \`.econ\` \`.econ prices\` (view only — all admin actions are panel-only at \`/admin\`)\n` +
-    `**Shop:** \`.shop\` \`.buy name|#\` \`.buyproperty name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
+    `**Shop:** \`.shop [category|#]\` (category pages: loot, axes, rods, books, protection, businesses, pets, houses, farms, properties) \`.buy name|#\` \`.buyproperty name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
     `**Gear:** \`.equip axe|rod name|#\` \`.repair name|#\` \`.durability axe name|#\` \`.combine # #\` \`.upgrade axe|rod name|#\` \`.enchant kind item book\` \`.open\` \`.inv\`\n` +
     `**Passive:** \`.income\` \`.collect\` \`.properties\` \`.sellproperty name|#\` \`.upgrade business|pet|house|farm\` \`.upgrade property name|#\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
     `**Grow House:** \`.grow\` \`.hood\` (basement + 🔄 Refresh button) \`.hideout\` \`.products\` \`.plant name [n]\` \`.plots\` \`.harvest\` \`.stock\` \`.sellstock name|all [qty]\` \`.orders\` \`.serve #\` \`.cosmetics\` \`.buycosmetic id|#\` \`.equipcos id|#\` \`.design\` \`.routes\` \`.dispatch name|#\` \`.deliveries\` \`.crew\` \`.recruit\` \`.train #\` \`.fronts\` \`.buyfront name|#\` \`.upgradefront name|#\` \`.collectfronts\` \`.heat\` \`.notices\` \`.coop\` \`.glb\` \`.slb\` \`.pass\` \`.guide [1-8]\` (full guide)\n` +
@@ -367,15 +368,17 @@ commands.coinflip = async (msg, args) => {
   if (!eco.collect(msg.author.id, amt, 'bet', 'coinflip')) return replies.err(msg, 'Not enough cash.');
   // Each flip gets its own crypto-random win chance (45–52%, capped for EV<1).
   // Consecutive wins lower the next chance (anti hot-streak), losses raise it slightly.
-  const winChance = fair.winChance(msg.author.id, 45, 52, 52);
+  const pray = fair.prayBoost(msg.author.id, 'coinflip');
+  const winChance = fair.winChance(msg.author.id, 45, 52, 52, pray.bonus);
+  const bless = pray.bonus ? `\n🙏 Pray boost: +${pray.bonus}% win chance — ${fmtDuration(pray.left)} left` : '';
   if (fair.hit(winChance)) {
     fair.record(msg.author.id, true);
     const win = Math.floor(amt * 1.9);
     eco.payEssential(msg.author.id, win, 'win', 'coinflip win');
-    replies.ok(msg, `🪙 Heads! You won **${money(win)}**!`);
+    replies.ok(msg, `🪙 Heads! You won **${money(win)}**!${bless}`);
   } else {
     fair.record(msg.author.id, false);
-    replies.ok(msg, `🪙 Tails! You lost **${money(amt)}** to the server treasury.`);
+    replies.ok(msg, `🪙 Tails! You lost **${money(amt)}** to the server treasury.${bless}`);
   }
 };
 
@@ -390,19 +393,21 @@ commands.gamble = async (msg, args) => {
   if (!eco.collect(msg.author.id, amt, 'bet', 'gamble')) return replies.err(msg, 'Not enough cash.');
   // Per-round crypto-random win chance (40–55%) with streak guard; on a win the
   // payout tier is rolled too, so odds and multiplier are never the same twice.
-  const winChance = fair.winChance(msg.author.id, 40, 55, 58);
+  const pray = fair.prayBoost(msg.author.id, 'gamble');
+  const winChance = fair.winChance(msg.author.id, 40, 55, 58, pray.bonus);
   let mult = 0;
   if (fair.hit(winChance)) {
     const tier = fair.rollPercent();
     mult = tier < 45 ? 1.2 : tier < 80 ? 1.6 : 2.5;
   }
   fair.record(msg.author.id, mult > 0);
+  const bless = pray.bonus ? `\n🙏 Pray boost: +${pray.bonus}% win chance — ${fmtDuration(pray.left)} left` : '';
   if (mult === 0) {
-    return replies.ok(msg, `🎲 You lost **${money(amt)}** to the server treasury.`);
+    return replies.ok(msg, `🎲 You lost **${money(amt)}** to the server treasury.${bless}`);
   }
   const win = Math.floor(amt * mult);
   eco.payEssential(msg.author.id, win, 'win', 'gamble win');
-  replies.ok(msg, `🎲 You won **${money(win)}** (×${mult})!`);
+  replies.ok(msg, `🎲 You won **${money(win)}** (×${mult})!${bless}`);
 };
 
 commands.duel = async (msg, args) => {
@@ -550,11 +555,151 @@ commands.econ = async (msg, args) => {
   return replies.embed(msg, baseEmbed('📊 Economy', lines.join('\n'), 0x5865f2));
 };
 
-commands.shop = async (msg) => {
-  const items = db.getShop();
-  const text = items.map((i, n) => `**${n + 1}.** ${i.name} — ${money(i.price)} (${i.type})`).join('\n');
-  replies.embed(msg, baseEmbed('🛒 Bot Store', text + '\n\nBuy by name or number: `.buy 2`', 0x5865f2));
+// ---------- Shop: category pages (each category is its own page/embed) ----------
+// Every shop item from `db.getShop()` belongs to exactly one category. Numbers
+// stay the global shop index so `.buy <#>` and `.buy <name>` work everywhere.
+const SHOP_CATEGORIES = [
+  { id: 'loot', emoji: '🎁', name: 'Loot & Keys', desc: 'Loot boxes and keys', types: ['lootbox', 'key'] },
+  { id: 'axes', emoji: '⛏️', name: 'Axes', desc: 'Rent or buy mining axes', types: ['axe_rent', 'axe_buy'] },
+  { id: 'rods', emoji: '🎣', name: 'Fishing Rods', desc: 'Fishing rods for .fish', types: ['rod_buy'] },
+  { id: 'books', emoji: '📚', name: 'Enchant Books', desc: 'Luck, Durability, Power, Critical', types: ['book'] },
+  { id: 'protection', emoji: '🛡️', name: 'Protection & Perks', desc: 'Insurance, Bail Card, Bank Protection', types: ['insurance', 'bail', 'bankprotect'] },
+  { id: 'businesses', emoji: '🏪', name: 'Businesses', desc: 'Passive income businesses', types: ['business'] },
+  { id: 'pets', emoji: '🐾', name: 'Pets', desc: 'Passive income pets', types: ['pet'] },
+  { id: 'houses', emoji: '🏠', name: 'Houses', desc: 'Passive income houses', types: ['house'] },
+  { id: 'farms', emoji: '🌾', name: 'Farms', desc: 'Passive income farms', types: ['farm'] },
+  { id: 'properties', emoji: '🏢', name: 'Properties', desc: 'Upgradable properties (own up to 8)', types: ['property'] }
+];
+const SHOP_PAGE_SIZE = 6;
+const SHOP_SELECT_ID = 'shop_category';
+
+function shopEntries() {
+  return db.getShop().map((item, idx) => ({ item, num: idx + 1 }));
+}
+function shopCategoryItems(cat) {
+  return shopEntries().filter(({ item }) => cat.types.includes(item.type));
+}
+function shopItemLine({ item, num }) {
+  const rate = item.data && item.data.rate ? ` · ${money(item.data.rate)}/h` : '';
+  const label = String(item.name).replace(/^(Business|Property|House|Farm|Pet):\s*/, '');
+  return `**${num}.** ${label} — **${money(item.price)}**${rate}`;
+}
+function shopSelectRow() {
+  return new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId(SHOP_SELECT_ID)
+      .setPlaceholder('🗂️ Choose a category…')
+      .addOptions(SHOP_CATEGORIES.map((c, i) => ({
+        label: `${i + 1}. ${c.name}`,
+        value: c.id,
+        emoji: c.emoji,
+        description: `${shopCategoryItems(c).length} items`
+      })))
+  );
+}
+function shopCategoriesPayload() {
+  const total = shopEntries().length;
+  const lines = SHOP_CATEGORIES.map((c, i) => {
+    const n = shopCategoryItems(c).length;
+    return `**${i + 1}.** ${c.emoji} **${c.name}** — ${n} item${n === 1 ? '' : 's'} · ${c.desc}`;
+  });
+  const e = baseEmbed('🛒 Bot Store — Categories',
+    lines.join('\n') + `\n\n**${total} items** in **${SHOP_CATEGORIES.length} categories**.\n` +
+    `Pick a category from the menu below or type \`.shop <category|#>\` (e.g. \`.shop books\`, \`.shop 10\`).\n` +
+    `Buy anything with \`.buy <name|#>\` — the numbers match the full shop list.`,
+    0x5865f2);
+  e.setFooter({ text: `Page 1/1 · ${SHOP_CATEGORIES.length} categories · ${total} items` });
+  return { embeds: [e], components: [shopSelectRow()] };
+}
+function shopCategoryPayload(cat, page = 1) {
+  const all = shopCategoryItems(cat);
+  const pages = Math.max(1, Math.ceil(all.length / SHOP_PAGE_SIZE));
+  const p = clamp(parseInt(page, 10) || 1, 1, pages);
+  const slice = all.slice((p - 1) * SHOP_PAGE_SIZE, p * SHOP_PAGE_SIZE);
+  const catIdx = SHOP_CATEGORIES.findIndex(c => c.id === cat.id);
+  const lines = slice.map(shopItemLine);
+  const e = baseEmbed(`${cat.emoji} ${cat.name} — Shop`,
+    lines.join('\n') + `\n\nBuy with \`.buy <number|name>\` (e.g. \`.buy ${slice[0] ? slice[0].num : 1}\`).\n` +
+    `\`.shop\` to go back to all categories.`,
+    0x5865f2);
+  e.setFooter({ text: `Page ${p}/${pages} · Category ${catIdx + 1}/${SHOP_CATEGORIES.length} · ${all.length} items` });
+  const nav = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`shop_page:${cat.id}:${p - 1}`)
+      .setLabel('◀ Previous')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(p <= 1),
+    new ButtonBuilder()
+      .setCustomId(`shop_page:${cat.id}:${p + 1}`)
+      .setLabel('Next ▶')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(p >= pages),
+    new ButtonBuilder()
+      .setCustomId('shop_back')
+      .setLabel('🗂️ Categories')
+      .setStyle(ButtonStyle.Primary)
+  );
+  return { embeds: [e], components: [nav, shopSelectRow()] };
+}
+function findShopCategory(raw) {
+  const q = String(raw || '').trim().toLowerCase();
+  if (!q) return null;
+  if (/^\d+$/.test(q)) return SHOP_CATEGORIES[parseInt(q, 10) - 1] || null;
+  return SHOP_CATEGORIES.find(c => c.id === q)
+    || SHOP_CATEGORIES.find(c => c.name.toLowerCase() === q)
+    || SHOP_CATEGORIES.find(c => c.name.toLowerCase().startsWith(q))
+    || SHOP_CATEGORIES.find(c => c.name.toLowerCase().includes(q))
+    || SHOP_CATEGORIES.find(c => c.desc.toLowerCase().includes(q))
+    || null;
+}
+
+commands.shop = async (msg, args = []) => {
+  const raw = args.join(' ').trim();
+  if (!raw || /^(categories|cats|cat|category|menu|all)$/i.test(raw)) {
+    return msg.reply(shopCategoriesPayload());
+  }
+  // `.shop <category> [page]` — last numeric arg is the page if there are 2+ args
+  let catRaw = raw;
+  let page = 1;
+  if (args.length > 1 && /^\d+$/.test(args[args.length - 1])) {
+    page = parseInt(args[args.length - 1], 10);
+    catRaw = args.slice(0, -1).join(' ').trim();
+  }
+  const cat = findShopCategory(catRaw);
+  if (!cat) {
+    return replies.err(msg, `Unknown category. Type \`.shop\` to see the category list (or \`.shop <name|#>\`).`);
+  }
+  return msg.reply(shopCategoryPayload(cat, page));
 };
+
+// Component handlers (wired in index.js InteractionCreate).
+async function handleShopSelect(interaction) {
+  if (String(interaction.customId || '') !== SHOP_SELECT_ID) return false;
+  const catId = (interaction.values && interaction.values[0]) || '';
+  const cat = SHOP_CATEGORIES.find(c => c.id === catId);
+  if (!cat) {
+    await interaction.reply({ content: 'Unknown category — type `.shop` again.', ephemeral: true }).catch(() => {});
+    return true;
+  }
+  await interaction.update(shopCategoryPayload(cat, 1));
+  return true;
+}
+async function handleShopButton(interaction) {
+  const cid = String(interaction.customId || '');
+  if (cid === 'shop_back') {
+    await interaction.update(shopCategoriesPayload());
+    return true;
+  }
+  if (cid.startsWith('shop_page:')) {
+    const [, catId, pageRaw] = cid.split(':');
+    const cat = SHOP_CATEGORIES.find(c => c.id === catId);
+    if (!cat) return true;
+    await interaction.update(shopCategoryPayload(cat, parseInt(pageRaw, 10) || 1));
+    return true;
+  }
+  if (cid === SHOP_SELECT_ID) return true; // select handled separately
+  return false;
+}
 
 function findShopItem(raw) {
   const items = db.getShop();
@@ -1029,4 +1174,4 @@ commands.ask = async (msg, args) => {
   } catch (e) { replies.err(msg, 'ChatGPT request failed: ' + e.message); }
 };
 
-module.exports = { commands, replies };
+module.exports = { commands, replies, SHOP_CATEGORIES, handleShopSelect, handleShopButton };

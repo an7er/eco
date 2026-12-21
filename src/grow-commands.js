@@ -124,7 +124,7 @@ commands.grow = async (msg) => {
   S.saveProfile(p);
   const team = p.coop ? teamOf(p, msg.author.id) : null;
   const e = baseEmbed('🏠 Grow House — Operation', [
-    `**Wallet (coins):** ${money(p.coins)} · **Stock value:** ${money(G.stockValue(p.id))}`,
+    `**Wallet (cash + bank):** ${money(p.coins)} · **Stock value:** ${money(G.stockValue(p.id))}`,
     `**Level:** ${p.level} (${p.xp}/${G.xpForLevel(p.level)} XP) · **Heat:** ${Math.round(p.heat)}/100`,
     `**Plots:** ${G.getPlots(p.id).length}/${G.maxPlots(p)} · **Crew:** ${(p.crew || []).length}/${C.MAX_CREW} · **Fronts:** ${Object.keys(p.fronts || {}).length}/${C.FRONTS.length}`,
     `**Total sold:** ${p.totalSold} · **Total earned:** ${money(p.totalEarned)} · **Raids survived:** ${p.raidCount || 0}`,
@@ -235,7 +235,7 @@ function hoodPayload(p, name, ownerId, now) {
   const raid = G.raidChance(p);
   const sec = Math.floor(now / 1000);
   const desc = [
-    `**${name}** · Level ${p.level} (${p.xp}/${G.xpForLevel(p.level)} XP) · Wallet **${money(p.coins)}** · ${p.coop ? '🤝 CO-OP' : 'SOLO'}`,
+    `**${name}** · Level ${p.level} (${p.xp}/${G.xpForLevel(p.level)} XP) · Wallet **${money(p.coins)}** (cash + bank) · ${p.coop ? '🤝 CO-OP' : 'SOLO'}`,
     `🔥 Heat **${heat.toFixed(1)}/100** · raid chance ${raid > 0 ? pct(raid) : '0% (safe under 55)'} · decays 0.65/min · Net worth ${money(G.netWorth(p))}`,
     '',
     `🪴 **PLANTS** — ${counts.growing} growing · ${counts.ready} ready · ${counts.empty} empty (${G.getPlots(p.id).length}/${G.maxPlots(p)} plots)`,
@@ -683,7 +683,7 @@ commands.coop = async (msg, args) => {
       // Move the new partner's wallet into the leader's wallet (neutral transfer),
       // then merge their empty operation into the leader's profile.
       const partnerCash = p.coins;
-      if (partnerCash > 0) eco.burn(msg.author.id, partnerCash, 'coop', 'merged into co-op');
+      if (partnerCash > 0) S.spendWallet(msg.author.id, partnerCash, 'coop', 'merged into co-op');
       G.mergeIntoLeader(leader, p);
       S.db.prepare('DELETE FROM grow_plots WHERE profile_id = ?').run(p.id);
       S.db.prepare('DELETE FROM grow_profiles WHERE id = ?').run(p.id);

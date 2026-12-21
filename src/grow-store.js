@@ -1,8 +1,10 @@
 // Grow House store — HazeHouse tycoon tables inside the economy bot's SQLite DB.
-// Currency is the economy bot's wallet (users.cash): every profile's `coins`
-// mirrors that wallet, and saveProfile() syncs the difference through
-// eco.mint / eco.burn so rewards are minted, sinks are burned and the casino
-// treasury is never touched.
+// Currency is the economy bot's wallet TOTAL — `users.cash` + `users.bank`:
+// every profile's `coins` mirrors that total, and saveProfile() syncs the
+// difference through eco.mint / spendWallet (cash first, then bank) so rewards
+// are minted, sinks are burned and the casino treasury is never touched.
+// Depositing cash into the bank never changes the total, so Grow House money
+// never shows 0$ after `.deposit all`.
 const eco = require('./economy');
 const edb = require('./db');
 
@@ -108,11 +110,14 @@ function profileDefaults(id, name = '') {
   };
 }
 
-// Coins always come from the economy wallet. `_baseCoins` remembers the wallet
-// value that the current in-memory `p.coins` was synced from.
-function attachWallet(p, cash) {
-  Object.defineProperty(p, '_baseCoins', { value: cash, writable: true, enumerable: false, configurable: true });
-  p.coins = cash;
+// The Grow House wallet is the player's whole economy wallet: unbanked cash
+// PLUS money in the bank. Players `.deposit all` constantly, and the grow
+// profile's `coins` must not drop to 0$ just because the money moved to bank.
+// `_baseCoins` remembers the wallet TOTAL (cash + bank) that `p.coins` was
+// synced from.
+function attachWallet(p, total) {
+  Object.defineProperty(p, '_baseCoins', { value: total, writable: true, enumerable: false, configurable: true });
+  p.coins = total;
   return p;
 }
 
@@ -134,7 +139,34 @@ function rowToProfile(row) {
 }
 
 function walletCash(id) {
-  try { return eco.get(id).cash; } catch { return 0; }
+  try {
+    const u = eco.get(id);
+    return Math.max(0, (Number(u.cash) || 0) + (Number(u.bank) || 0));
+  } catch { return 0; }
+}
+
+// Spend `amount` from the wallet total: cash first, then bank. Used for grow
+// expenses so a player whose money is banked can still plant/upgrade, and the
+// banked money is never silently ignored.
+function spendWallet(id, amount, type = 'growhouse', note = 'grow house expense') {
+  amount = Math.floor(Number(amount) || 0);
+  if (amount <= 0) return 0;
+  let left = amount;
+  const u = eco.get(id);
+  const fromCash = Math.min(Math.max(0, u.cash), left);
+  if (fromCash > 0 && eco.burn(id, fromCash, type, note)) left -= fromCash;
+  if (left > 0) {
+    const v = eco.get(id);
+    const fromBank = Math.min(Math.max(0, v.bank), left);
+    if (fromBank > 0) {
+      v.bank -= fromBank;
+      v.stats.spent += fromBank;
+      eco.save(v);
+      edb.addTransaction(id, type, -fromBank, note);
+      left -= fromBank;
+    }
+  }
+  return amount - left;
 }
 
 function createProfile(id, name = '') {
@@ -159,10 +191,11 @@ function saveProfile(p) {
   const base = p._baseCoins === undefined ? nowCash : p._baseCoins;
   const target = Math.max(0, Math.floor(Number(p.coins) || 0));
   const delta = target - base;
-  // Wallet may have been changed elsewhere while this object was alive; anchor
-  // the delta on what the wallet change actually needs from `base`.
+  // Wallet may have been changed elsewhere while this object was alive (e.g. a
+  // deposit moves cash to bank — the total stays the same); apply the delta on
+  // top of the current total and re-anchor.
   if (delta > 0) eco.mint(id, delta, 'growhouse', 'grow house income');
-  else if (delta < 0) eco.burn(id, Math.min(-delta, walletCash(id)), 'growhouse', 'grow house expense');
+  else if (delta < 0) spendWallet(id, Math.min(-delta, walletCash(id)), 'growhouse', 'grow house expense');
   p._baseCoins = walletCash(id);
   p.coins = p._baseCoins;
   db.prepare(`UPDATE grow_profiles SET
@@ -264,6 +297,6 @@ function addMastery(profileId, productId, xp) {
 }
 
 module.exports = {
-  db, profileDefaults, createProfile, getProfile, saveProfile, getPlayer, setPlayerProfile, playerOf, walletCash,
+  db, profileDefaults, createProfile, getProfile, saveProfile, getPlayer, setPlayerProfile, playerOf, walletCash, spendWallet,
   getStock, addStock, takeStock, getMastery, masteryInfo, addMastery
 };

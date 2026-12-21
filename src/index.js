@@ -5,7 +5,7 @@ const config = require('./config');
 const db = require('./db');
 const eco = require('./economy');
 const drops = require('./drops');
-const { commands, replies } = require('./commands');
+const { commands, replies, handleShopSelect, handleShopButton } = require('./commands');
 const games = require('./games');
 const weekly = require('./weekly');
 const events = require('./events');
@@ -147,10 +147,26 @@ client.on(Events.MessageCreate, async (message) => {
   }
 });
 
-// ---------- Game buttons ----------
+// ---------- Game buttons & shop components ----------
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isStringSelectMenu()) {
+    if (String(interaction.customId || '').startsWith('shop_')) {
+      try { await handleShopSelect(interaction); }
+      catch (err) {
+        console.error('Shop select failed:', err);
+        await interaction.reply({ content: 'Shop menu failed — type `.shop` again.', ephemeral: true }).catch(() => {});
+      }
+    }
+    return;
+  }
   if (!interaction.isButton()) return;
-  if (interaction.customId.startsWith('game_')) {
+  if (interaction.customId.startsWith('shop_')) {
+    try { await handleShopButton(interaction); }
+    catch (err) {
+      console.error('Shop button failed:', err);
+      await interaction.reply({ content: 'Shop page failed — type `.shop` again.', ephemeral: true }).catch(() => {});
+    }
+  } else if (interaction.customId.startsWith('game_')) {
     try { await games.handleButton(interaction); }
     catch (err) {
       console.error('Game button failed:', err);
