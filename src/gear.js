@@ -16,20 +16,30 @@ function luckyRolls(luck, perfect) {
   return perfect ? 2 + Math.floor(luck / 4) : 1 + Math.floor(luck / 8);
 }
 
-// Ore drop tables (threshold on a 0..1 roll with power/luck bonus added).
-// During a mining event the rare bands are widened and `special` is unlocked.
+// Ore drop bands (probability per roll). Rarer ores sit at the top; blocks are
+// the leftover bulk. Diamond is deliberately more common than netherite.
+const NORMAL_ORE_BANDS = [
+  ['netherite', 0.005], ['diamond', 0.020], ['gold', 0.075],
+  ['iron', 0.150], ['silver', 0.150], ['copper', 0.200], ['coal', 0.150],
+  ['blocks', 0.250]
+];
+// During a mining event the rare bands widen and `special` is unlocked.
+const EVENT_ORE_BANDS = [
+  ['special', 0.150], ['netherite', 0.040], ['diamond', 0.100],
+  ['gold', 0.090], ['iron', 0.140], ['silver', 0.140], ['copper', 0.160],
+  ['coal', 0.110], ['blocks', 0.070]
+];
 const EVENT_RARE_BONUS = 0.04;
+// How much of the rarity bonus reaches each rare ore. Diamond gets the larger
+// share so netherite always stays the rarer ore. With a Netherite Axe (tier 14)
+// and a maxed Power +16 the total bonus is 12 points:
+//   netherite 0.5% + 12 × 0.375 = 5.0%
+//   diamond   2.0% + 12 × 0.875 = 12.5%
+const NETHERITE_BONUS_SHARE = 0.375;
+const DIAMOND_BONUS_SHARE = 0.875;
 // During an event, a player is guaranteed a special ore at least every
 // SPECIAL_PITY event mines (the counter resets whenever one drops).
 const SPECIAL_PITY = 4;
-const NORMAL_ORE_TABLE = [
-  ['netherite', 0.998], ['netherite', 0.995], ['diamond', 0.975],
-  ['gold', 0.90], ['iron', 0.75], ['silver', 0.60], ['copper', 0.40], ['coal', 0.25]
-];
-const EVENT_ORE_TABLE = [
-  ['special', 0.85], ['netherite', 0.81], ['diamond', 0.71],
-  ['gold', 0.62], ['iron', 0.48], ['silver', 0.34], ['copper', 0.18], ['coal', 0.07]
-];
 
 function axeRollBonus(axe, ev) {
   const luck = axe?.enchants?.luck || 0;
@@ -38,10 +48,32 @@ function axeRollBonus(axe, ev) {
   return power * 0.004 + luck * 0.002 + (ev ? EVENT_RARE_BONUS : 0);
 }
 
-function pickOre(roll, ev) {
-  const table = ev ? EVENT_ORE_TABLE : NORMAL_ORE_TABLE;
-  for (const [mat, threshold] of table) {
-    if (roll > threshold) return mat;
+// Full probability list for every ore band (including `blocks`), summing to 1.
+// The rarity bonus goes to netherite/diamond; any overflow is taken from the
+// common end (blocks first) so the table always remains a valid distribution.
+function oreBands(axe, ev) {
+  const bonus = axe ? axeRollBonus(axe, ev) : (ev ? EVENT_RARE_BONUS : 0);
+  const bands = (ev ? EVENT_ORE_BANDS : NORMAL_ORE_BANDS).map(([mat, p]) => [mat, p]);
+  for (const band of bands) {
+    if (band[0] === 'netherite') band[1] += bonus * NETHERITE_BONUS_SHARE;
+    else if (band[0] === 'diamond') band[1] += bonus * DIAMOND_BONUS_SHARE;
+  }
+  let overflow = bands.reduce((s, b) => s + b[1], 0) - 1;
+  for (let i = bands.length - 1; i >= 0 && overflow > 1e-12; i--) {
+    const mat = bands[i][0];
+    if (mat === 'netherite' || mat === 'diamond') continue;
+    const take = Math.min(bands[i][1], overflow);
+    bands[i][1] -= take;
+    overflow -= take;
+  }
+  return bands;
+}
+
+function pickOre(roll, ev, axe) {
+  let acc = 0;
+  for (const [mat, p] of oreBands(axe, ev)) {
+    acc += p;
+    if (p > 0 && roll < acc) return mat === 'blocks' ? pick(['stone', 'dirt', 'sand', 'gravel']) : mat;
   }
   return pick(['stone', 'dirt', 'sand', 'gravel']);
 }
@@ -50,17 +82,10 @@ function pickOre(roll, ev) {
 function miningRates(u) {
   const axe = u ? getEquipped(u, 'axe') : null;
   const ev = config.isMiningEvent();
-  const bonus = axe ? axeRollBonus(axe, ev) : (ev ? EVENT_RARE_BONUS : 0);
-  const table = ev ? EVENT_ORE_TABLE : NORMAL_ORE_TABLE;
   const out = {};
-  let prev = 0;
-  for (const [mat, threshold] of table) {
-    const p = Math.max(0, Math.min(1, 1 - threshold + bonus));
-    const band = Math.max(0, p - prev);
-    out[mat] = (out[mat] || 0) + band;
-    prev = Math.max(prev, p);
+  for (const [mat, p] of oreBands(axe, ev)) {
+    out[mat] = (out[mat] || 0) + p;
   }
-  out.blocks = Math.max(0, 1 - prev);
   return out;
 }
 const BOOKS = ['luck', 'durability', 'power', 'critical'];
@@ -144,14 +169,13 @@ function miningYield(u, perfect) {
   const [minYield, maxYield] = TIER_YIELD[axe.tier] || [1, 2];
   const ev = config.isMiningEvent();
   const eventMult = config.eventMultiplierFor('mine');
-  const rollBonus = axeRollBonus(axe, ev);
   // Total per mine stays inside the tier range. Events double it; luck adds a little.
   const total = (perfect ? maxYield : randInt(minYield, maxYield)) + Math.floor(luck / 5);
   const rolls = Math.min(total, luckyRolls(luck, perfect));
   const loot = {};
   const chosen = new Set();
   const mats = [];
-  const pickMaterial = () => pickOre(Math.random() + rollBonus, ev);
+  const pickMaterial = () => pickOre(Math.random(), ev, axe);
   // During a mining event, guarantee a special ore once the pity counter hits.
   const forceSpecial = ev && (u.stats.specialPity || 0) >= SPECIAL_PITY - 1;
   for (let i = 0; i < rolls; i++) {
@@ -353,6 +377,7 @@ function sellAll(u) {
 
 module.exports = {
   AXE_TIERS, ROD_TIERS, BOOKS, MATERIALS, FISH, SPECIAL_PITY,
+  oreBands, pickOre,
   POWER_DOUBLE_PER_LEVEL, POWER_DOUBLE_MAX, powerDoubleChance,
   newAxe, newRod, newBook, getEquipped, equip,
   enchantPower, miningYield, miningRates, fishingYield, repairAxe, combineAxes,
