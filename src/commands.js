@@ -535,7 +535,8 @@ commands.econ = async (msg, args) => {
   const admin = isAdmin(msg, config.ownerIds);
   const action = (args[0] || '').toLowerCase();
   if (action === 'prices') {
-    const rows = Object.entries(config.materialValue).map(([k]) => {
+    const minable = new Set(gear.MATERIALS);
+    const rows = Object.entries(config.materialValue).filter(([k]) => minable.has(k)).map(([k]) => {
       const eventTag = gear.FISH.includes(k) ? ' 🎣' : ' ⛏️';
       return `${k}: ${money(gear.materialPrice(k))}${eventTag}`;
     });
