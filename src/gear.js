@@ -288,9 +288,13 @@ function enchantItem(u, kind, itemIndex, bookIndex) {
     return { ok: true, type: 'durability', restored: item.maxDurability };
   }
   item.enchants = item.enchants || {};
-  item.enchants[book.type] = Math.min(16, (item.enchants[book.type] || 0) + book.level);
+  const current = item.enchants[book.type] || 0;
+  if (current >= 16) {
+    return { error: `This ${item.kind || 'item'} is already at **${book.type} +16** (max level) — it cannot be enchanted further, your **${book.type} book** was not used.` };
+  }
+  item.enchants[book.type] = Math.min(16, current + book.level);
   u.inventory.books.splice(bookIndex, 1);
-  return { ok: true, type: book.type, level: item.enchants[book.type] };
+  return { ok: true, type: book.type, level: item.enchants[book.type], capped: current + book.level > 16 };
 }
 
 function lootBoxReward(u) {
