@@ -961,7 +961,7 @@ commands.open = async (msg) => {
 commands.craft = async (msg, args) => {
   const tier = (args[0] || '').toLowerCase();
   if (!['diamond', 'netherite'].includes(tier)) {
-    return replies.err(msg, 'Usage: `.craft diamond` (300 diamond) or `.craft netherite` (500 netherite)');
+    return replies.err(msg, 'Usage: `.craft diamond` (40 diamond) or `.craft netherite` (80 netherite)');
   }
   const cost = config.craftCost[tier];
   const u = eco.get(msg.author.id);

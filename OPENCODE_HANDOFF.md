@@ -82,7 +82,7 @@ Dot prefix commands, e.g. `.daily`. Added to the user's existing bot. Database c
 - Repair with **own material** (iron axe = 4 iron). Combine two same-tier axes → one full-durability axe, keep higher power.
 - Materials: stone, dirt, sand, gravel, ores, special blocks; sellable via `.sell` / `.sellall`.
 - Diamond (~5%) and netherite (~1.5%) are rare; power improves luck, rarity, and yield.
-- Craft your own axes: `.craft diamond` (300 diamond), `.craft netherite` (500 netherite).
+- Craft your own axes: `.craft diamond` (40 diamond), `.craft netherite` (80 netherite).
 - Rented axes cannot be repaired/combined.
 
 ### Gambling & bank

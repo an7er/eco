@@ -66,7 +66,7 @@ module.exports = {
   axeDurability: { copper: 40, iron: 80, gold: 100, diamond: 140, netherite: 220 },
   rodDurability: { wood: 40, iron: 80, gold: 100, diamond: 140, netherite: 220 },
   repairCost: { copper: 3, iron: 4, gold: 5, diamond: 5, netherite: 6 },
-  craftCost: { diamond: 300, netherite: 500 },
+  craftCost: { diamond: 40, netherite: 80 },
   durabilityBoostAmount: 20,
   durabilityBoostCost: { copper: 2000, iron: 3500, gold: 3500, diamond: 25000, netherite: 40000 },
   weeklyPrize: 95000,
