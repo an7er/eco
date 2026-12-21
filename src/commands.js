@@ -571,7 +571,30 @@ const SHOP_CATEGORIES = [
   { id: 'properties', emoji: '🏢', name: 'Properties', desc: 'Upgradable properties (own up to 8)', types: ['property'] }
 ];
 const SHOP_PAGE_SIZE = 6;
-const SHOP_SELECT_ID = 'shop_category';
+// Every shop component id is bound to the player who opened it, e.g.
+// `shop_category:<userId>`, `shop_page:<userId>:<cat>:<page>`,
+// `shop_back:<userId>`. Other players clicking someone else's shop get a
+// private hint to type `.shop` for their own copy — they never edit it.
+const SHOP_SELECT_PREFIX = 'shop_category:';
+
+function shopSelectId(ownerId) { return SHOP_SELECT_PREFIX + ownerId; }
+function shopOwnedId(prefix, ownerId) { return `${prefix}:${ownerId}`; }
+function shopOwnerOf(cid, prefix) {
+  // Legacy ids created before owner-locking had no `:<userId>` suffix.
+  const rest = String(cid).slice(prefix.length);
+  return rest || null;
+}
+async function shopOwnerGuard(interaction, ownerId) {
+  const uid = interaction.user && interaction.user.id;
+  if (!ownerId || (uid && uid !== ownerId)) {
+    const hint = ownerId
+      ? '🛒 This shop menu belongs to someone else — type `.shop` to open your own.'
+      : '🛒 This shop menu is outdated — type `.shop` to open a fresh one.';
+    await interaction.reply({ content: hint, ephemeral: true }).catch(() => {});
+    return false;
+  }
+  return true;
+}
 
 function shopEntries() {
   return db.getShop().map((item, idx) => ({ item, num: idx + 1 }));
@@ -584,10 +607,10 @@ function shopItemLine({ item, num }) {
   const label = String(item.name).replace(/^(Business|Property|House|Farm|Pet):\s*/, '');
   return `**${num}.** ${label} — **${money(item.price)}**${rate}`;
 }
-function shopSelectRow() {
+function shopSelectRow(ownerId) {
   return new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder()
-      .setCustomId(SHOP_SELECT_ID)
+      .setCustomId(shopSelectId(ownerId))
       .setPlaceholder('🗂️ Choose a category…')
       .addOptions(SHOP_CATEGORIES.map((c, i) => ({
         label: `${i + 1}. ${c.name}`,
@@ -597,7 +620,7 @@ function shopSelectRow() {
       })))
   );
 }
-function shopCategoriesPayload() {
+function shopCategoriesPayload(ownerId) {
   const total = shopEntries().length;
   const lines = SHOP_CATEGORIES.map((c, i) => {
     const n = shopCategoryItems(c).length;
@@ -609,9 +632,9 @@ function shopCategoriesPayload() {
     `Buy anything with \`.buy <name|#>\` — the numbers match the full shop list.`,
     0x5865f2);
   e.setFooter({ text: `Page 1/1 · ${SHOP_CATEGORIES.length} categories · ${total} items` });
-  return { embeds: [e], components: [shopSelectRow()] };
+  return { embeds: [e], components: [shopSelectRow(ownerId)] };
 }
-function shopCategoryPayload(cat, page = 1) {
+function shopCategoryPayload(cat, page = 1, ownerId) {
   const all = shopCategoryItems(cat);
   const pages = Math.max(1, Math.ceil(all.length / SHOP_PAGE_SIZE));
   const p = clamp(parseInt(page, 10) || 1, 1, pages);
@@ -625,21 +648,21 @@ function shopCategoryPayload(cat, page = 1) {
   e.setFooter({ text: `Page ${p}/${pages} · Category ${catIdx + 1}/${SHOP_CATEGORIES.length} · ${all.length} items` });
   const nav = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId(`shop_page:${cat.id}:${p - 1}`)
+      .setCustomId(`shop_page:${ownerId}:${cat.id}:${p - 1}`)
       .setLabel('◀ Previous')
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(p <= 1),
     new ButtonBuilder()
-      .setCustomId(`shop_page:${cat.id}:${p + 1}`)
+      .setCustomId(`shop_page:${ownerId}:${cat.id}:${p + 1}`)
       .setLabel('Next ▶')
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(p >= pages),
     new ButtonBuilder()
-      .setCustomId('shop_back')
+      .setCustomId(shopOwnedId('shop_back', ownerId))
       .setLabel('🗂️ Categories')
       .setStyle(ButtonStyle.Primary)
   );
-  return { embeds: [e], components: [nav, shopSelectRow()] };
+  return { embeds: [e], components: [nav, shopSelectRow(ownerId)] };
 }
 function findShopCategory(raw) {
   const q = String(raw || '').trim().toLowerCase();
@@ -654,9 +677,10 @@ function findShopCategory(raw) {
 }
 
 commands.shop = async (msg, args = []) => {
+  const ownerId = msg.author.id;
   const raw = args.join(' ').trim();
   if (!raw || /^(categories|cats|cat|category|menu|all)$/i.test(raw)) {
-    return msg.reply(shopCategoriesPayload());
+    return msg.reply(shopCategoriesPayload(ownerId));
   }
   // `.shop <category> [page]` — last numeric arg is the page if there are 2+ args
   let catRaw = raw;
@@ -669,35 +693,48 @@ commands.shop = async (msg, args = []) => {
   if (!cat) {
     return replies.err(msg, `Unknown category. Type \`.shop\` to see the category list (or \`.shop <name|#>\`).`);
   }
-  return msg.reply(shopCategoryPayload(cat, page));
+  return msg.reply(shopCategoryPayload(cat, page, ownerId));
 };
 
 // Component handlers (wired in index.js InteractionCreate).
+// Each player's shop is private to them: clicking another player's buttons or
+// dropdown gives an ephemeral hint to open their own `.shop`.
 async function handleShopSelect(interaction) {
-  if (String(interaction.customId || '') !== SHOP_SELECT_ID) return false;
+  const cid = String(interaction.customId || '');
+  if (!cid.startsWith(SHOP_SELECT_PREFIX)) return false;
+  const ownerId = shopOwnerOf(cid, SHOP_SELECT_PREFIX);
+  if (!(await shopOwnerGuard(interaction, ownerId))) return true;
   const catId = (interaction.values && interaction.values[0]) || '';
   const cat = SHOP_CATEGORIES.find(c => c.id === catId);
   if (!cat) {
     await interaction.reply({ content: 'Unknown category — type `.shop` again.', ephemeral: true }).catch(() => {});
     return true;
   }
-  await interaction.update(shopCategoryPayload(cat, 1));
+  await interaction.update(shopCategoryPayload(cat, 1, ownerId));
   return true;
 }
 async function handleShopButton(interaction) {
   const cid = String(interaction.customId || '');
-  if (cid === 'shop_back') {
-    await interaction.update(shopCategoriesPayload());
+  if (cid === 'shop_back' || cid.startsWith('shop_back:')) {
+    const ownerId = cid === 'shop_back' ? null : cid.slice('shop_back:'.length);
+    if (!(await shopOwnerGuard(interaction, ownerId))) return true;
+    await interaction.update(shopCategoriesPayload(ownerId));
     return true;
   }
   if (cid.startsWith('shop_page:')) {
-    const [, catId, pageRaw] = cid.split(':');
+    // `shop_page:<ownerId>:<catId>:<page>` (legacy `shop_page:<catId>:<page>` has no owner -> guarded)
+    const parts = cid.split(':');
+    const hasOwner = parts.length >= 4;
+    const ownerId = hasOwner ? parts[1] : null;
+    if (!(await shopOwnerGuard(interaction, ownerId))) return true;
+    const catId = hasOwner ? parts[2] : parts[1];
+    const pageRaw = hasOwner ? parts[3] : parts[2];
     const cat = SHOP_CATEGORIES.find(c => c.id === catId);
     if (!cat) return true;
-    await interaction.update(shopCategoryPayload(cat, parseInt(pageRaw, 10) || 1));
+    await interaction.update(shopCategoryPayload(cat, parseInt(pageRaw, 10) || 1, ownerId));
     return true;
   }
-  if (cid === SHOP_SELECT_ID) return true; // select handled separately
+  if (cid.startsWith(SHOP_SELECT_PREFIX)) return true; // select handled separately
   return false;
 }
 

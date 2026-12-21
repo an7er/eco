@@ -131,14 +131,14 @@ client.on(Events.MessageCreate, async (message) => {
   } finally {
     if (tracker) {
       if (name === 'shop') {
-        rememberShopMessage(message.channel.id, message, tracker.replies);
+        rememberShopMessage(message.channel.id, message, tracker.replies, message.author.id);
       } else {
         setTimeout(async () => {
           if (name === 'hood' || name === 'basement') {
             // The live basement view keeps editing its own message — only clean the command.
             await message.delete().catch(() => {});
           } else {
-            if (name === 'buy') await clearShopMessages(message.channel.id);
+            if (name === 'buy') await clearShopMessages(message.channel.id, message.author.id);
             await tracker.cleanup().catch(() => {});
           }
         }, 5000).unref();

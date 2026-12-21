@@ -1,5 +1,5 @@
 // Wraps message.reply so we can delete the command and every bot reply later.
-const shopMessages = new Map(); // channelId -> [command message, ...bot replies]
+const shopMessages = new Map(); // `${channelId}:${userId}` -> [command message, ...bot replies]
 
 function trackReplies(message) {
   const replies = [];
@@ -18,14 +18,16 @@ function trackReplies(message) {
   };
 }
 
-function rememberShopMessage(channelId, message, replies) {
-  const existing = shopMessages.get(channelId) || [];
-  shopMessages.set(channelId, [...existing, message, ...replies]);
+function rememberShopMessage(channelId, message, replies, userId) {
+  const key = `${channelId}:${userId || (message.author && message.author.id) || 'unknown'}`;
+  const existing = shopMessages.get(key) || [];
+  shopMessages.set(key, [...existing, message, ...replies]);
 }
 
-async function clearShopMessages(channelId) {
-  const messages = shopMessages.get(channelId) || [];
-  shopMessages.delete(channelId);
+async function clearShopMessages(channelId, userId) {
+  const key = `${channelId}:${userId || 'unknown'}`;
+  const messages = shopMessages.get(key) || [];
+  shopMessages.delete(key);
   for (const message of messages) await message.delete().catch(() => {});
   return messages.length;
 }
