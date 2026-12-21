@@ -1038,23 +1038,58 @@ commands.upgrade = async (msg, args) => {
 
 commands.enchant = async (msg, args) => {
   const kind = (args[0] || '').toLowerCase();
-  if (!['axe', 'rod'].includes(kind)) return replies.err(msg, 'Usage: `.enchant axe|rod item book`');
+  const bookHelp = 'Usage: `.enchant axe|rod [item] <luck|durability|power|critical|book#>` — e.g. `.enchant axe netherite power book`, `.enchant axe power`, `.enchant rod 0 2`';
+  if (!['axe', 'rod'].includes(kind)) return replies.err(msg, bookHelp);
   const u = eco.get(msg.author.id);
   const list = u.inventory[kind + 's'];
-  let itemIdx, bookRaw;
-  if (args.length === 2 && !/^\d+$/.test(args[1])) {
-    itemIdx = list.findIndex(x => x.id === u.gear[kind]);
-    bookRaw = args[1];
-  } else {
-    itemIdx = findItemIndex(list, args[1]);
-    bookRaw = args.slice(2).join(' ').trim();
-  }
-  if (itemIdx < 0) return replies.err(msg, 'Item not found. Check `.inventory` or equip one first.');
   const books = u.inventory.books;
-  const bookIdx = /^\d+$/.test(bookRaw)
-    ? parseInt(bookRaw)
-    : books.findIndex(b => b.type === bookRaw.toLowerCase() || b.type.includes(bookRaw.toLowerCase()));
-  if (bookIdx < 0 || !books[bookIdx]) return replies.err(msg, 'Book not found. Check `.inventory`.');
+  const BOOK_TYPES = ['luck', 'durability', 'power', 'critical'];
+  const filler = new Set(['book', 'books', 'enchant', 'enchanted', 'enchantment', 'of', 'the']);
+  // Tokens after `axe|rod`. Accept natural phrasing like
+  // `.enchant axe netherite power book` or `.enchant axe power` (equipped item).
+  const tokens = args.slice(1).map(t => String(t).toLowerCase().replace(/^[^a-z0-9+]+|[^a-z0-9+]+$/g, '')).filter(Boolean);
+  let bookType = null;
+  let bookNum = null;
+  const rest = [];
+  let numericTokens = [];
+  for (const t of tokens) {
+    if (BOOK_TYPES.includes(t)) { if (!bookType) bookType = t; continue; }
+    if (/^\d+$/.test(t)) { numericTokens.push(t); continue; }
+    if (filler.has(t) || /^\+\d+$/.test(t)) continue;
+    rest.push(t);
+  }
+  let itemRaw = rest.join(' ').trim();
+  let itemIdx;
+  if (bookType) {
+    // Remaining tokens are the item query (empty -> equipped item).
+    itemRaw = rest.join(' ').trim();
+    itemIdx = itemRaw ? findItemIndex(list, itemRaw) : list.findIndex(x => x.id === u.gear[kind]);
+  } else {
+    // No book type word: allow `.enchant axe netherite 1` (item + book #),
+    // `.enchant axe 0 1` (item # + book #), or `.enchant axe 1` (equipped + book #).
+    if (numericTokens.length >= 1 && (rest.length >= 1 || numericTokens.length >= 2)) {
+      bookNum = parseInt(numericTokens[numericTokens.length - 1], 10);
+      const numsBefore = numericTokens.slice(0, -1);
+      itemRaw = [...rest, ...numsBefore].join(' ').trim();
+      itemIdx = findItemIndex(list, itemRaw);
+    } else if (numericTokens.length === 1 && rest.length === 0) {
+      bookNum = parseInt(numericTokens[0], 10);
+      itemIdx = list.findIndex(x => x.id === u.gear[kind]);
+    } else {
+      itemRaw = tokens.join(' ').trim();
+      itemIdx = itemRaw ? findItemIndex(list, itemRaw) : list.findIndex(x => x.id === u.gear[kind]);
+    }
+  }
+  if (itemIdx < 0) return replies.err(msg, `Item not found. Check \`.inventory\` or equip one first.\n${bookHelp}`);
+  let bookIdx = -1;
+  if (bookType) bookIdx = books.findIndex(b => b.type === bookType);
+  else if (bookNum !== null && Number.isFinite(bookNum)) bookIdx = bookNum;
+  if (bookIdx < 0 || !books[bookIdx]) {
+    const have = books.length
+      ? [...new Set(books.map(b => `${b.type} book`))].join(', ')
+      : 'none';
+    return replies.err(msg, `Book not found${bookType ? ` — you have no **${bookType} book**` : ''}. Your books: ${have}.\n${bookHelp}`);
+  }
   const res = gear.enchantItem(u, kind, itemIdx, bookIdx);
   if (res.error) return replies.err(msg, res.error);
   eco.save(u);

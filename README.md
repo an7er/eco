@@ -66,7 +66,7 @@ SQLite database is created automatically at `./data/economy.db`.
 
 **Shop:** `.shop [category|#]` (category pages: 🎁 Loot & Keys · ⛏️ Axes · 🎣 Fishing Rods · 📚 Enchant Books · 🛡️ Protection & Perks · 🏪 Businesses · 🐾 Pets · 🏠 Houses · 🌾 Farms · 🏢 Properties, each as its own embed with numbered items, prices, a category dropdown and ◀ Previous / Next ▶ page buttons) `.buy name|number` `.craft diamond|netherite` `.sell material amt` `.sellall` `.inventory` `.buyrole @role` `.open`
 
-**Gear:** `.equip axe|rod name|#` `.repair name|#` `.combine # #` `.upgrade axe|rod name|#` `.enchant kind item book` `.inventory`/`.inv`
+**Gear:** `.equip axe|rod name|#` `.repair name|#` `.combine # #` `.upgrade axe|rod name|#` `.enchant axe|rod [item] luck|durability|power|critical` (also accepts phrasing like `.enchant axe netherite power book`, `.enchant axe power` for the equipped item, or book indices `.enchant axe 0 2`) `.inventory`/`.inv`
 
 **Grow House:** `.grow` `.hood` `.hideout` `.products` `.plant name [n]` `.plots` `.harvest` `.stock` `.sellstock name|all [qty]` `.orders` `.serve #` `.cosmetics` `.buycosmetic id|#` `.equipcos id|#` `.design` `.routes` `.dispatch name|#` `.deliveries` `.crew` `.recruit` `.train #` `.fronts` `.buyfront name|#` `.upgradefront name|#` `.collectfronts` `.heat` `.notices` `.coop` `.glb` `.slb` `.soldlb` `.levellb` `.pass`
 **Passive:** `.income` `.collect` `.properties` `.buyproperty name|#` `.sellproperty name|#` `.upgrade business|pet|house|farm` `.upgrade property name|#` `.title text` `.nickname text` `.gift @user amt` `.give @user money|material|item amt`
