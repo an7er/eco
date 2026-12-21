@@ -1,6 +1,7 @@
 // Grow House — HazeHouse tycoon commands integrated into the economy bot.
 // Coins are the player's economy wallet (`.balance`); all names/values are
 // fictional and everything is abstract game math (timers, coins, XP, DB rows).
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const eco = require('./economy');
 const S = require('./grow-store');
 const C = require('./grow-content');
@@ -134,7 +135,7 @@ commands.grow = async (msg) => {
     ...plotTimerLines(p, Date.now()),
     '',
     '**Grow & sell:** `.products` `.plant <product> [n]` `.plots` `.harvest` `.stock` `.sellstock <product|all> [qty]`',
-    '**Basement (live, updates every second):** `.hood` `.hood stop` · **Hideout card:** `.hideout` · **Hideout:** `.design` `.cosmetics` `.buycosmetic <id|#>` `.equipcos <id|#>`',
+    '**Basement (🔄 Refresh button):** `.hood` · **Hideout card:** `.hideout` · **Hideout:** `.design` `.cosmetics` `.buycosmetic <id|#>` `.equipcos <id|#>`',
     '**Routes:** `.routes` `.dispatch <route|#>` `.deliveries`',
     '**Crew:** `.crew` `.recruit` `.train <#>`',
     '**Fronts:** `.fronts` `.buyfront <name|#>` `.upgradefront <name|#>` `.collectfronts`',
@@ -152,19 +153,16 @@ commands.hideout = async (msg) => {
   const { p, name } = resolveProfile(msg);
   G.syncHeat(p);
   S.saveProfile(p);
-  const e = baseEmbed('🏠 Grow House — Hideout', `**${name}** · Level ${p.level} · Wallet ${money(p.coins)} · Heat ${Math.round(p.heat)}/100\n` + plotTimerLines(p, Date.now()).join('\n') + '\n\nEquip cosmetics with `.cosmetics` / `.buycosmetic <id|#>` · `.design` for bonuses · `.hood` for the live basement.', 0x2ecc71);
+  const e = baseEmbed('🏠 Grow House — Hideout', `**${name}** · Level ${p.level} · Wallet ${money(p.coins)} · Heat ${Math.round(p.heat)}/100\n` + plotTimerLines(p, Date.now()).join('\n') + '\n\nEquip cosmetics with `.cosmetics` / `.buycosmetic <id|#>` · `.design` for bonuses · `.hood` for the basement view.', 0x2ecc71);
   e.setImage('attachment://grow-house.png');
   return msg.reply({ embeds: [e], files: [renderCardFile(p, name)] });
 };
 commands.card = commands.hideout;
 
-// ---------- Live basement view (`.hood`) ----------
-// Posts the basement card + a dashboard, then edits the same message every
-// second: plant timers tick down, heat decays, fronts/routes/orders count down
-// and the basement picture is re-rendered. Auto-stops after N minutes (default
-// 5, max 15) or with `.hood stop`.
-const hoodViews = new Map(); // `${channelId}:${userId}` -> { stop(finalize) }
-
+// ---------- Basement view (`.hood`) ----------
+// Posts the basement card + a snapshot dashboard. Nothing refreshes on its own:
+// the message carries a 🔄 Refresh button — pressing it rebuilds the snapshot
+// from the game database (plant timers, heat, fronts, routes, orders, wallet).
 function fmtTick(ms) {
   const s = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
@@ -178,13 +176,11 @@ function liveProfile(userId) {
   if (!row) return null;
   const p = S.getProfile(row.profile_id);
   if (!p) return null;
-  G.syncHeat(p); // display-only decay; next real command saves it
+  G.syncHeat(p);
   return p;
 }
 
-function hoodPayload(p, name, now, opts = {}) {
-  const ended = !!opts.ended;
-  const remainingMs = opts.remainingMs || 0;
+function hoodPayload(p, name, ownerId, now) {
   const ticks = plotTicks(p, now);
   const counts = { growing: 0, ready: 0, empty: 0 };
   for (const s of ticks.plotStates) counts[s] = (counts[s] || 0) + 1;
@@ -222,7 +218,8 @@ function hoodPayload(p, name, now, opts = {}) {
   const orderLines = orderRows.slice(0, 3).map((o, i) => {
     const pr = G.productById(o.product_id);
     const have = stock[o.product_id] || 0;
-    return `**${i + 1}.** ${o.customer} wants ${pr ? pr.emoji + ' ' + pr.name : o.product_id} ×${o.qty} at **×${o.mult}** — **${fmtTick(o.expires_at - now)}** left · you have ${have}${have >= o.qty ? ` · \`.serve ${i + 1}\`` : ''}`;
+    const left = o.expires_at - now;
+    return `**${i + 1}.** ${o.customer} wants ${pr ? pr.emoji + ' ' + pr.name : o.product_id} ×${o.qty} at **×${o.mult}** — **${left > 0 ? fmtTick(left) + ' left' : 'expired'}** · you have ${have}${have >= o.qty && left > 0 ? ` · \`.serve ${i + 1}\`` : ''}`;
   });
   if (!orderLines.length) orderLines.push('no buyers yet — `.orders`');
 
@@ -236,6 +233,7 @@ function hoodPayload(p, name, now, opts = {}) {
 
   const heat = p.heat;
   const raid = G.raidChance(p);
+  const sec = Math.floor(now / 1000);
   const desc = [
     `**${name}** · Level ${p.level} (${p.xp}/${G.xpForLevel(p.level)} XP) · Wallet **${money(p.coins)}** · ${p.coop ? '🤝 CO-OP' : 'SOLO'}`,
     `🔥 Heat **${heat.toFixed(1)}/100** · raid chance ${raid > 0 ? pct(raid) : '0% (safe under 55)'} · decays 0.65/min · Net worth ${money(G.netWorth(p))}`,
@@ -258,93 +256,64 @@ function hoodPayload(p, name, now, opts = {}) {
     `👥 **CREW** — ${(p.crew || []).length}/${C.MAX_CREW}`,
     crewLine,
     '',
-    ended
-      ? '⚫ **Live view ended** — type `.hood` to reopen the basement.'
-      : `🔴 **LIVE** — refreshes every second · auto-stops in **${fmtTick(remainingMs)}** · \`.hood stop\` closes it now`
+    `🔄 **Snapshot** taken <t:${sec}:t> (<t:${sec}:R>) — press **Refresh** below to update the timers, heat, fronts, routes and orders.`
   ].join('\n');
 
-  const vm = cardView(p, name, ended ? 'VIEW ENDED - .HOOD TO REOPEN' : `LIVE - EVERY SEC - ${fmtTick(remainingMs).toUpperCase()} LEFT`);
-  vm.live = !ended;
-  const e = baseEmbed('🕳️ The Basement — Live', desc, 0xd98a4a);
+  const vm = cardView(p, name, 'SNAPSHOT - PRESS REFRESH TO UPDATE');
+  const e = baseEmbed('🕳️ The Basement', desc, 0xd98a4a);
   e.setImage('attachment://basement.png');
-  return { embeds: [e], files: [{ attachment: card.renderBasement(vm), name: 'basement.png' }] };
-}
-
-function startHoodLoop(key, message, userId, name, durationMs) {
-  let stopped = false;
-  let timer = null;
-  const deadline = Date.now() + durationMs;
-  const view = {
-    stop(finalize = false) {
-      if (stopped) return;
-      stopped = true;
-      if (timer) clearTimeout(timer);
-      if (hoodViews.get(key) === view) hoodViews.delete(key);
-      if (finalize) {
-        const p = liveProfile(userId);
-        if (p) message.edit(hoodPayload(p, name, Date.now(), { ended: true })).catch(() => {});
-      }
-    }
-  };
-  hoodViews.set(key, view);
-  let errors = 0;
-  const schedule = () => {
-    if (stopped) return;
-    timer = setTimeout(tick, 1000);
-    if (timer.unref) timer.unref();
-  };
-  const finish = async () => {
-    view.stop(false);
-    const p = liveProfile(userId);
-    if (!p) return;
-    await message.edit(hoodPayload(p, name, Date.now(), { ended: true })).catch(() => {});
-  };
-  const tick = async () => {
-    if (stopped) return;
-    const now = Date.now();
-    if (now >= deadline) { await finish(); return; }
-    const p = liveProfile(userId);
-    if (!p) { view.stop(false); return; }
-    try {
-      try { G.ensureOrders(p, now); } catch (e) { /* orders are refreshed by the next .orders */ }
-      await message.edit(hoodPayload(p, name, now, { remainingMs: deadline - now, ended: false }));
-      errors = 0;
-    } catch (err) {
-      const gone = err && (err.code === 10008 || err.status === 404);
-      if (gone) { view.stop(false); return; }
-      errors++;
-      if (errors === 1) console.error('[hood] live edit failed:', err && err.message ? err.message : err);
-    }
-    if (stopped) return;
-    if (Date.now() >= deadline) { await finish(); return; }
-    schedule();
-  };
-  schedule();
-  return view;
+  e.setFooter({ text: 'Not auto-refreshing — press 🔄 Refresh to update · .hood opens a new view' });
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`hood_refresh:${ownerId}`)
+      .setLabel('Refresh')
+      .setEmoji('🔄')
+      .setStyle(ButtonStyle.Secondary)
+  );
+  return { embeds: [e], files: [{ attachment: card.renderBasement(vm), name: 'basement.png' }], components: [row] };
 }
 
 commands.hood = async (msg, args) => {
   const { p, name } = resolveProfile(msg);
-  const channelId = msg.channel ? msg.channel.id : '';
-  const key = `${channelId}:${msg.author.id}`;
-  const sub = String(args[0] || '').toLowerCase();
+  const sub = String((args && args[0]) || '').toLowerCase();
   if (sub === 'stop' || sub === 'close' || sub === 'off' || sub === 'end') {
-    const active = hoodViews.get(key);
-    if (!active) return replies.ok(msg, 'No live basement view is running here.');
-    active.stop(true);
-    return replies.ok(msg, '🛑 Live basement view closed.');
+    return replies.ok(msg, 'The basement no longer refreshes on its own — use the 🔄 **Refresh** button under the basement message, or type `.hood` for a new view.');
   }
-  const prev = hoodViews.get(key);
-  if (prev) prev.stop(true);
   G.syncHeat(p);
-  G.ensureOrders(p);
+  try { G.ensureOrders(p); } catch (e) { /* refreshed by .orders */ }
   S.saveProfile(p);
-  const mins = clamp(parseInt(args[0], 10) || 5, 1, 15);
-  const sent = await msg.reply(hoodPayload(p, name, Date.now(), { remainingMs: mins * 60000 }));
-  if (sent && typeof sent.edit === 'function') startHoodLoop(key, sent, msg.author.id, name, mins * 60000);
-  return sent;
+  return msg.reply(hoodPayload(p, name, msg.author.id, Date.now()));
 };
 commands.basement = commands.hood;
+
+// 🔄 Refresh button handler (wired in index.js InteractionCreate).
+async function handleHoodButton(interaction) {
+  const cid = String(interaction.customId || '');
+  if (!cid.startsWith('hood_refresh:')) return false;
+  const ownerId = cid.slice('hood_refresh:'.length);
+  if (String(interaction.user && interaction.user.id) !== String(ownerId)) {
+    await interaction.reply({ content: 'This basement belongs to someone else — type `.hood` to open your own.', ephemeral: true }).catch(() => {});
+    return true;
+  }
+  const row = S.playerOf(ownerId);
+  const p = row ? S.getProfile(row.profile_id) : null;
+  if (!p) {
+    await interaction.reply({ content: 'No operation found — type `.hood` to open your basement.', ephemeral: true }).catch(() => {});
+    return true;
+  }
+  G.syncHeat(p);
+  try { G.ensureOrders(p); } catch (e) { /* refreshed by .orders */ }
+  S.saveProfile(p);
+  const name = (interaction.user && interaction.user.username) || 'player';
+  const payload = hoodPayload(p, name, ownerId, Date.now());
+  try {
+    await interaction.update(payload);
+  } catch (err) {
+    try { await interaction.editReply(payload); } catch (e2) { console.error('[hood] refresh failed:', err && err.message ? err.message : err); }
+  }
+  return true;
+}
+
 
 // ---------- 1. Grow & sell ----------
 commands.products = async (msg, args) => {
@@ -405,7 +374,7 @@ commands.plots = async (msg) => {
     if (ready) return `**Slot ${pl.slot + 1}:** ${pname} — ✅ **READY** · ran ${fmtTick(total)} · \`.harvest\``;
     return `**Slot ${pl.slot + 1}:** ${pname} — ⏳ ran ${fmtTick(elapsed)} / ${fmtTick(total)} · \`${bar(elapsed / total, 1, 10)}\` ${Math.floor((elapsed / total) * 100)}% · **${fmtTick(left)}** left`;
   });
-  return replies.embed(msg, baseEmbed('🪴 Grow Plots', lines.join('\n') + `\n\nPlots: ${plots.length}/${G.maxPlots(p)} · \`.harvest\` when ready · \`.hood\` for the live basement view.`, 0x2ecc71));
+  return replies.embed(msg, baseEmbed('🪴 Grow Plots', lines.join('\n') + `\n\nPlots: ${plots.length}/${G.maxPlots(p)} · \`.harvest\` when ready · \`.hood\` for the basement view.`, 0x2ecc71));
 };
 
 commands.harvest = async (msg) => {
@@ -880,4 +849,4 @@ commands.guide = async (msg, args) => {
 commands.tutorial = commands.guide;
 commands.howto = commands.guide;
 
-module.exports = { commands };
+module.exports = { commands, handleHoodButton };

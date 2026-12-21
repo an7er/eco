@@ -3,7 +3,8 @@
 //  • renderHideout(vm)  — the hideout card (`.grow`, `.hideout`, `.design`): isometric
 //    room that reflects equipped cosmetics, grow plots and crew.
 //  • renderBasement(vm) — the basement card (`.hood`): concrete basement with boiler,
-//    stock shelves, plants with growth progress bars, crew, hatch light and live HUD.
+//    stock shelves, plants with growth progress bars and timers, crew and HUD.
+//    It is a snapshot — the Discord message's Refresh button rebuilds it.
 const zlib = require('zlib');
 
 // ---------- colours ----------
@@ -797,12 +798,6 @@ function renderBasement(vm) {
   const plotsLabel = `PLOTS ${vm.plots || 0}/8`;
   cv.roundRect(px + pw - 7 - cv.measure(plotsLabel) - 10, py + 7, cv.measure(plotsLabel) + 10, 13, tagBg, 3, 0.82);
   cv.text(plotsLabel, px + pw - 7 - cv.measure(plotsLabel) - 5, py + 10, hex('#8ef5b0'), 1);
-  if (vm.live) {
-    const lw = 36, lx0 = px + 7 + 62 + 3 + (vm.coop ? 47 : 0);
-    cv.roundRect(lx0, py + 7, lw, 13, hex('#2a0f0c'), 3, 0.9);
-    cv.disc(lx0 + 7, py + 13, 2, hex('#ff5a4f'));
-    cv.text('LIVE', lx0 + 13, py + 10, hex('#ff9a8a'), 1);
-  }
 
   // footer
   const fy = 226;
@@ -812,7 +807,7 @@ function renderBasement(vm) {
   const empty = states.filter(s => s === 'empty').length;
   cv.text(`GROWING ${growing}  READY ${ready}  EMPTY ${empty}  FRONTS ${vm.fronts || 0}/7`, 16, fy, hex('#9a8f83'), 1);
   cv.textRight(vm.title ? vm.title.toUpperCase().slice(0, 16) : 'NIGHT SHIFT', 386, fy, hex('#6a5f55'), 1);
-  const hint = vm.viewHint || 'LIVE TIMERS - .HOOD TO REFRESH';
+  const hint = vm.viewHint || 'SNAPSHOT - PRESS REFRESH TO UPDATE';
   cv.textCenter(hint, 200, 238, hex('#7a6c5e'), 1);
 
   return encodePNG(cv, 2);

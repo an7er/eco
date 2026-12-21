@@ -156,6 +156,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
       console.error('Game button failed:', err);
       await interaction.reply({ content: 'Game action failed.', ephemeral: true }).catch(() => {});
     }
+  } else if (interaction.customId.startsWith('hood_refresh:')) {
+    // 🔄 Refresh button under the `.hood` basement snapshot.
+    try {
+      await grow.handleHoodButton(interaction);
+    } catch (err) {
+      console.error('Hood refresh button failed:', err);
+      await interaction.reply({ content: 'Refresh failed — type `.hood` for a new basement view.', ephemeral: true }).catch(() => {});
+    }
   } else if (interaction.customId.startsWith('timing_')) {
     // Stale/old minigame buttons (or another player's click): acknowledge silently
     // and remove the button so it can't be clicked again.

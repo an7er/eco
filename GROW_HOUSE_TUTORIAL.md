@@ -24,7 +24,7 @@ New players start with **0$**. The game gives you a free route, and the regular 
 | 1 | `.grow` | Opens your operation and posts your pixel-art hideout card (every plot shows a countdown + progress bar) |
 | 2 | `.plant green leaf` | Plants on all free plots (1 at Lv 1) — 10$ per plot, ready in **2 min** |
 | 3 | `.plots` | Shows each slot's timers: ran / total, progress bar, time left (⏳ → ✅ READY) |
-| 4 | `.hood` | **Live basement view** — picture + dashboard edited every second (see §2.11) |
+| 4 | `.hood` | **Basement view** — picture + dashboard snapshot with a **🔄 Refresh button** you click to update (see §2.11) |
 | 5 | `.harvest` | Adds 2–4 Green Leaf to stock, gives mastery XP + pass XP |
 | 6 | `.sellstock all` | Sells at 12$/unit → **24–48$**, gives level XP + heat |
 | 7 | `.orders` → `.serve 1` | If a buyer wants your stock: ×1.15–×1.90 price and more XP |
@@ -189,18 +189,18 @@ All 7 at Lv 5 = **128,160$/h**, and a full 14h collection = **1,794,240$**.
 - **Premium track:** `.pass premium` costs 25,000$ → 1,000$ at T1, +400$ per tier → 8,600$ at T20. Total **96,000$** (net +71,000$) plus cosmetic titles at tiers 5, 10, 15, 20: **Haze Runner → Neon Baron → Shadow Tycoon → Eclipse Kingpin**. The highest unlocked title is applied automatically.
 - `.pass claim` collects every reached tier on both tracks.
 
-### 2.11 Live basement view & plant timers (`.hood`)
+### 2.11 Basement view & plant timers (`.hood`)
 
 - **Plant timers everywhere:** on the **hideout card** each growing pot shows a countdown pill (`M:SS`, or `1H35` over an hour) above a progress bar, and `OK` when ready. `.plots`, `.grow` and `.hideout` print the full line for every slot: how long it has been running (`ran 1m 48s / 4m 0s`), a 10-block progress bar + %, and how much time is left (`2m 12s left`) — or `✅ READY`.
-- **`.hood [minutes]`** (alias `.basement`) posts the **basement card** — a pixel-art concrete basement (boiler, pipes, stock shelves with jars reflecting your stock, hatch light, crew, plants with live countdown pills + growth bars, `LIVE` badge) — plus a dashboard under it:
+- **`.hood`** (alias `.basement`) posts the **basement card** — a pixel-art concrete basement (boiler, pipes, stock shelves with jars reflecting your stock, hatch light, crew, plants with countdown pills + growth bars) — plus a dashboard under it:
   - 🪴 every plot: ran / total / bar / time left (or READY / empty)
   - 📦 stock quantity, value and items
   - 🏪 fronts: level, ready amount vs cap, $/h and time until the cap
   - 🚚 couriers: time left on each run (or READY)
   - 🧾 orders: time left and whether you have enough stock to `.serve`
   - 👥 crew, 🔥 heat with raid chance, wallet and net worth
-- **Updated every second:** the bot keeps editing that same message once per second — countdowns tick down, heat decays, fronts/routes/orders count down, and the basement picture is re-rendered with the new timer pills and bars. It runs for **5 minutes** by default (`1`–`15` with `.hood 3`), then a final edit marks it ended (`.hood` reopens it). `.hood stop` closes it immediately; running `.hood` again replaces your previous live view.
-- Routing, fronts, planting, etc. still work normally while a view is live — the next tick picks up your new state. In the auto-cleanup channel the command message is removed but the live basement message stays.
+- **Refresh button, not auto-refresh:** the basement is a **snapshot** taken when you run `.hood` (the embed shows "Snapshot taken …" and the card footer says "press refresh to update"). Under the message there is a **🔄 Refresh** button — click it whenever you want a fresh snapshot: plant timers, heat, fronts, routes, orders, wallet and the basement picture are all rebuilt from the live game data. Nothing changes on its own between clicks, so the message only updates when you press the button (Discord also limits how often a message can be edited, so on-demand refreshing is reliable).
+- Only the player who opened the basement can press its Refresh button; anyone else gets a private "This basement belongs to someone else — type `.hood` to open your own." hint. Typing `.hood` again posts a new basement view. In the auto-cleanup channel the command message is removed but the basement message stays so the button keeps working.
 
 ---
 
@@ -293,7 +293,7 @@ After that the monthly season pass keeps resetting (claim it every month), the l
 | What | Command |
 | --- | --- |
 | Hub / hideout card | `.grow` (`.operation`, `.op`) · `.hideout` / `.card` |
-| Live basement (updates every second) | `.hood [1-15]` (`.basement`) · `.hood stop` |
+| Basement view (🔄 Refresh button) | `.hood` (`.basement`) |
 | Guide | `.guide [1-8]` (`.tutorial`, `.howto`) |
 | Products | `.products [1\|2]` |
 | Plant / plots / harvest | `.plant <product> [n]` · `.plots` · `.harvest` |
@@ -322,5 +322,6 @@ Economy commands (`.balance`, `.daily`, `.work`, `.beg`, `.bank`, `.sell`, `.sho
 - **Why did `.serve` fail?** The buyer wants more of that product than you hold — check `.stock` or serve another order.
 - **Why did `.plant` fail?** Unknown/locked product, all plots busy, or not enough money.
 - **`.daily` / `.streak`?** Those are the economy bot's rewards; the Grow House pass is `.pass` and is fed by gameplay.
-- **Why did the basement stop updating?** `.hood` runs for 5 minutes by default (`.hood 1`–`.hood 15`), ends early with `.hood stop`, and a bot restart ends live timers — type `.hood` again to reopen it.
+- **Why don't the timers on `.hood` move on their own?** It is an on-demand snapshot (no auto-refresh): click the **🔄 Refresh** button under the basement message to rebuild the timers, heat, fronts, routes, orders and picture. Use `.plots` for plain text timers any time.
+- **Why can't I press someone else's Refresh button?** Only the player who ran `.hood` can refresh that view; run `.hood` yourself to open your own basement.
 - **Is any of this real?** No — everything is fictional names, timers and numbers. No real-world instructions of any kind.
