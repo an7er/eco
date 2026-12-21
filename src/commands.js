@@ -87,11 +87,25 @@ commands.balance = async (msg, args = []) => {
   const targetId = mentioned || msg.author.id;
   const u = eco.get(targetId);
   const who = mentioned ? `\n**Player:** <@${targetId}>` : '';
-  replies.embed(msg, baseEmbed('💰 Balance',
-    `${who}**Cash:** ${money(u.cash)}\n**Bank:** ${money(u.bank)}\n**Net worth:** ${money(eco.netWorth(u))}` +
+  const net = eco.netWorth(u);
+  const propList = income.propertiesOf(u);
+  const propWorth = propList.reduce((s, p) => s + Math.max(0, Math.floor((p.invested || 0) * income.PROPERTY_REFUND)), 0);
+  let passiveWorth = 0;
+  for (const k of income.SLOT_KEYS) {
+    if (!u[k]) continue;
+    const e = income.normalize(u[k]);
+    if (e) passiveWorth += Math.max(0, Math.floor(e.invested || 0));
+  }
+  const passiveCount = income.SLOT_KEYS.filter(k => u[k]).length;
+  const desc = `${who}💰 **Profile**\n` +
+    `**Cash:** ${money(u.cash)}\n` +
+    `**Bank:** ${money(u.bank)}\n` +
+    `**Net worth:** ${money(net)}\n` +
+    `**Properties:** ${propList.length} (worth ${money(propWorth)})\n` +
+    `**Passive income:** ${passiveCount} (worth ${money(passiveWorth)})` +
     `${u.title ? `\n**Title:** ${u.title}` : ''}` +
-    `${(u.cooldowns.bankProtectUntil || 0) > Date.now() ? `\n🛡️ Bank protected: **${fmtDuration(u.cooldowns.bankProtectUntil - Date.now())}**` : ''}`,
-    0x23a55a));
+    `${(u.cooldowns.bankProtectUntil || 0) > Date.now() ? `\n🛡️ Bank protected: **${fmtDuration(u.cooldowns.bankProtectUntil - Date.now())}**` : ''}`;
+  replies.embed(msg, baseEmbed('💰 Profile', desc, 0x23a55a));
 };
 commands.bal = commands.balance;
 

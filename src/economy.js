@@ -1,6 +1,7 @@
 const config = require('./config');
 const db = require('./db');
 const { money } = require('./utils');
+const income = require('./income');
 
 function get(id) { return db.getUser(id); }
 function save(u) { db.saveUser(u); }
@@ -188,7 +189,21 @@ function setCooldown(u, key) {
   u.cooldowns[key] = Date.now();
 }
 
-function netWorth(u) { return u.cash + u.bank; }
+// Total asset value of owned properties (sell-back refund) and passive
+// income items (their invested total).
+function assetWorth(u) {
+  let total = 0;
+  for (const key of income.SLOT_KEYS) {
+    if (!u[key]) continue;
+    const e = income.normalize(u[key]);
+    if (e) total += Math.max(0, Math.floor(e.invested || 0));
+  }
+  for (const p of income.propertiesOf(u)) {
+    total += Math.max(0, Math.floor((p.invested || 0) * income.PROPERTY_REFUND));
+  }
+  return total;
+}
+function netWorth(u) { return u.cash + u.bank + assetWorth(u); }
 
 function leaderboard(limit = 10, weekly = false) {
   if (weekly) {
