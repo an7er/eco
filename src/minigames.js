@@ -3,10 +3,24 @@ const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('
 const WIDTH = 14;
 const SWEET_START = 5;
 const SWEET_END = 8;
-const STEP_MS = 220;
+// One bar cell per STEP_MS. The position is derived from the clock (not from
+// how fast Discord answers edits), so the bar never drifts or stalls when an
+// edit takes long. STEP_MS also stays under Discord's message-edit rate limit
+// (~2 edits/sec), which is what used to cause 1-2s freezes mid-animation.
+const STEP_MS = 450;
 const DURATION_MS = 6000;
+const POLL_MS = 50;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const combos = new Map();
+
+// Position on the bouncing bar for a given elapsed time since start.
+function positionAt(elapsed) {
+  const steps = Math.floor(Math.max(0, elapsed) / STEP_MS);
+  const span = WIDTH - 1;
+  const period = span * 2;
+  const phase = steps % period;
+  return phase <= span ? phase : period - phase;
+}
 
 const flavors = [
   'Nice timing!',
@@ -51,7 +65,6 @@ function gameEmbed(title, description, color, pos, seconds, combo, result) {
 
 async function runTiming(interaction, { title, description, color = 0xf0b232, onResult }) {
   let pos = 0;
-  let dir = 1;
   let stopped = false;
   const userId = interaction.user.id;
   const key = `${userId}:${title}`;
@@ -70,24 +83,28 @@ async function runTiming(interaction, { title, description, color = 0xf0b232, on
     fetchReply: true
   });
 
+  // Clock-driven animation: at most one edit in flight, frames skipped (never
+  // queued) if Discord is slow, and the next frame renders the current clock
+  // position. No await-chained sleeps, so no stop/resume hiccups.
+  let lastSentPos = pos;
+  let inFlight = null;
+  let editFailed = false;
   const ticker = (async () => {
     while (!stopped) {
-      await sleep(STEP_MS);
-      if (stopped) break;
-      pos += dir;
-      if (pos >= WIDTH - 1) dir = -1;
-      if (pos <= 0) dir = 1;
-      try {
-        await reply.edit({
-          embeds: [gameEmbed(
-            title, description, color, pos,
-            Math.max(0, (DURATION_MS - (Date.now() - started)) / 1000), combo, null
-          )]
-        });
-      } catch {
-        break;
+      const now = Date.now();
+      const elapsed = now - started;
+      if (elapsed >= DURATION_MS) break;
+      const targetPos = positionAt(elapsed);
+      if (!inFlight && !editFailed && targetPos !== lastSentPos) {
+        lastSentPos = targetPos;
+        const remainingSec = Math.max(0, (DURATION_MS - elapsed) / 1000);
+        inFlight = reply.edit({
+          embeds: [gameEmbed(title, description, color, targetPos, remainingSec, combo, null)]
+        }).catch(() => { editFailed = true; }).finally(() => { inFlight = null; });
       }
+      await sleep(POLL_MS);
     }
+    if (inFlight) await inFlight.catch(() => {});
   })();
 
   let perfect = false;
@@ -97,9 +114,11 @@ async function runTiming(interaction, { title, description, color = 0xf0b232, on
       filter: i => i.customId === customId && i.user.id === userId,
       time: DURATION_MS
     });
-    await collected.deferUpdate().catch(() => {});
+    const clickedAt = Date.now();
     stopped = true;
     await ticker.catch(() => {});
+    await collected.deferUpdate().catch(() => {});
+    pos = positionAt(clickedAt - started);
     perfect = pos >= SWEET_START && pos <= SWEET_END;
     const nextCombo = perfect ? combo + 1 : 0;
     combos.set(key, nextCombo);
@@ -124,6 +143,7 @@ async function runTiming(interaction, { title, description, color = 0xf0b232, on
     stopped = true;
     await ticker.catch(() => {});
     combos.set(key, 0);
+    pos = positionAt(DURATION_MS);
     result = {
       title: '⌛ TOO SLOW!',
       text: '🪙 Smaller reward — no money lost. Try again!',
@@ -139,4 +159,4 @@ async function runTiming(interaction, { title, description, color = 0xf0b232, on
   if (onResult) await onResult(perfect);
 }
 
-module.exports = { runTiming };
+module.exports = { runTiming, positionAt, STEP_MS, DURATION_MS, WIDTH, SWEET_START, SWEET_END };
