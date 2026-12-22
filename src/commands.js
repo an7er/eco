@@ -139,11 +139,19 @@ commands.balance = async (msg, args = []) => {
 
   const payload = { embeds: [embed] };
   try {
+    // Animated pixel-art night island banner (GIF89a); static PNG if GIF encoding ever fails.
     const banner = profileCard.renderProfileBanner();
-    embed.setImage('attachment://profile-banner.png');
-    payload.files = [new AttachmentBuilder(banner, { name: 'profile-banner.png' })];
+    embed.setImage('attachment://profile-banner.gif');
+    payload.files = [new AttachmentBuilder(banner, { name: 'profile-banner.gif' })];
   } catch (e) {
-    console.error('profile banner render failed:', e.message);
+    console.error('profile banner GIF render failed, using static PNG:', e.message);
+    try {
+      const png = profileCard.renderProfileBannerPNG();
+      embed.setImage('attachment://profile-banner.png');
+      payload.files = [new AttachmentBuilder(png, { name: 'profile-banner.png' })];
+    } catch (e2) {
+      console.error('profile banner PNG render failed:', e2.message);
+    }
   }
   return msg.reply(payload);
 };
