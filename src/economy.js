@@ -189,14 +189,14 @@ function setCooldown(u, key) {
   u.cooldowns[key] = Date.now();
 }
 
-// Total asset value of owned properties (sell-back refund) and passive
-// income items (their invested total).
+// Total asset value of owned properties and passive slots at their sell-back
+// rate (55% of everything invested), matching `.sellproperty`/`.sellpassive`.
 function assetWorth(u) {
   let total = 0;
   for (const key of income.SLOT_KEYS) {
     if (!u[key]) continue;
     const e = income.normalize(u[key]);
-    if (e) total += Math.max(0, Math.floor(e.invested || 0));
+    if (e) total += Math.max(0, Math.floor(e.invested * income.PROPERTY_REFUND));
   }
   for (const p of income.propertiesOf(u)) {
     total += Math.max(0, Math.floor((p.invested || 0) * income.PROPERTY_REFUND));

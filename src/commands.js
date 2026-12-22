@@ -105,7 +105,7 @@ commands.balance = async (msg, args = []) => {
   const passive = income.SLOT_KEYS.filter(k => u[k])
     .map(k => ({ key: k, entry: income.normalize(u[k]) }))
     .filter(i => i.entry);
-  const passiveWorth = passive.reduce((s, i) => s + Math.max(0, Math.floor(i.entry.invested || 0)), 0);
+  const passiveWorth = passive.reduce((s, i) => s + Math.max(0, Math.floor((i.entry.invested || 0) * income.PROPERTY_REFUND)), 0);
   const ov = income.overview(u);
   const liquid = u.cash + u.bank;
 
@@ -116,7 +116,7 @@ commands.balance = async (msg, args = []) => {
     `🏦 **Bank** · ${money(u.bank)}`,
     `⭐ **Net worth** · **${money(net)}**`,
     `🏠 **Properties** · ${propList.length} · resale ${money(propWorth)}`,
-    `🏪 **Passive income** · ${passive.length} · assets ${money(passiveWorth)}`
+    `🏪 **Passive income** · ${passive.length} · resale ${money(passiveWorth)}`
   ];
   if (ov.hourly) lines.push(`📈 **Hourly income** · ${money(ov.hourly)}/h`);
   if (u.title) lines.push(`🎭 **Title** · ${u.title}`);
@@ -131,9 +131,9 @@ commands.balance = async (msg, args = []) => {
     .addFields(
       { name: '🏦 Liquid (cash + bank)', value: money(liquid), inline: true },
       { name: '🏠 Property resale', value: money(propWorth), inline: true },
-      { name: '🏪 Passive assets', value: money(passiveWorth), inline: true }
+      { name: '🏪 Passive resale', value: money(passiveWorth), inline: true }
     )
-    .setFooter({ text: 'Net worth = cash + bank + property resale (55%) + passive assets' })
+    .setFooter({ text: 'Net worth = cash + bank + property resale + passive resale (55% each)' })
     .setTimestamp();
 
   const payload = { embeds: [embed] };
