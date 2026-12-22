@@ -10,6 +10,11 @@ Read this file first, then `README.md` and `ECONOMY_BOT_GUIDE.md`. Continue buil
 - The user's local project layout puts the `.js` files at the **root**; this handoff folder uses `src\`. Both work as long as `index.js` and its `require()` paths match.
 - The bot token has been exposed in screenshots multiple times. **It must be reset** before continuing.
 
+## Passive income 5× buff (2026-12-22)
+- All 31 passive shop items (business/pet/house/farm/property) had their base `$/h` rate multiplied by **5** in `SHOP_ITEMS` (`src/db.js`); prices and the 51-item shop are unchanged. Payback is now ~110–310h.
+- `migratePassiveRates()` in `src/db.js` runs once at startup: every already-owned passive entry without `rateV: 2` gets `baseRate × 5` (and recomputed `rate`), then is tagged `rateV: 2`; `income.newOwned()` tags new purchases, so nothing is scaled twice. Verified with `test-passive-buff.js` (legacy business/pet/farm/property, idempotent on second boot).
+- Level multiplier (+40%/level, max Lv 5), upgrade cost (60% × base price × L), 55% sellback, 8-property cap and the full-hour collect rule are unchanged. No formulas or commands changed — `.shop`, `.income`, `.properties`, `.collect` read the rates dynamically.
+
 ## Fixed here (2026-11-26)
 - Admin add no longer credits twice; admin set cannot go negative.
 - Daily / work / beg no longer erase their payout with a stale user object.

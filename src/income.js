@@ -47,7 +47,10 @@ function newOwned(item, now = Date.now()) {
     basePrice: Math.floor(item.price),
     invested: Math.floor(item.price),
     level: 1,
-    last: now
+    last: now,
+    // Marks entries created after the 5x passive income buff (see db.js
+    // migratePassiveRates) so the startup migration never scales them twice.
+    rateV: 2
   });
 }
 

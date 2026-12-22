@@ -199,37 +199,39 @@ const SHOP_ITEMS = [
   ['Enchant Book: Critical', 15000, 'book', { type: 'critical' }],
   ['Insurance (1h)', 9000, 'insurance', {}],
   ['Bail Card', 7000, 'bail', {}],
-  ['Business: Lemon Stand', 50000, 'business', { rate: 60 }],
-  ['Business: Coffee Shop', 120000, 'business', { rate: 140 }],
-  ['Business: Diner', 300000, 'business', { rate: 330 }],
-  ['Business: Restaurant', 700000, 'business', { rate: 720 }],
-  ['Business: Hotel', 1500000, 'business', { rate: 1450 }],
-  ['Business: Mega Mall', 3500000, 'business', { rate: 3100 }],
-  ['Pet: Wolf', 35000, 'pet', { rate: 40 }],
-  ['Pet: Cat', 25000, 'pet', { rate: 30 }],
-  ['Pet: Fox', 50000, 'pet', { rate: 65 }],
-  ['Pet: Turtle', 60000, 'pet', { rate: 80 }],
-  ['Pet: Hawk', 80000, 'pet', { rate: 100 }],
-  ['Pet: Dragon', 150000, 'pet', { rate: 180 }],
-  ['Pet: Phoenix', 400000, 'pet', { rate: 450 }],
-  ['Pet: Griffin', 800000, 'pet', { rate: 800 }],
-  ['House: Cottage', 80000, 'house', { rate: 90 }],
-  ['House: Townhouse', 200000, 'house', { rate: 230 }],
-  ['House: Villa', 600000, 'house', { rate: 650 }],
-  ['House: Mansion', 1500000, 'house', { rate: 1500 }],
-  ['House: Estate', 4000000, 'house', { rate: 3800 }],
-  ['Farm Plot', 45000, 'farm', { rate: 75 }],
-  ['Farm: Hydroponic', 150000, 'farm', { rate: 260 }],
-  ['Farm: Orchard', 400000, 'farm', { rate: 700 }],
-  ['Farm: Ranch', 1000000, 'farm', { rate: 1600 }],
-  ['Property: Studio Apartment', 200000, 'property', { rate: 130 }],
-  ['Property: Corner Cafe', 500000, 'property', { rate: 400 }],
-  ['Property: Artisan Bakery', 1000000, 'property', { rate: 950 }],
-  ['Property: Warehouse', 2000000, 'property', { rate: 2300 }],
-  ['Property: Grand Hotel', 5000000, 'property', { rate: 6500 }],
-  ['Property: Shopping Mall', 12000000, 'property', { rate: 18000 }],
-  ['Property: Luxury Villa', 24000000, 'property', { rate: 40000 }],
-  ['Property: Private Island', 60000000, 'property', { rate: 110000 }],
+  // Passive income buff (rateV 2): every passive base rate is 5x the original
+  // values so payback is ~110-310h instead of ~550-1,540h.
+  ['Business: Lemon Stand', 50000, 'business', { rate: 300 }],
+  ['Business: Coffee Shop', 120000, 'business', { rate: 700 }],
+  ['Business: Diner', 300000, 'business', { rate: 1650 }],
+  ['Business: Restaurant', 700000, 'business', { rate: 3600 }],
+  ['Business: Hotel', 1500000, 'business', { rate: 7250 }],
+  ['Business: Mega Mall', 3500000, 'business', { rate: 15500 }],
+  ['Pet: Wolf', 35000, 'pet', { rate: 200 }],
+  ['Pet: Cat', 25000, 'pet', { rate: 150 }],
+  ['Pet: Fox', 50000, 'pet', { rate: 325 }],
+  ['Pet: Turtle', 60000, 'pet', { rate: 400 }],
+  ['Pet: Hawk', 80000, 'pet', { rate: 500 }],
+  ['Pet: Dragon', 150000, 'pet', { rate: 900 }],
+  ['Pet: Phoenix', 400000, 'pet', { rate: 2250 }],
+  ['Pet: Griffin', 800000, 'pet', { rate: 4000 }],
+  ['House: Cottage', 80000, 'house', { rate: 450 }],
+  ['House: Townhouse', 200000, 'house', { rate: 1150 }],
+  ['House: Villa', 600000, 'house', { rate: 3250 }],
+  ['House: Mansion', 1500000, 'house', { rate: 7500 }],
+  ['House: Estate', 4000000, 'house', { rate: 19000 }],
+  ['Farm Plot', 45000, 'farm', { rate: 375 }],
+  ['Farm: Hydroponic', 150000, 'farm', { rate: 1300 }],
+  ['Farm: Orchard', 400000, 'farm', { rate: 3500 }],
+  ['Farm: Ranch', 1000000, 'farm', { rate: 8000 }],
+  ['Property: Studio Apartment', 200000, 'property', { rate: 650 }],
+  ['Property: Corner Cafe', 500000, 'property', { rate: 2000 }],
+  ['Property: Artisan Bakery', 1000000, 'property', { rate: 4750 }],
+  ['Property: Warehouse', 2000000, 'property', { rate: 11500 }],
+  ['Property: Grand Hotel', 5000000, 'property', { rate: 32500 }],
+  ['Property: Shopping Mall', 12000000, 'property', { rate: 90000 }],
+  ['Property: Luxury Villa', 24000000, 'property', { rate: 200000 }],
+  ['Property: Private Island', 60000000, 'property', { rate: 550000 }],
   ['Bank Protection (3d)', 10000, 'bankprotect', {}]
 ];
 
@@ -318,6 +320,56 @@ if (!getSetting('economy_reset_v1')) {
   resetEconomy();
   console.log(`[db] Full economy reset applied: ${allUsers().length} accounts zeroed, treasury set to ${config.treasurySeed}$.`);
 }
+
+// One-time passive income buff migration: existing owned businesses, pets,
+// houses, farms and properties keep their stored baseRate, so scale each old
+// entry by 5x once and mark it rateV = 2. New entries are marked by
+// income.newOwned() and already use the buffed shop rates.
+const PASSIVE_BUFF = 5;
+const PASSIVE_BUFF_V = 2;
+const PASSIVE_COLUMNS = ['business', 'pet', 'house', 'farm'];
+function migratePassiveRates() {
+  try {
+    const rows = db.prepare('SELECT id, business, pet, house, farm, properties FROM users').all();
+    const upd = db.prepare('UPDATE users SET business=?, pet=?, house=?, farm=?, properties=? WHERE id=?');
+    let changed = 0;
+    const bump = raw => {
+      try {
+        const e = JSON.parse(raw);
+        if (!e || typeof e !== 'object' || e.rateV === PASSIVE_BUFF_V) return { raw, dirty: false };
+        const level = Math.max(1, Math.min(5, Math.floor(Number(e.level) || 1)));
+        const mult = 1 + 0.4 * (level - 1);
+        const oldBase = Number.isFinite(Number(e.baseRate)) ? Number(e.baseRate) : Math.round((Number(e.rate) || 0) / mult);
+        e.baseRate = Math.round(oldBase * PASSIVE_BUFF);
+        e.rate = Math.round(e.baseRate * mult);
+        e.rateV = PASSIVE_BUFF_V;
+        return { raw: JSON.stringify(e), dirty: true };
+      } catch (err) { return { raw, dirty: false }; }
+    };
+    for (const row of rows) {
+      let dirty = false;
+      const out = {};
+      for (const k of PASSIVE_COLUMNS) {
+        if (!row[k]) { out[k] = row[k]; continue; }
+        const r = bump(row[k]); out[k] = r.raw; if (r.dirty) dirty = true;
+      }
+      let props = row.properties;
+      if (props) {
+        try {
+          const list = JSON.parse(props);
+          if (Array.isArray(list)) {
+            const next = list.map(p => { const r = bump(JSON.stringify(p)); if (r.dirty) dirty = true; return JSON.parse(r.raw); });
+            props = JSON.stringify(next);
+          }
+        } catch (err) { /* leave malformed value untouched */ }
+      }
+      out.properties = props;
+      if (dirty) { upd.run(out.business, out.pet, out.house, out.farm, out.properties, row.id); changed++; }
+    }
+    if (changed) console.log(`[db] Passive income 5x buff applied to ${changed} account(s).`);
+  } catch (e) { console.error('[db] passive rate migration failed:', e.message); }
+}
+migratePassiveRates();
 
 module.exports = {
   db, getUser, saveUser, addTransaction, getTransactions,
