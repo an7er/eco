@@ -126,6 +126,19 @@ class CardCanvas {
       this.blend(px, py, col, cov);
     }
   }
+  ellipse(cx, cy, rx, ry, c, a = 1) {
+    const x0 = Math.max(0, Math.floor(cx - rx - 1)), x1 = Math.min(this.w - 1, Math.ceil(cx + rx + 1));
+    const y0 = Math.max(0, Math.floor(cy - ry - 1)), y1 = Math.min(this.h - 1, Math.ceil(cy + ry + 1));
+    const minR = Math.min(rx, ry);
+    for (let py = y0; py <= y1; py++) for (let px = x0; px <= x1; px++) {
+      const nx = (px + 0.5 - cx) / rx, ny = (py + 0.5 - cy) / ry;
+      const sd = (Math.hypot(nx, ny) - 1) * minR;
+      const cov = clamp(0.5 - sd, 0, 1) * a;
+      if (cov <= 0) continue;
+      const col = typeof c === 'function' ? c(px + 0.5, py + 0.5) : c;
+      this.blend(px, py, col, cov);
+    }
+  }
   strokeCircle(cx, cy, r, thick, c, a = 1) {
     const outer = r + thick / 2, inner = Math.max(0, r - thick / 2);
     const x0 = Math.max(0, Math.floor(cx - outer - 1)), x1 = Math.min(this.w - 1, Math.ceil(cx + outer + 1));
@@ -514,4 +527,326 @@ function renderProfileCard(d) {
   return encodePNG(cv);
 }
 
-module.exports = { renderProfileCard, encodePNG, decodePNG, CardCanvas };
+// ---------- classic `.bal` banner: pixel-art night island (1200x420, cached) ----------
+// Original pixel-art scene rendered at 300x105 and upscaled 4x:
+// starry navy sky, glowing moon, clouds, mountains, an island with round trees
+// and a waterfall, a lake with shimmering reflections and a dark foreground bank.
+let bannerCache = null;
+function renderProfileBanner() {
+  if (bannerCache) return bannerCache;
+  const { Canvas, encodePNG } = require('./grow-card');
+  const W = 300, H = 105;
+  const hexc = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const P = {
+    skyTop: hexc('#060f26'), skyMid: hexc('#0c1d43'), skyLow: hexc('#173461'),
+    cloudDark: hexc('#14274c'), cloud: hexc('#213c6a'), cloudLight: hexc('#30558a'),
+    mtnFar: hexc('#172b52'), mtnMid: hexc('#1f3a66'), snow: hexc('#4a6a98'), snowHi: hexc('#7c9cc4'),
+    isleDark: hexc('#143a2c'), isle: hexc('#1f5a40'), isleLight: hexc('#2c7550'), isleHi: hexc('#46a066'),
+    treeDark: hexc('#1a4f38'), tree: hexc('#2b8052'), treeHi: hexc('#4fae69'), treeHi2: hexc('#7ed88d'),
+    trunk: hexc('#3b2a24'), trunkDark: hexc('#271b17'),
+    waterTop: hexc('#1c4379'), water: hexc('#173766'), waterDeep: hexc('#102a55'), waterBottom: hexc('#0a1c3c'),
+    ripple: hexc('#356aa6'), rippleHi: hexc('#5b93c8'),
+    fall: hexc('#7fc8ec'), fallHi: hexc('#dff5ff'), fallMid: hexc('#4d97c7'),
+    moon: hexc('#eaf6ff'), moonShade: hexc('#bcdcf4'), moonCrate: hexc('#9fc2df'),
+    star: hexc('#cfe4ff'), starDim: hexc('#8fa9d6'),
+    fg: hexc('#050d1c'), fgGrass: hexc('#0a1d2e'), fgGrass2: hexc('#10293b')
+  };
+  const cv = new Canvas(W, H, P.skyTop);
+
+  // deterministic PRNG
+  let seed = 20261222;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+  // ---- sky gradient (banded for pixel-art feel) ----
+  for (let y = 0; y < 72; y++) {
+    const t = y / 72;
+    const c = t < 0.5 ? [
+      Math.round(P.skyTop[0] + (P.skyMid[0] - P.skyTop[0]) * (t / 0.5)),
+      Math.round(P.skyTop[1] + (P.skyMid[1] - P.skyTop[1]) * (t / 0.5)),
+      Math.round(P.skyTop[2] + (P.skyMid[2] - P.skyTop[2]) * (t / 0.5))
+    ] : [
+      Math.round(P.skyMid[0] + (P.skyLow[0] - P.skyMid[0]) * ((t - 0.5) / 0.5)),
+      Math.round(P.skyMid[1] + (P.skyLow[1] - P.skyMid[1]) * ((t - 0.5) / 0.5)),
+      Math.round(P.skyMid[2] + (P.skyLow[2] - P.skyMid[2]) * ((t - 0.5) / 0.5))
+    ];
+    cv.rect(0, y, W, 1, c);
+  }
+
+  // ---- stars ----
+  for (let i = 0; i < 120; i++) {
+    const x = Math.floor(rnd() * W), y = Math.floor(rnd() * 58);
+    const bright = rnd();
+    cv.px(x, y, bright > 0.72 ? P.star : P.starDim, 0.35 + bright * 0.6);
+  }
+  // cross sparkles
+  for (const [sx, sy, s] of [[34, 10, 1], [96, 22, 1], [142, 7, 2], [186, 17, 1], [274, 47, 1], [70, 45, 1], [228, 8, 1], [12, 34, 1]]) {
+    cv.px(sx, sy, P.star, 1);
+    for (let k = 1; k <= s; k++) {
+      cv.px(sx - k, sy, P.star, 0.55); cv.px(sx + k, sy, P.star, 0.55);
+      cv.px(sx, sy - k, P.star, 0.55); cv.px(sx, sy + k, P.star, 0.55);
+    }
+  }
+
+  // ---- moon (top right) ----
+  const mx = 252, my = 15;
+  cv.disc(mx, my, 14, hexc('#8fb8dc'), 0.06);
+  cv.disc(mx, my, 12, hexc('#a9cdea'), 0.09);
+  cv.disc(mx, my, 10, hexc('#c4e0f5'), 0.14);
+  cv.disc(mx, my, 8, P.moonShade, 0.55);
+  cv.disc(mx, my, 7, P.moon, 1);
+  cv.disc(mx + 2.5, my + 2, 4, P.moonShade, 0.55);
+  cv.disc(mx - 2, my - 2, 3.6, P.moon, 1);
+  cv.px(mx - 3, my - 4, hexc('#ffffff'), 0.9); cv.px(mx - 2, my - 5, hexc('#ffffff'), 0.9);
+  cv.px(mx + 2, my + 1, P.moonCrate, 0.8); cv.px(mx + 3, my + 2, P.moonCrate, 0.7); cv.px(mx - 1, my + 3, P.moonCrate, 0.6);
+
+  // ---- clouds ----
+  const cloud = (x, y, w, dense = 1) => {
+    for (let i = 0; i < w; i += 2) {
+      const wave = Math.abs(Math.sin((i + x * 0.7) * 0.24)) * 2.6 * dense;
+      const hgt = 2 + Math.round(wave) + ((Math.floor(i / 2) + x) % 4 === 0 ? 1 : 0);
+      cv.rect(x + i, Math.round(y - hgt), 2, hgt + 2, P.cloud, 0.92);
+      cv.rect(x + i, Math.round(y - hgt), 2, 1, P.cloudLight, 0.85);
+    }
+    cv.rect(x - 3, y + 1, w + 6, 1, P.cloudDark, 0.85);
+    cv.rect(x + 2, y + 2, w - 6, 1, P.cloudDark, 0.55);
+  };
+  cloud(6, 27, 64, 1.1);
+  cloud(48, 36, 36, 0.8);
+  cloud(196, 43, 54, 1.0);
+  cloud(262, 34, 34, 0.8);
+  cloud(118, 13, 30, 0.6);
+  cloud(0, 48, 28, 0.6);
+
+  // ---- mountains (far range) ----
+  const mountain = (px, peakY, halfW, baseY, col, snowCol) => {
+    cv.poly([[px - halfW, baseY], [px, peakY], [px + halfW, baseY]], col);
+    const sh = Math.max(3, Math.round(halfW * 0.28));
+    cv.poly([[px, peakY], [px - sh, peakY + sh * 1.15], [px - sh * 0.35, peakY + sh * 0.75], [px, peakY + sh * 1.05], [px + sh * 0.45, peakY + sh * 0.8], [px + sh, peakY + sh * 1.15]], snowCol);
+  };
+  mountain(26, 49, 34, 70, P.mtnFar, P.snow);
+  mountain(84, 44, 40, 70, P.mtnFar, P.snow);
+  mountain(140, 52, 30, 70, P.mtnFar, P.snow);
+  mountain(252, 46, 36, 70, P.mtnFar, P.snow);
+  mountain(300, 40, 28, 70, P.mtnFar, P.snow);
+  mountain(56, 57, 30, 70, P.mtnMid, P.snowHi);
+  mountain(112, 58, 26, 70, P.mtnMid, P.snowHi);
+  mountain(278, 55, 26, 70, P.mtnMid, P.snowHi);
+  // ridge light edges
+  cv.line(26, 49, 8, 66, P.snow, 0.18);
+  cv.line(84, 44, 62, 68, P.snow, 0.2);
+  cv.line(252, 46, 232, 68, P.snow, 0.16);
+
+  // ---- lake base ----
+  const WATER_Y = 70;
+  for (let y = WATER_Y; y < H; y++) {
+    const t = (y - WATER_Y) / (H - WATER_Y);
+    const c = t < 0.35 ? [
+      Math.round(P.waterTop[0] + (P.water[0] - P.waterTop[0]) * (t / 0.35)),
+      Math.round(P.waterTop[1] + (P.water[1] - P.waterTop[1]) * (t / 0.35)),
+      Math.round(P.waterTop[2] + (P.water[2] - P.waterTop[2]) * (t / 0.35))
+    ] : t < 0.7 ? [
+      Math.round(P.water[0] + (P.waterDeep[0] - P.water[0]) * ((t - 0.35) / 0.35)),
+      Math.round(P.water[1] + (P.waterDeep[1] - P.water[1]) * ((t - 0.35) / 0.35)),
+      Math.round(P.water[2] + (P.waterDeep[2] - P.water[2]) * ((t - 0.35) / 0.35))
+    ] : [
+      Math.round(P.waterDeep[0] + (P.waterBottom[0] - P.waterDeep[0]) * ((t - 0.7) / 0.3)),
+      Math.round(P.waterDeep[1] + (P.waterBottom[1] - P.waterDeep[1]) * ((t - 0.7) / 0.3)),
+      Math.round(P.waterDeep[2] + (P.waterBottom[2] - P.waterDeep[2]) * ((t - 0.7) / 0.3))
+    ];
+    cv.rect(0, y, W, 1, c);
+  }
+  // horizon shimmer line
+  cv.rect(0, WATER_Y, W, 1, P.rippleHi, 0.35);
+
+  // ---- helpers for rounded land masses ----
+  const hill = (cx, baseY, rx, ry, col, a = 1) => {
+    for (let y = Math.max(0, Math.round(baseY - ry)); y <= baseY; y++) {
+      for (let x = Math.round(cx - rx); x <= Math.max(0, Math.round(cx + rx)); x++) {
+        const nx = (x - cx) / rx, ny = (y - baseY) / ry;
+        if (nx * nx + ny * ny <= 1) cv.px(x, y, col, a);
+      }
+    }
+  };
+  const tree = (cx, baseY, r, sd) => {
+    // trunk
+    cv.rect(cx - 1, Math.round(baseY - r * 1.05), 2, Math.round(r * 1.1), P.trunk);
+    cv.rect(cx - 1, Math.round(baseY - r * 1.05), 1, Math.round(r * 1.1), P.trunkDark);
+    // canopy layers (pixel discs), lifted so the trunk stays visible
+    cv.disc(cx, baseY - r * 1.5, r, P.treeDark);
+    cv.disc(cx - r * 0.22, baseY - r * 1.6, r * 0.86, P.tree);
+    cv.disc(cx - r * 0.34, baseY - r * 1.78, r * 0.58, P.treeHi);
+    // dither highlights / dark clumps
+    let s = sd || 1;
+    for (let i = 0; i < r * 3; i++) {
+      s = (s * 1103515245 + 12345) & 0x7fffffff;
+      const ang = (s % 360) * Math.PI / 180, rr = ((s >> 5) % 100) / 100 * r * 0.8;
+      const hx = Math.round(cx - r * 0.28 + Math.cos(ang) * rr), hy = Math.round(baseY - r * 1.7 + Math.sin(ang) * rr);
+      cv.px(hx, hy, i % 3 === 0 ? P.treeHi2 : P.treeHi, 0.75);
+    }
+    for (let i = 0; i < r * 1.6; i++) {
+      s = (s * 1103515245 + 12345) & 0x7fffffff;
+      const hx = Math.round(cx - r * 0.5 + ((s >> 4) % 100) / 100 * r * 1.1);
+      const hy = Math.round(baseY - r * 1.07 + ((s >> 9) % 100) / 100 * r * 0.38);
+      cv.px(hx, hy, P.treeDark, 0.85);
+    }
+  };
+  const bush = (cx, cy, r, col, hi) => {
+    cv.disc(cx, cy, r, P.treeDark);
+    cv.disc(cx - 0.4, cy - 0.5, Math.max(1, r - 1.2), col);
+    if (hi) cv.px(Math.round(cx - 1), Math.round(cy - 1), hi, 0.9);
+  };
+
+  // ---- left small island ----
+  hill(28, 71, 46, 11, P.isleDark);
+  hill(30, 70, 38, 8, P.isle);
+  hill(24, 69, 26, 5, P.isleLight);
+  hill(14, 68.5, 12, 2.6, P.isleHi);
+  tree(22, 69, 4.2, 11);
+  tree(38, 69.5, 3.2, 23);
+  tree(8, 70, 2.8, 37);
+  bush(48, 69.5, 2.2, P.tree, P.treeHi);
+  bush(54, 70, 1.6, P.tree, null);
+
+  // ---- main island ----
+  hill(196, 72, 100, 27, P.isleDark);
+  hill(186, 72, 82, 23, P.isle);
+  hill(232, 72, 56, 19, P.isle);
+  hill(162, 71, 46, 16, P.isleLight);
+  hill(212, 68, 40, 16, P.isleLight);
+  hill(252, 72, 34, 12, P.isleLight);
+  hill(150, 69, 20, 8, P.isleHi);
+  hill(204, 63, 22, 10, P.isleHi);
+  hill(246, 70, 16, 6, P.isleHi);
+  hill(120, 72, 20, 7, P.isle);
+  hill(120, 71, 14, 4, P.isleLight);
+
+  // cliff shadow under island edge
+  for (let x = 96; x < 296; x++) {
+    for (let k = 0; k < 3; k++) {
+      const yy = 72 + k;
+      cv.px(x, yy, P.isleDark, 0.55 - k * 0.14);
+    }
+  }
+
+  // ---- waterfall ----
+  // dark rock notch around the stream
+  cv.rect(195, 61, 3, 11, P.isleDark, 0.85);
+  cv.rect(204, 64, 2, 8, P.isleDark, 0.85);
+  for (let y = 60; y <= 72; y++) {
+    const wob = Math.round(Math.sin(y * 0.9) * 1.0);
+    const x = 199 + Math.round((y - 60) * 0.12) + wob;
+    cv.rect(x, y, 5, 1, P.fallMid, 0.9);
+    cv.rect(x + 1, y, 3, 1, P.fall, 1);
+    cv.rect(x + 2, y, 1, 1, P.fallHi, 1);
+    if (y % 3 === 0) cv.px(x + (y % 2 ? 0 : 4), y, P.fallHi, 0.85);
+  }
+  // foam fan at the base
+  for (let x = 193; x <= 211; x++) {
+    const peak = 1 - Math.abs(x - 202) / 10;
+    const maxY = 72 + Math.round(peak * 2);
+    for (let y = 71; y <= maxY; y++) {
+      if ((x * 3 + y) % 4 === 0) continue;
+      cv.px(x, y, (x + y) % 2 ? P.fallHi : P.fall, 0.65 + peak * 0.3);
+    }
+  }
+  cv.rect(190, 75, 25, 1, P.fall, 0.3);
+  cv.rect(195, 76, 14, 1, P.fall, 0.18);
+  for (let i = 0; i < 12; i++) cv.px(192 + Math.floor(rnd() * 21), 68 + Math.floor(rnd() * 2), P.fallHi, 0.35);
+
+  // ---- trees on the main island ----
+  tree(216, 58, 11.5, 101);
+  tree(172, 62, 7.6, 202);
+  tree(246, 65, 5.6, 303);
+  tree(132, 68, 4.2, 404);
+  tree(188, 67, 3.6, 505);
+  tree(276, 70, 3.4, 606);
+  bush(152, 65, 3.2, P.tree, P.treeHi);
+  bush(230, 64, 3.4, P.tree, P.treeHi);
+  bush(262, 68, 2.6, P.tree, P.treeHi2);
+  bush(108, 69, 2.8, P.tree, P.treeHi);
+  bush(288, 70, 2.2, P.tree, null);
+
+  // small rocks and path details
+  for (const [rx, ry] of [[140, 66], [156, 68], [204, 60], [224, 68], [238, 70], [116, 70]]) {
+    cv.rect(rx, ry, 3, 1, P.isleDark, 0.8);
+    cv.px(rx, ry, P.snow, 0.35);
+  }
+
+  // ---- water ripples ----
+  for (let i = 0; i < 150; i++) {
+    const y = WATER_Y + 2 + Math.floor(rnd() * 33);
+    const x = Math.floor(rnd() * (W + 20)) - 10;
+    const len = 3 + Math.floor(rnd() * 14 * (1 - (y - WATER_Y) / 45));
+    const a = 0.14 + rnd() * 0.22;
+    cv.rect(x, y, len, 1, rnd() > 0.72 ? P.rippleHi : P.ripple, a);
+  }
+  // bright short shimmer dashes near the viewer
+  for (let i = 0; i < 46; i++) {
+    const y = 78 + Math.floor(rnd() * 27);
+    const x = Math.floor(rnd() * W);
+    cv.rect(x, y, 2 + Math.floor(rnd() * 4), 1, P.rippleHi, 0.22 + rnd() * 0.2);
+  }
+
+  // ---- reflections in the lake ----
+  // tree reflections (green shimmering columns below the island trees)
+  for (const [tx, ty, r] of [[216, 74, 12], [172, 74, 8], [246, 74, 6], [132, 74, 5]]) {
+    for (let y = 74; y < 74 + r * 2.4; y++) {
+      for (let x = tx - r; x <= tx + r; x++) {
+        const nx = (x - tx) / r, ny = (y - 74) / (r * 2.4);
+        if (nx * nx + ny * ny > 1) continue;
+        if (rnd() < 0.3 - ny * 0.18) {
+          cv.px(x + Math.round(Math.sin(y * 0.9) * 1.2), y, rnd() > 0.5 ? P.tree : P.isleDark, 0.5 - ny * 0.25);
+        }
+      }
+    }
+  }
+  // waterfall reflection column
+  for (let y = 74; y < 99; y++) {
+    const w = Math.max(1, 4 - Math.floor((y - 74) / 9));
+    const xx = 201 - Math.floor(w / 2) + Math.round(Math.sin(y * 0.7) * 1.2);
+    if (rnd() < 0.72) {
+      cv.rect(xx, y, w, 1, rnd() > 0.45 ? P.fall : P.fallHi, Math.max(0.18, 0.75 - (y - 74) * 0.022));
+    }
+    if (rnd() < 0.3) cv.px(xx - w, y, P.fall, 0.28);
+    if (rnd() < 0.3) cv.px(xx + w, y, P.fall, 0.28);
+  }
+  // moon reflection: dashed pale column
+  for (let y = 73; y < 101; y++) {
+    const w = Math.max(2, 9 - Math.floor((y - 73) / 4));
+    const gap = Math.sin(y * 1.35) > 0.15;
+    if (!gap) continue;
+    const cx = 252 + Math.round(Math.sin(y * 0.55) * 1.6);
+    const x0 = cx - Math.floor(w / 2);
+    const a = Math.max(0.16, 0.62 - (y - 73) * 0.018);
+    cv.rect(x0, y, w, 1, y < 82 ? P.moon : P.moonShade, a);
+    if (w > 4) cv.rect(x0 + 1, y, w - 2, 1, hexc('#ffffff'), a * 0.55);
+  }
+  // sparkle dots on water surface
+  for (const [sx, sy] of [[238, 82], [266, 86], [246, 92], [258, 79], [150, 86], [88, 90], [176, 94], [204, 77], [72, 80], [286, 93]]) {
+    cv.px(sx, sy, hexc('#dff2ff'), 0.75);
+    cv.px(sx + 1, sy, hexc('#9fd0f0'), 0.55);
+  }
+
+  // ---- foreground banks ----
+  cv.poly([[0, 93], [14, 92], [34, 96], [58, 98], [84, 101], [102, 105], [0, 105]], P.fg);
+  cv.poly([[230, 105], [252, 101], [274, 98], [290, 95], [300, 94], [300, 105]], P.fg);
+  cv.poly([[0, 100], [40, 102], [70, 105], [0, 105]], P.fgGrass, 0.9);
+  cv.poly([[252, 105], [280, 101], [300, 99], [300, 105]], P.fgGrass, 0.9);
+  // grass blades
+  for (let x = 0; x < 110; x += 2) {
+    const base = 94 + Math.floor(x * 0.095) + Math.floor(Math.abs(Math.sin(x * 0.37)) * 2);
+    const hgt = 1 + Math.floor(Math.abs(Math.sin(x * 1.7)) * 3);
+    cv.rect(x, base - hgt, 1, hgt + 1, x % 4 === 0 ? P.fgGrass2 : P.fgGrass, 0.9);
+  }
+  for (let x = 244; x < 300; x += 2) {
+    const base = 100 - Math.floor((x - 244) * 0.11) + Math.floor(Math.abs(Math.sin(x * 0.41)) * 2);
+    const hgt = 1 + Math.floor(Math.abs(Math.sin(x * 1.3)) * 3);
+    cv.rect(x, base - hgt, 1, hgt + 1, x % 4 === 0 ? P.fgGrass2 : P.fgGrass, 0.9);
+  }
+
+  bannerCache = encodePNG(cv, 4);
+  return bannerCache;
+}
+
+module.exports = { renderProfileCard, renderProfileBanner, encodePNG, decodePNG, CardCanvas };
+

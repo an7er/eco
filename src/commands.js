@@ -76,7 +76,7 @@ const commands = {};
 
 commands.help = async (msg) => {
   const e = baseEmbed('📖 Economy Bot Commands',
-    `**Core:** \`.balance\`/\`.bal\` [@user] \`.daily\` \`.work\` \`.donate @user amt\` \`.leaderboard\`/\`.lb\` \`.stats\` \`.history\`\n` +
+    `**Core:** \`.balance\`/\`.bal\` [@user] (text + banner) \`.profile\` [@user] (rendered card) \`.daily\` \`.work\` \`.donate @user amt\` \`.leaderboard\`/\`.lb\` \`.stats\` \`.history\`\n` +
     `**Earn:** \`.beg\` \`.fish\` \`.mine\` \`.crime\` \`.rob @user\` \`.bankrob @user\` \`.quest\` \`.streak flag|box\` \`.voice\`\n` +
     `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` (100$+) \`.dice amt\` \`.slots amt\` \`.roulette red|black|num amt\` \`.pray gamble|dice|slots|coinflip\` (+15% win chance 15 min) \`.duel @user amt\` \`.lottery buy\`\n` +
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.treasury\`\n` +
@@ -92,7 +92,7 @@ commands.help = async (msg) => {
   replies.embed(msg, e);
 };
 
-commands.balance = async (msg, args = []) => {
+async function profileBasics(msg, args = []) {
   const mentioned = mentionedId(args[0] || '');
   const targetId = mentioned || msg.author.id;
   const u = eco.get(targetId);
@@ -104,6 +104,55 @@ commands.balance = async (msg, args = []) => {
     .filter(i => i.entry);
   const passiveWorth = passive.reduce((s, i) => s + Math.max(0, Math.floor((i.entry.invested || 0) * income.PROPERTY_REFUND)), 0);
   const ov = income.overview(u);
+  return { mentioned, targetId, u, net, propList, propWorth, passive, passiveWorth, ov };
+}
+
+commands.balance = async (msg, args = []) => {
+  const { mentioned, targetId, u, net, propList, propWorth, passive, passiveWorth, ov } = await profileBasics(msg, args);
+  const liquid = u.cash + u.bank;
+  const lines = [
+    mentioned ? `👤 <@${targetId}>` : '👤 **Your profile**',
+    '',
+    `💵 **Cash** · ${money(u.cash)}`,
+    `🏦 **Bank** · ${money(u.bank)}`,
+    `⭐ **Net worth** · **${money(net)}**`,
+    `🏠 **Properties** · ${propList.length} · resale ${money(propWorth)}`,
+    `🏪 **Passive income** · ${passive.length} · resale ${money(passiveWorth)}`,
+    `📈 **Hourly income** · ${money(ov.hourly)}/h`
+  ];
+  if (u.title) lines.push(`🎭 **Title** · ${u.title}`);
+  if ((u.cooldowns.bankProtectUntil || 0) > Date.now()) {
+    lines.push(`🛡️ **Bank protected** · ${fmtDuration(u.cooldowns.bankProtectUntil - Date.now())} left`);
+  }
+
+  const embed = new EmbedBuilder()
+    .setTitle(mentioned ? '💰 Player Profile' : '💰 Your Profile')
+    .setColor(0xf0b232)
+    .setDescription(lines.join('\n'))
+    .addFields(
+      { name: '🏦 Liquid (cash + bank)', value: money(liquid), inline: true },
+      { name: '🏠 Property resale', value: money(propWorth), inline: true },
+      { name: '🏪 Passive resale', value: money(passiveWorth), inline: true }
+    )
+    .setFooter({ text: 'Net worth = cash + bank + property resale + passive resale (55% each)' })
+    .setTimestamp();
+
+  const payload = { embeds: [embed] };
+  try {
+    const banner = profileCard.renderProfileBanner();
+    embed.setImage('attachment://profile-banner.png');
+    payload.files = [new AttachmentBuilder(banner, { name: 'profile-banner.png' })];
+  } catch (e) {
+    console.error('profile banner render failed:', e.message);
+  }
+  return msg.reply(payload);
+};
+commands.bal = commands.balance;
+
+// `.profile [@user]` — rendered card (big avatar + name on top, tiles below).
+// Use `.bal` for the classic text + fields breakdown with the banner picture.
+commands.profile = async (msg, args = []) => {
+  const { mentioned, targetId, u, net, propList, propWorth, passive, passiveWorth, ov } = await profileBasics(msg, args);
 
   // Resolve the target user (for avatar + display name).
   let user = msg.author;
@@ -176,7 +225,7 @@ commands.balance = async (msg, args = []) => {
   }
 
   const embed = new EmbedBuilder()
-    .setTitle(mentioned ? '💰 Player Profile' : '💰 Your Profile')
+    .setTitle(mentioned ? '💰 Player Card' : '💰 Your Profile Card')
     .setColor(0xf0b232)
     .setTimestamp();
 
@@ -205,7 +254,6 @@ commands.balance = async (msg, args = []) => {
   embed.setDescription(lines.join('\n'));
   return msg.reply({ embeds: [embed] });
 };
-commands.bal = commands.balance;
 
 commands.daily = async (msg) => {
   const u = eco.get(msg.author.id);
