@@ -98,7 +98,7 @@ function payUpgrade(entry, options) {
   if (entry.level >= MAX_LEVEL) return { error: `${entry.name} is already at max level ${MAX_LEVEL}.` };
   const cost = upgradeCost(entry);
   if (options && typeof options.pay === 'function' && !options.pay(cost)) {
-    return { error: `Need ${cost}$ to upgrade.` };
+    return { error: `Need ${cost}$ to upgrade.`, cost };
   }
   entry.level += 1;
   entry.invested += cost;
@@ -128,6 +128,31 @@ function upgrade(u, kind, query, options = {}) {
     return { ok: true, name: list[idx].name, level: list[idx].level, cost: res.cost, rate: list[idx].rate };
   }
   return { error: 'Unknown upgrade type.' };
+}
+
+// Sell an owned passive slot (business/pet/house/farm) or `all` for 55% of
+// everything invested, matching the property sell-back rate.
+// Returns { ok, sold: [{ key, name, refund }], total } or { error }.
+function sellPassive(u, kind) {
+  const keys = kind === 'all' ? SLOT_KEYS.slice() : [kind];
+  if (!keys.every(k => SLOT_KEYS.includes(k))) return { error: 'Unknown passive type.' };
+  const sold = [];
+  for (const k of keys) {
+    if (!u[k]) continue;
+    const e = normalize(u[k]);
+    if (!e) { u[k] = null; continue; }
+    const refund = Math.max(0, Math.floor(e.invested * PROPERTY_REFUND));
+    u[k] = null;
+    sold.push({ key: k, name: e.name, refund });
+  }
+  if (!sold.length) {
+    return {
+      error: kind === 'all'
+        ? 'You do not own any businesses, pets, houses or farms to sell. Buy one from `.shop` first.'
+        : `You do not own a ${kind} to sell. Buy one from \`.shop\` first.`
+    };
+  }
+  return { ok: true, sold, total: sold.reduce((s, i) => s + i.refund, 0) };
 }
 
 function sellProperty(u, query) {
@@ -176,6 +201,7 @@ function overview(u, now = Date.now()) {
     items.push({
       key, name: e.name, level: e.level, rate: e.rate,
       hoursReady: hours, ready: e.rate * hours,
+      nextInMs: hours > 0 ? 0 : HOUR - ((now - e.last) % HOUR),
       upgradeCost: upgradeCost(e)
     });
   }
@@ -184,6 +210,7 @@ function overview(u, now = Date.now()) {
     items.push({
       key: 'property', name: e.name, level: e.level, rate: e.rate,
       hoursReady: hours, ready: e.rate * hours,
+      nextInMs: hours > 0 ? 0 : HOUR - ((now - e.last) % HOUR),
       upgradeCost: upgradeCost(e), refund: Math.floor(e.invested * PROPERTY_REFUND)
     });
   }
@@ -197,5 +224,5 @@ function overview(u, now = Date.now()) {
 module.exports = {
   MAX_LEVEL, LEVEL_STEP, MAX_PROPERTIES, PROPERTY_REFUND, SLOT_KEYS, SLOT_LABELS, HOUR,
   normalize, newOwned, propertiesOf, addProperty, upgradeCost, findProperty,
-  upgrade, sellProperty, collectAll, overview
+  upgrade, sellProperty, sellPassive, collectAll, overview
 };

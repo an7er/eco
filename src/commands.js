@@ -12,7 +12,20 @@ const income = require('./income');
 const {
   randInt, money, mentionedId, isAdmin, baseEmbed, bar, fmtDuration, clamp
 } = require('./utils');
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, EmbedBuilder, AttachmentBuilder } = require('discord.js');
+const fs = require('fs');
+const path = require('path');
+
+const PROFILE_BANNER = path.join(__dirname, '..', 'assets', 'profile-banner.png');
+
+const PASSIVE_ICONS = { business: '🏪', pet: '🐾', house: '🏠', farm: '🌾', property: '🏢' };
+
+function nextInLabel(ms) {
+  const mins = Math.max(1, Math.ceil(Number(ms || 0) / 60000));
+  if (mins < 60) return `${mins}m`;
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
 
 const replies = {
   err: (msg, text) => msg.reply({ content: `❌ ${text}` }),
@@ -73,7 +86,7 @@ commands.help = async (msg) => {
     `**Info:** \`.bank\` \`.event\` \`.econ\` \`.econ prices\` (view only — all admin actions are panel-only at \`/admin\`)\n` +
     `**Shop:** \`.shop [category|#]\` (category pages: loot, axes, rods, books, protection, businesses, pets, houses, farms, properties) \`.buy name|#\` \`.buyproperty name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
     `**Gear:** \`.equip axe|rod name|#\` \`.repair name|#\` \`.durability axe|rod name|#\` \`.combine # #\` \`.upgrade axe|rod name|#\` \`.enchant kind item book\` \`.open\` \`.inv\`\n` +
-    `**Passive:** \`.income\` \`.collect\` \`.properties\` \`.sellproperty name|#\` \`.upgrade business|pet|house|farm\` \`.upgrade property name|#\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
+    `**Passive:** \`.income\` \`.collect\` \`.properties\` \`.sellproperty name|#\` \`.sellpassive all\` \`.upgrade business|pet|house|farm\` \`.upgrade property name|#\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
     `**Grow House:** \`.grow\` \`.hood\` (basement + 🔄 Refresh button) \`.hideout\` \`.products\` \`.plant name [n]\` \`.plots\` \`.harvest\` \`.stock\` \`.sellstock name|all [qty]\` \`.orders\` \`.serve #\` \`.cosmetics\` \`.buycosmetic id|#\` \`.equipcos id|#\` \`.design\` \`.routes\` \`.dispatch name|#\` \`.deliveries\` \`.crew\` \`.recruit\` \`.train #\` \`.fronts\` \`.buyfront name|#\` \`.upgradefront name|#\` \`.collectfronts\` \`.heat\` \`.notices\` \`.coop\` \`.glb\` \`.slb\` \`.pass\` \`.guide [1-8]\` (full guide)\n` +
     `**Games:** \`.slots amt\` \`.dice amt\` \`.roulette red|black|num amt\` \`.rps @user move amt\` \`.flagquiz\` \`.treasure\` \`.raid\` \`.petbattle @user amt\` \`.minelb\`\n` +
     `**Weekly:** \`.tournament\` · **Auction:** \`.auction kind # price\` \`.auctions\` \`.bid # amount\`\n` +
@@ -86,26 +99,49 @@ commands.balance = async (msg, args = []) => {
   const mentioned = mentionedId(args[0] || '');
   const targetId = mentioned || msg.author.id;
   const u = eco.get(targetId);
-  const who = mentioned ? `\n**Player:** <@${targetId}>` : '';
   const net = eco.netWorth(u);
   const propList = income.propertiesOf(u);
   const propWorth = propList.reduce((s, p) => s + Math.max(0, Math.floor((p.invested || 0) * income.PROPERTY_REFUND)), 0);
-  let passiveWorth = 0;
-  for (const k of income.SLOT_KEYS) {
-    if (!u[k]) continue;
-    const e = income.normalize(u[k]);
-    if (e) passiveWorth += Math.max(0, Math.floor(e.invested || 0));
+  const passive = income.SLOT_KEYS.filter(k => u[k])
+    .map(k => ({ key: k, entry: income.normalize(u[k]) }))
+    .filter(i => i.entry);
+  const passiveWorth = passive.reduce((s, i) => s + Math.max(0, Math.floor(i.entry.invested || 0)), 0);
+  const ov = income.overview(u);
+  const liquid = u.cash + u.bank;
+
+  const lines = [
+    mentioned ? `👤 <@${targetId}>` : '👤 **Your profile**',
+    '',
+    `💵 **Cash** · ${money(u.cash)}`,
+    `🏦 **Bank** · ${money(u.bank)}`,
+    `⭐ **Net worth** · **${money(net)}**`,
+    `🏠 **Properties** · ${propList.length} · resale ${money(propWorth)}`,
+    `🏪 **Passive income** · ${passive.length} · assets ${money(passiveWorth)}`
+  ];
+  if (ov.hourly) lines.push(`📈 **Hourly income** · ${money(ov.hourly)}/h`);
+  if (u.title) lines.push(`🎭 **Title** · ${u.title}`);
+  if ((u.cooldowns.bankProtectUntil || 0) > Date.now()) {
+    lines.push(`🛡️ **Bank protected** · ${fmtDuration(u.cooldowns.bankProtectUntil - Date.now())} left`);
   }
-  const passiveCount = income.SLOT_KEYS.filter(k => u[k]).length;
-  const desc = `${who}💰 **Profile**\n` +
-    `**Cash:** ${money(u.cash)}\n` +
-    `**Bank:** ${money(u.bank)}\n` +
-    `**Net worth:** ${money(net)}\n` +
-    `**Properties:** ${propList.length} (worth ${money(propWorth)})\n` +
-    `**Passive income:** ${passiveCount} (worth ${money(passiveWorth)})` +
-    `${u.title ? `\n**Title:** ${u.title}` : ''}` +
-    `${(u.cooldowns.bankProtectUntil || 0) > Date.now() ? `\n🛡️ Bank protected: **${fmtDuration(u.cooldowns.bankProtectUntil - Date.now())}**` : ''}`;
-  replies.embed(msg, baseEmbed('💰 Profile', desc, 0x23a55a));
+
+  const embed = new EmbedBuilder()
+    .setTitle(mentioned ? '💰 Player Profile' : '💰 Your Profile')
+    .setColor(0xf0b232)
+    .setDescription(lines.join('\n'))
+    .addFields(
+      { name: '🏦 Liquid (cash + bank)', value: money(liquid), inline: true },
+      { name: '🏠 Property resale', value: money(propWorth), inline: true },
+      { name: '🏪 Passive assets', value: money(passiveWorth), inline: true }
+    )
+    .setFooter({ text: 'Net worth = cash + bank + property resale (55%) + passive assets' })
+    .setTimestamp();
+
+  const payload = { embeds: [embed] };
+  if (fs.existsSync(PROFILE_BANNER)) {
+    embed.setImage('attachment://profile-banner.png');
+    payload.files = [new AttachmentBuilder(PROFILE_BANNER, { name: 'profile-banner.png' })];
+  }
+  return msg.reply(payload);
 };
 commands.bal = commands.balance;
 
@@ -868,13 +904,13 @@ commands.income = async (msg) => {
       0x5865f2));
   }
   const lines = ov.items.map(i =>
-    `• ${i.name} — **Lv ${i.level}** · ${money(i.rate)}/h` +
-    `${i.hoursReady > 0 ? ` · ready **${money(i.ready)}** (${i.hoursReady}h)` : ' · not ready yet'}` +
-    `${i.upgradeCost !== null ? ` · upg. ${money(i.upgradeCost)}` : ''}`
+    `• ${PASSIVE_ICONS[i.key] || '💰'} ${i.name} — **Lv ${i.level}** · ${money(i.rate)}/h` +
+    `${i.hoursReady > 0 ? ` · ready **${money(i.ready)}** (${i.hoursReady}h)` : ` · next in ${nextInLabel(i.nextInMs)}`}` +
+    `${i.upgradeCost !== null ? ` · upgrade ${money(i.upgradeCost)}` : ' · MAX'}`
   ).join('\n');
   replies.embed(msg, baseEmbed('💼 Passive Income',
     `${lines}\n\n**Hourly total:** ${money(ov.hourly)}\n**Ready now:** ${money(ov.ready)}\n` +
-    `\`.collect\` to collect · \`.upgrade business|pet|house|farm\` · \`.upgrade property name|#\``,
+    `\`.collect\` to collect · \`.upgrade business|pet|house|farm\` · \`.upgrade property name|#\` · \`.sellpassive all\``,
     0x5865f2));
 };
 
@@ -893,7 +929,9 @@ commands.sell = async (msg, args) => {
   const u = eco.get(msg.author.id);
   const value = gear.materialPrice(mat);
   if (!value) return replies.err(msg, 'Unknown material. Use `.inventory`.');
-  if ((u.inventory.materials[mat] || 0) < amt) return replies.err(msg, 'You do not have that much.');
+  if ((u.inventory.materials[mat] || 0) < amt) {
+    return replies.err(msg, `You only have **${u.inventory.materials[mat] || 0} ${mat}** (asked for ${amt}). Use \`.sellall\` or \`.inventory\`.`);
+  }
   const total = value * amt;
   u.inventory.materials[mat] -= amt;
   eco.save(u);
@@ -909,6 +947,26 @@ commands.sellall = async (msg) => {
   eco.save(u);
   const res = eco.mint(msg.author.id, total, 'sell', 'all materials');
   replies.ok(msg, `💰 Sold all materials for **${money(res.paid)}**!`);
+};
+
+commands.sellpassive = async (msg, args = []) => {
+  const u = eco.get(msg.author.id);
+  const kind = (args[0] || '').toLowerCase();
+  if (!kind) {
+    return replies.err(msg, 'Usage: `.sellpassive all` — or `.sellpassive business|pet|house|farm`. Sells for **55%** of what you invested, same as properties.');
+  }
+  if (kind !== 'all' && !income.SLOT_KEYS.includes(kind)) {
+    return replies.err(msg, 'Usage: `.sellpassive all` — or `.sellpassive business|pet|house|farm`.');
+  }
+  const res = income.sellPassive(u, kind);
+  if (res.error) return replies.err(msg, res.error);
+  eco.save(u);
+  const paid = eco.mint(msg.author.id, res.total, 'sellpassive', 'passive item');
+  const lines = res.sold.map(s => `• ${PASSIVE_ICONS[s.key] || '💰'} ${s.name} — ${money(s.refund)}`).join('\n');
+  replies.embed(msg, baseEmbed('🏪 Passive Item Sold',
+    `${lines}\n\n**Refund:** ${money(paid.paid)} (55% of invested)\n` +
+    `Buy again any time from \`.shop\` · see \`.income\` for what is left.`,
+    0x23a55a));
 };
 
 commands.inventory = async (msg) => {
@@ -1037,9 +1095,21 @@ commands.upgrade = async (msg, args) => {
     const u = eco.get(msg.author.id);
     const query = args.slice(1).join(' ').trim();
     const res = income.upgrade(u, kind, query, {
-      pay: cost => eco.takeCash(msg.author.id, cost, 'upgrade', `${kind} upgrade`)
+      pay: cost => {
+        if (u.cash < cost) return false;
+        u.cash -= cost;
+        u.stats.spent += cost;
+        // Upgrade money leaves the player's wallet and goes to the casino
+        // treasury (not burned), so upgrades stay economically honest.
+        db.addToTreasury(cost, `upgrade:${kind}`);
+        db.addTransaction(msg.author.id, 'upgrade', -cost, `${kind} upgrade`);
+        return true;
+      }
     });
-    if (res.error) return replies.err(msg, res.error);
+    if (res.error) {
+      if (res.cost) return replies.err(msg, `Need **${money(res.cost)}** to upgrade — you have **${money(u.cash)}**.`);
+      return replies.err(msg, res.error);
+    }
     eco.save(u);
     return replies.ok(msg, `⬆️ Upgraded **${res.name}** to **Lv ${res.level}** for **${money(res.cost)}** — now earning **${money(res.rate)}/h**!`);
   }
@@ -1126,14 +1196,21 @@ commands.collect = async (msg) => {
   const res = income.collectAll(u);
   if (!res.total) {
     const ov = income.overview(u);
-    return replies.err(msg, ov.items.length
-      ? 'No passive income ready yet (need an hour). Use `.income` to see when it is ready.'
-      : 'No passive income yet. Buy a business, pet, house, farm or property from `.shop`.');
+    if (!ov.items.length) {
+      return replies.err(msg, 'No passive income yet. Buy a business, pet, house, farm or property from `.shop` first.');
+    }
+    const soon = ov.items.slice().sort((a, b) => (a.nextInMs || 0) - (b.nextInMs || 0)).slice(0, 6);
+    const lines = soon.map(i =>
+      `• ${PASSIVE_ICONS[i.key] || '💰'} ${i.name} — ${money(i.rate)}/h · next in **${nextInLabel(i.nextInMs)}**`
+    ).join('\n');
+    return replies.embed(msg, baseEmbed('⏳ Passive Income — not ready yet',
+      `Payouts land on the hour.\n${lines}\n\n**Hourly total:** ${money(ov.hourly)}\nUse \`.income\` for the full list.`,
+      0x5865f2));
   }
   eco.save(u);
   eco.mint(msg.author.id, res.total, 'collect', 'passive income');
   const lines = res.items.slice(0, 15).map(i =>
-    `• ${i.label.replace(/^Property:\s*/, '')} — ${money(i.rate)}/h × ${i.hours}h = **${money(i.amount)}**`
+    `• ${PASSIVE_ICONS[i.key] || '💰'} ${i.label.replace(/^Property:\s*/, '')} — ${money(i.rate)}/h × ${i.hours}h = **${money(i.amount)}**`
   ).join('\n');
   const more = res.items.length > 15 ? `\n…and ${res.items.length - 15} more` : '';
   replies.embed(msg, baseEmbed('💰 Passive Income Collected',
