@@ -465,13 +465,20 @@
             </div>
           </div>
           <div class="card">
-            <div class="card-h"><h2>🏦 Player banks</h2><span class="hint" id="banksTotal"></span></div>
+            <div class="card-h"><h2>🏦 All players — wallets, banks &amp; assets</h2><span class="hint" id="banksTotal"></span></div>
             <div class="row">
               <div class="search">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
                 <input id="bankSearch" type="text" placeholder="Search player by ID or name…">
               </div>
+              <select id="bankSort">
+                <option value="worth">Sort: Net worth (.lb)</option>
+                <option value="bank">Sort: Bank</option>
+                <option value="cash">Sort: Cash</option>
+                <option value="assets">Sort: Assets</option>
+              </select>
             </div>
+            <div class="note" style="margin:0 0 12px">Every account is listed here — <b>Net worth</b> is the same value shown by <code>.lb</code>: cash + bank + 55% resale value of owned properties, businesses, pets, houses and farms.</div>
             <div id="banksBox" class="muted">Loading…</div>
           </div>
           <div class="card">
@@ -832,22 +839,27 @@ async function loadTreasury() {
   } catch (e) { toast(e.message, 'err'); }
 }
 
-// ---------- Player banks (all users) ----------
+// ---------- All players: wallets, banks & assets (Treasury tab) ----------
 let banksCache = null;
 async function loadBanks() {
   try {
     banksCache = await api('/api/admin/banks');
-    $('banksTotal').textContent = `${fmt(banksCache.total)} banked by ${banksCache.players} player(s) · ${fmt(banksCache.cashTotal)} cash held · ${banksCache.accounts} accounts`;
+    $('banksTotal').textContent = `${banksCache.accounts} accounts · ${fmt(banksCache.total)} in banks (${banksCache.players} player(s)) · ${fmt(banksCache.cashTotal)} cash held`;
     renderBanks();
   } catch (e) { toast(e.message, 'err'); }
 }
 function renderBanks() {
   if (!banksCache) return;
   const q = ($('bankSearch').value || '').trim().toLowerCase();
-  const rows = banksCache.rows.filter(r => !q || r.id.includes(q) || (r.name || '').toLowerCase().includes(q));
+  const sort = ($('bankSort') && $('bankSort').value) || 'worth';
+  const key = sort === 'bank' ? 'bank' : sort === 'cash' ? 'cash' : sort === 'assets' ? 'assets' : 'worth';
+  const rows = banksCache.rows
+    .filter(r => !q || r.id.includes(q) || (r.name || '').toLowerCase().includes(q))
+    .slice()
+    .sort((a, b) => (Number(b[key]) || 0) - (Number(a[key]) || 0) || (Number(b.worth) || 0) - (Number(a.worth) || 0));
   const body = rows.map((r, i) =>
-    `<tr><td><span class="rank">${i + 1}</span></td><td>${playerCell(r.name, r.id, 28)}</td><td class="num" style="color:#a8c0ff">${fmt(r.bank)}</td><td class="num">${fmt(r.cash)}</td><td class="num" style="color:#ffd98a">${fmt(r.bank + r.cash)}</td><td class="num"><button class="btn grey xs" data-open="${esc(r.id)}">Open →</button></td></tr>`).join('');
-  $('banksBox').innerHTML = table('<th>#</th><th>Player</th><th class="num">Bank</th><th class="num">Cash</th><th class="num">Wallet total</th><th></th>', body, 'No players with a bank balance match.');
+    `<tr><td><span class="rank${i < 3 && key === 'worth' ? ' r' + (i + 1) : ''}">${i + 1}</span></td><td>${playerCell(r.name, r.id, 28)}</td><td class="num" style="color:#a8c0ff">${fmt(r.bank)}</td><td class="num">${fmt(r.cash)}</td><td class="num" style="color:#c9b8fd" title="55% resale value of owned properties and passives">${fmt(r.assets || 0)}</td><td class="num" style="color:#ffd98a">${fmt(r.worth ?? (r.bank + r.cash))}</td><td class="num"><button class="btn grey xs" data-open="${esc(r.id)}">Open →</button></td></tr>`).join('');
+  $('banksBox').innerHTML = table('<th>#</th><th>Player</th><th class="num">Bank</th><th class="num">Cash</th><th class="num" title="55% resale value of owned properties and passives">Assets</th><th class="num" title="Same as .lb: cash + bank + asset resale">Net worth</th><th></th>', body, 'No players match this search.');
 }
 
 async function treasuryAction(payload, okText) {
@@ -1403,6 +1415,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeEditor(); });
 $('bankSearch').oninput = renderBanks;
+$('bankSort').onchange = renderBanks;
 $('logRefresh').onclick = loadLogs;
 $('logUser').onkeydown = e => { if (e.key === 'Enter') loadLogs(); };
 $('logAction').onchange = loadLogs;

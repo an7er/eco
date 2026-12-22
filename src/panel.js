@@ -158,7 +158,8 @@ function startPanel(client) {
               : null;
             if (members && members.size) {
               for (const m of members.values()) {
-                const n = m.user?.globalName || m.user?.username || m.displayName || m.nickname;
+                // Server display name first: that is what `.lb` mentions show.
+                const n = m.displayName || m.nickname || m.user?.globalName || m.user?.username;
                 if (n) nameCache.set(m.id, n);
               }
               if (members.size < 1000) break;
@@ -168,7 +169,7 @@ function startPanel(client) {
               const cached = guild.members?.cache;
               if (cached) {
                 for (const m of cached.values()) {
-                  const n = m.user?.globalName || m.user?.username || m.displayName || m.nickname;
+                  const n = m.displayName || m.nickname || m.user?.globalName || m.user?.username;
                   if (n) nameCache.set(m.id, n);
                 }
               }
@@ -183,6 +184,10 @@ function startPanel(client) {
   }
   async function resolveNames(ids) {
     const out = new Map();
+    // Load the guild member list first so names match what Discord shows in
+    // `.lb` mentions (server nickname / display name), not just the global
+    // username. This runs once per process.
+    if (!membersLoaded) await loadGuildNames();
     const queue = [];
     for (const id of ids) {
       if (nameCache.has(id)) { out.set(id, nameCache.get(id)); continue; }
@@ -193,14 +198,13 @@ function startPanel(client) {
       }
       queue.push(id);
     }
-    if (queue.length && !membersLoaded) await loadGuildNames();
     const still = [];
     for (const id of queue) {
       if (out.has(id)) continue;
       if (nameCache.has(id)) { out.set(id, nameCache.get(id)); continue; }
       for (const guild of client.guilds.cache.values()) {
         const m = guild.members?.cache?.get(id);
-        const n = m && (m.user?.globalName || m.user?.username || m.displayName || m.nickname);
+        const n = m && (m.displayName || m.nickname || m.user?.globalName || m.user?.username);
         if (n) { nameCache.set(id, n); out.set(id, n); break; }
       }
       if (!out.has(id)) still.push(id);
@@ -433,20 +437,23 @@ function startPanel(client) {
     res.json(filtered.slice(0, limit));
   });
 
-  // Every player's bank balance (Treasury tab → player banks).
+  // Every account's wallet + assets (Treasury tab → player banks). Lists ALL
+  // users (not only those with bank > 0) sorted by net worth so this table
+  // matches `.lb`; players whose wealth is in properties/passives are included.
   admin.get('/banks', async (req, res) => {
     const ids = db.allUsers();
     const names = await resolveNames(ids);
-    const rows = ids.map(id => {
+    const all = ids.map(id => {
       const u = eco.get(id);
-      return { id, name: names.get(id) || null, cash: u.cash, bank: u.bank };
-    }).filter(r => r.bank > 0).sort((a, b) => b.bank - a.bank);
+      const worth = eco.netWorth(u);
+      return { id, name: names.get(id) || null, cash: u.cash, bank: u.bank, assets: worth - u.cash - u.bank, worth };
+    }).sort((a, b) => b.worth - a.worth || b.bank - a.bank);
     res.json({
-      total: rows.reduce((s, r) => s + r.bank, 0),
-      cashTotal: ids.reduce((s, id) => s + eco.get(id).cash, 0),
-      players: rows.length,
-      accounts: ids.length,
-      rows
+      total: all.reduce((s, r) => s + r.bank, 0),
+      cashTotal: all.reduce((s, r) => s + r.cash, 0),
+      players: all.filter(r => r.bank > 0).length,
+      accounts: all.length,
+      rows: all
     });
   });
 
