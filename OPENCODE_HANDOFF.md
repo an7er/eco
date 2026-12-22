@@ -10,6 +10,20 @@ Read this file first, then `README.md` and `ECONOMY_BOT_GUIDE.md`. Continue buil
 - The user's local project layout puts the `.js` files at the **root**; this handoff folder uses `src\`. Both work as long as `index.js` and its `require()` paths match.
 - The bot token has been exposed in screenshots multiple times. **It must be reset** before continuing.
 
+## Admin panel A-Z control (2026-12-22)
+- **Announce tagging fixed:** `POST /api/admin/announce` no longer fails with "Too many players to tag". `adminOps.announceTargets(metric, min)` selects players with `bank` / `cash` / `cash+bank` above the threshold, `adminOps.chunkList(ids, 60)` splits them into chunks of 60 (well under Discord's 2000-char content limit and 100 `allowed_mentions.users` limit), and each chunk is sent as a follow-up message after the embed. `GET /api/admin/announce-targets?metric=&min=` powers the live preview in the UI. Response: `{ ok, id, mentioned, total, messages }`.
+- **New `src/admin-ops.js`:** all per-player admin operations + `catalog()` (give-item dropdown source) + `playerDetail(id)` snapshot. Every action goes through `applyPlayerAction(userId, action, body, admin)` which logs to `admin_log` and returns `{ ok, player }` (fresh snapshot) or `{ ok:false, error }`.
+  - Wallet: `givecash` / `takecash` / `setcash` / `givebank` / `takebank` / `setbank` (mint/burn/difference; never touches treasury; keeps `grow_profiles.coins` mirror synced).
+  - Items: `giveitem` / `takeitem` with `item` = `mat:<name>` | `item:lootbox|key` | `axe:<tier>` | `rod:<tier>` | `book:<type>` (+ `level` 1-16 for books, `qty`, optional `index` for gear/book removal). Gear max 50 per click.
+  - Gear: `setenchant` (luck/power/critical 0-16; 0 clears), `equipitem`, `setdurability`.
+  - Passives: `givepassive` (`kind`, `name`, `level` 1-5; property appends, others replace slot), `removepassive`, `setpassivelevel`.
+  - Account: `settitle`, `jail`/`unjail`, `setinsurance` (minutes, 0 off), `setnotify`, `resetcooldowns`, `resetstats`, `reset` (`db.resetUser` wipes user + Grow House tables).
+  - API: `GET /api/admin/catalog`, `GET /api/admin/players?q=&sort=worth|cash|bank|hourly|name&limit=`, `GET /api/admin/banks`, `GET /api/admin/player/:id`, `POST /api/admin/player` (legacy `give`/`take`/`resetcooldown` aliases still work). User IDs must match `/^\d{5,25}$/`.
+- **Activity log:** new `activity` table (`id,user,action,detail,time`, indexes on user+time and time), pruned to 60 days at startup. `db.logActivity()` is called for every command in `src/index.js` (name + args truncated) and for drop claims in `src/drops.js`. `GET /api/admin/logs?user=&action=&type=&limit=` returns filtered `activity`, `transactions`, `admin`, plus `actions`/`types` facet counts for the dropdowns.
+- **Events:** `config.js` now has `EVENT_KINDS = ['mining','fishing','income','sell']`, `runtimeEvents` for all four, generic `isEventActive(kind)`, `isScheduledDay(kind)`; `eventMultiplierFor()` maps `mine/mining`, `fish/fishing`, `income`, `sell`. `src/events.js` rewritten: `KINDS`, `SCHEDULED = ['mining','fishing']`, `META`; `state()` returns all four; `income`/`sell` are manual-only (Auto = reset to off). `income.collectAll` multiplies payouts by `config.eventMultiplierFor('income')` (returns `eventMult`; `.collect` notes the event). `gear.materialPrice` multiplies mining/fishing event × `sell` event (stacks). `.event status` lists all four kinds.
+- **Admin UI (`public/admin.html`):** Events tab has On/Off/Reset rows for income and sell + All row; Treasury tab has Player banks table; Players tab has sort/search, quick actions, and the full player editor; Announce has metric select + preview; Logs tab has filters and activity/transactions/admin panels.
+- **Tests:** `test-admin-ops.js` (87 checks) and `test-panel-http.js` (37 checks, real HTTP + fake Discord client incl. 151-mention chunked announce) in `C:\Users\anous\AppData\Local\Temp\opencode\econ-test\`; all previous suites still pass.
+
 ## Passive income 5× buff (2026-12-22)
 - All 31 passive shop items (business/pet/house/farm/property) had their base `$/h` rate multiplied by **5** in `SHOP_ITEMS` (`src/db.js`); prices and the 51-item shop are unchanged. Payback is now ~110–310h.
 - `migratePassiveRates()` in `src/db.js` runs once at startup: every already-owned passive entry without `rateV: 2` gets `baseRate × 5` (and recomputed `rate`), then is tagged `rateV: 2`; `income.newOwned()` tags new purchases, so nothing is scaled twice. Verified with `test-passive-buff.js` (legacy business/pet/farm/property, idempotent on second boot).
@@ -40,6 +54,11 @@ src/games.js          slots, dice, roulette, rps, flag/treasure quiz, raid, tour
 src/commands.js       all commands
 src/utils.js          helpers
 src/profile-card.js   rendered .profile card PNG + .bal banner asset loader (renderProfileBanner / renderProfileBannerPNG)
+src/panel.js          Express chat panel + owner-locked /api/admin API (overview/events/treasury/economy/players/banks/player/catalog/announce/logs/backup)
+src/admin-ops.js      per-player admin operations (wallet/items/gear/passives/account) + catalog + playerDetail + announce chunking
+src/events.js         event overrides for mining/fishing/income/sell (on/off/auto/timer/multiplier)
+src/income.js         passive income (5× rates, upgrade/sell/collect with income event multiplier)
+public/admin.html     admin panel UI (Overview, Events, Treasury + Player banks, Economy, Players + full editor, Announce, Logs, Backup)
 tools/make-bal-banner.js  rebuilds assets/bal-banner.gif + assets/bal-banner.png from assets/bal-banner-src.png
 assets/               bal-banner-src.png (reference artwork), bal-banner.gif (animated .bal banner, 1200x420 12 frames), bal-banner.png (static frame-0 fallback)
 ```

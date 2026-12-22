@@ -5,8 +5,22 @@ const db = require('./db');
 //   event_<kind>       '1' forced on, '0' forced off, absent = follow weekly schedule
 //   event_<kind>_ends  timestamp in ms (optional auto-off)
 //   event_multiplier   reward multiplier while an event is active (default 2)
+//
+// Kinds:
+//   mining  — ore yields + special ore + rare odds (weekly schedule Thu/Sat)
+//   fishing — fish catch counts + sell price (weekly schedule Thu/Sat)
+//   income  — passive income collected with .collect is multiplied
+//   sell    — every material/fish sell price is multiplied (stacks with the above)
+// income and sell have no weekly schedule: they are off unless forced on.
 
-const KINDS = ['mining', 'fishing'];
+const KINDS = ['mining', 'fishing', 'income', 'sell'];
+const SCHEDULED = ['mining', 'fishing'];
+const META = {
+  mining: { label: 'Mining event', short: 'Mining', emoji: '⛏️', desc: 'Double ore, special ore unlocked, rare ore odds boosted (weekly: Thu & Sat).' },
+  fishing: { label: 'Fishing event', short: 'Fishing', emoji: '🎣', desc: 'Double fish catches and fish sell prices (weekly: Thu & Sat).' },
+  income: { label: 'Passive income event', short: 'Passive income', emoji: '🏪', desc: 'Every .collect payout is multiplied. Manual only.' },
+  sell: { label: 'Sell price event', short: 'Sell prices', emoji: '💱', desc: 'Every material and fish sell price is multiplied. Manual only.' }
+};
 
 function readEnds(kind) {
   const v = parseInt(db.getSetting(`event_${kind}_ends`));
@@ -96,23 +110,28 @@ function set(kind, mode, minutes = 0, multiplier = null) {
 function state() {
   tick();
   const now = Date.now();
-  const scheduled = day => (kind) => config[kind === 'mining' ? 'miningEventDays' : 'fishingEventDays'].includes(day);
-  const day = new Date().getDay();
   const info = kind => {
     const mode = readMode(kind);
     const endsAt = readEnds(kind);
+    const scheduledToday = SCHEDULED.includes(kind) ? config.isScheduledDay(kind) : false;
     return {
-      active: kind === 'mining' ? config.isMiningEvent() : config.isFishingEvent(),
+      kind,
+      label: META[kind].short,
+      emoji: META[kind].emoji,
+      scheduled: SCHEDULED.includes(kind),
+      active: config.isEventActive(kind),
       mode,
       endsAt: endsAt && endsAt > now ? endsAt : null,
-      scheduledToday: scheduled(day)(kind)
+      scheduledToday
     };
   };
   return {
     mining: info('mining'),
     fishing: info('fishing'),
+    income: info('income'),
+    sell: info('sell'),
     multiplier: currentMultiplier()
   };
 }
 
-module.exports = { KINDS, load, tick, set, state };
+module.exports = { KINDS, SCHEDULED, META, load, tick, set, state };

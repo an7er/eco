@@ -296,6 +296,7 @@ async function handleMessage(message) {
   eco.save(wu);
   // Drops are a normal reward: mint them instead of draining the prize pool.
   eco.mint(winner.id, amount, 'drop', `${type} drop claim`);
+  db.logActivity(winner.id, 'drop', `${type} drop claim ${amount}$`);
 
   const channel = await client.channels.fetch(activeDrop.channelId).catch(() => null);
   const oldMsg = channel ? await channel.messages.fetch(activeDrop.messageId).catch(() => null) : null;

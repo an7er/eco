@@ -114,6 +114,9 @@ client.on(Events.MessageCreate, async (message) => {
   const cmd = commands[name];
   if (!cmd) return;
 
+  // Full player activity log (viewable in the admin panel → Logs).
+  db.logActivity(message.author.id, name, args.join(' ').slice(0, 200));
+
   if (GAME_COMMANDS.has(name)) {
     const gu = eco.get(message.author.id);
     const spamKey = 'spam_' + name;

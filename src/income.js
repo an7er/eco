@@ -167,31 +167,39 @@ function sellProperty(u, query) {
   return { ok: true, name: entry.name, refund };
 }
 
+// Event multiplier for passive income (admin panel → Events → Passive income).
+// Returns 1 when no income event is active.
+function incomeEventMultiplier() {
+  try { return Math.max(1, Number(require('./config').eventMultiplierFor('income')) || 1); } catch (_) { return 1; }
+}
+
 // Compute and collect all due passive income (full hours only). Updates `last`
-// on everything that pays out; returns a breakdown.
+// on everything that pays out; returns a breakdown. While the admin panel's
+// passive income event is ON, every payout is multiplied by the event multiplier.
 function collectAll(u, now = Date.now()) {
   const items = [];
   let total = 0;
+  const eventMult = incomeEventMultiplier();
   for (const key of SLOT_KEYS) {
     if (!u[key]) continue;
     const e = normalize(u[key]);
     u[key] = e;
     const hours = Math.floor((now - e.last) / HOUR);
     if (hours <= 0) continue;
-    const amount = e.rate * hours;
+    const amount = e.rate * hours * eventMult;
     e.last = now;
     total += amount;
-    items.push({ key, label: e.name, rate: e.rate, hours, amount });
+    items.push({ key, label: e.name, rate: e.rate, hours, amount, mult: eventMult });
   }
   for (const e of propertiesOf(u)) {
     const hours = Math.floor((now - e.last) / HOUR);
     if (hours <= 0) continue;
-    const amount = e.rate * hours;
+    const amount = e.rate * hours * eventMult;
     e.last = now;
     total += amount;
-    items.push({ key: 'property', label: e.name, rate: e.rate, hours, amount });
+    items.push({ key: 'property', label: e.name, rate: e.rate, hours, amount, mult: eventMult });
   }
-  return { total, items };
+  return { total, items, eventMult };
 }
 
 // Read-only overview for `.income` / `.properties` (does not collect).
@@ -227,5 +235,5 @@ function overview(u, now = Date.now()) {
 module.exports = {
   MAX_LEVEL, LEVEL_STEP, MAX_PROPERTIES, PROPERTY_REFUND, SLOT_KEYS, SLOT_LABELS, HOUR,
   normalize, newOwned, propertiesOf, addProperty, upgradeCost, findProperty,
-  upgrade, sellProperty, sellPassive, collectAll, overview
+  upgrade, sellProperty, sellPassive, collectAll, overview, incomeEventMultiplier
 };

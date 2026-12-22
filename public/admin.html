@@ -30,6 +30,18 @@
   nav button.active{background:#313338;color:#f2f3f5}
   main{padding:18px;max-width:1200px;margin:0 auto}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+  .cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+  .subpanel{background:#232428;border-radius:8px;padding:12px 14px;margin-bottom:10px}
+  .subpanel h3{margin:0 0 8px}
+  .tiny{padding:3px 7px;font-size:11px;border:0;border-radius:4px;cursor:pointer;font-weight:600;color:#fff;background:#4e5058}
+  .tiny.green{background:#23a55a}.tiny.red{background:#da373c}.tiny.blue{background:#5865f2}
+  .chip{display:inline-flex;align-items:center;gap:6px;background:#1e1f22;border:1px solid #404249;border-radius:999px;padding:3px 4px 3px 10px;margin:0 6px 6px 0;font-size:12px}
+  .chip button{border:0;background:#4e5058;color:#fff;border-radius:999px;width:18px;height:18px;line-height:16px;cursor:pointer;font-size:12px;padding:0}
+  .chip button:hover{background:#da373c}
+  .editorhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .editorhead h2{margin:0}
+  input.mini{width:64px;padding:4px 6px}
+  td.smallnum{text-align:right}
   .stat{background:#2b2d31;border-radius:8px;padding:14px}
   .stat .label{font-size:12px;color:#949ba4;text-transform:uppercase;letter-spacing:.5px}
   .stat .value{font-size:21px;font-weight:700;color:#f2f3f5;margin-top:4px}
@@ -110,30 +122,42 @@
     <section id="tab-events">
       <div class="panel">
         <h2>🎉 Events</h2>
-        <p class="muted">Turn double mining / fishing on or off instantly. <b>Auto</b> follows the weekly schedule (Thursday &amp; Saturday). <b>On</b> forces the event; add minutes to auto-end it. The multiplier applies to mined materials, fish, and sell prices.</p>
+        <p class="muted">Start or stop any event instantly. <b>On</b> forces it on; add minutes to auto-end it. <b>Off</b> forces it off. <b>Auto schedule</b> (mining &amp; fishing only) follows the weekly Thursday &amp; Saturday schedule. The multiplier applies to every active event: mined ore ×N, fish catches ×N, fish sell prices ×N, passive <code>.collect</code> payouts ×N, and all material sell prices ×N.</p>
         <div id="eventsStatus"></div>
         <h3>Multiplier &amp; timer</h3>
         <div class="row">
           <label>Multiplier ×</label><input id="evMult" type="number" min="1" max="20" value="2" style="width:90px">
           <label>Duration (minutes, 0 = no auto-end)</label><input id="evMinutes" type="number" min="0" value="0" style="width:120px">
         </div>
-        <h3>Mining event</h3>
+        <h3>⛏️ Mining event</h3>
         <div class="row">
           <button class="primary green" data-ev="mining" data-mode="on">On</button>
           <button class="primary red" data-ev="mining" data-mode="off">Off</button>
           <button class="grey" data-ev="mining" data-mode="auto">Auto schedule</button>
         </div>
-        <h3>Fishing event</h3>
+        <h3>🎣 Fishing event</h3>
         <div class="row">
           <button class="primary green" data-ev="fishing" data-mode="on">On</button>
           <button class="primary red" data-ev="fishing" data-mode="off">Off</button>
           <button class="grey" data-ev="fishing" data-mode="auto">Auto schedule</button>
         </div>
-        <h3>Both</h3>
+        <h3>🏪 Passive income event <span class="muted">— multiplies every .collect payout</span></h3>
         <div class="row">
-          <button class="primary green" data-ev="all" data-mode="on">Both On</button>
-          <button class="primary red" data-ev="all" data-mode="off">Both Off</button>
-          <button class="grey" data-ev="all" data-mode="auto">Both Auto</button>
+          <button class="primary green" data-ev="income" data-mode="on">On</button>
+          <button class="primary red" data-ev="income" data-mode="off">Off</button>
+          <button class="grey" data-ev="income" data-mode="auto">Reset (off)</button>
+        </div>
+        <h3>💱 Sell price event <span class="muted">— multiplies every material &amp; fish sell price</span></h3>
+        <div class="row">
+          <button class="primary green" data-ev="sell" data-mode="on">On</button>
+          <button class="primary red" data-ev="sell" data-mode="off">Off</button>
+          <button class="grey" data-ev="sell" data-mode="auto">Reset (off)</button>
+        </div>
+        <h3>All events</h3>
+        <div class="row">
+          <button class="primary green" data-ev="all" data-mode="on">All On</button>
+          <button class="primary red" data-ev="all" data-mode="off">All Off</button>
+          <button class="grey" data-ev="all" data-mode="auto">All Auto</button>
         </div>
       </div>
     </section>
@@ -185,6 +209,11 @@
         <p class="muted">Tax removes that % of every player's cash from circulation. Lottery draw pays the current pool to a random ticket holder from the treasury.</p>
       </div>
       <div class="panel">
+        <h2>🏦 Player banks <span id="banksTotal" class="muted"></span></h2>
+        <div class="row"><input id="bankSearch" type="text" placeholder="Search player by ID or name…" style="flex:1;min-width:180px"></div>
+        <div id="banksBox" class="muted">Loading…</div>
+      </div>
+      <div class="panel">
         <h2>Treasury ledger</h2>
         <div id="ledgerBox" class="muted">Loading…</div>
       </div>
@@ -207,22 +236,34 @@
     </section>
 
     <section id="tab-players">
+      <div class="panel" id="playerEditor" style="display:none"></div>
       <div class="panel">
-        <h2>👤 Player actions</h2>
+        <h2>👤 Quick actions <span class="muted">— for a Discord user ID</span></h2>
         <div class="row">
           <input id="plUserId" type="text" placeholder="Discord user ID" style="width:220px">
           <input id="plAmount" type="number" min="1" placeholder="Amount" style="width:130px">
-          <button class="primary green small" id="plGive">Give</button>
-          <button class="primary red small" id="plTake">Take</button>
+          <button class="primary green small" id="plGive">Give cash</button>
+          <button class="primary red small" id="plTake">Take cash</button>
           <button class="grey small" id="plReset">Reset cooldowns</button>
           <button class="grey small" id="plJail">Jail 5m</button>
           <button class="grey small" id="plUnjail">Unjail</button>
+          <button class="primary small" id="plOpen">Open full editor ↓</button>
         </div>
-        <p class="muted">Give creates money (mint, does not drain the prize pool); Take removes cash from circulation (burn).</p>
+        <p class="muted">Give cash creates money (mint, does not drain the prize pool); Take cash removes cash from circulation (burn). For bank money, items, passives, levels and logs use the editor.</p>
       </div>
       <div class="panel">
-        <h2>Players <button class="grey small" id="plLoad" style="float:right">Load / search</button></h2>
-        <div class="row"><input id="plSearch" type="text" placeholder="Search by ID or name" style="flex:1;min-width:200px"></div>
+        <h2>Players <button class="grey small" id="plLoad" style="float:right">↻ Load / search</button></h2>
+        <div class="row">
+          <input id="plSearch" type="text" placeholder="Search by ID or name" style="flex:1;min-width:200px">
+          <select id="plSort">
+            <option value="worth">Sort: Worth</option>
+            <option value="cash">Sort: Cash</option>
+            <option value="bank">Sort: Bank</option>
+            <option value="hourly">Sort: $/h</option>
+            <option value="name">Sort: Name</option>
+          </select>
+          <button class="primary small" id="plSearchBtn">Search</button>
+        </div>
         <div id="playersBox" class="muted">Loading…</div>
       </div>
     </section>
@@ -238,9 +279,15 @@
         <div class="row"><input id="anTitle" type="text" placeholder="Title" value="📣 Announcement" style="flex:1;min-width:200px"></div>
         <textarea id="anMessage" placeholder="Message…"></textarea>
         <div class="row" style="margin-top:10px">
-          <label><input id="anMentionRich" type="checkbox" style="width:auto;margin:0 6px 0 0">Tag players with bank over $</label>
-          <input id="anBankMin" type="number" min="1" value="1000" style="width:120px">
-          <span class="muted">Pings every player whose bank balance is above this amount.</span>
+          <label><input id="anMentionRich" type="checkbox" style="width:auto;margin:0 6px 0 0">Tag players with</label>
+          <select id="anMetric">
+            <option value="bank">🏦 Bank balance</option>
+            <option value="cash">💵 Cash</option>
+            <option value="worth">💰 Total (cash + bank)</option>
+          </select>
+          <label>over $</label>
+          <input id="anBankMin" type="number" min="1" value="100" style="width:120px">
+          <span class="muted" id="anPreview">Pings every player above this amount — large groups are split across multiple messages.</span>
         </div>
         <div class="row" style="margin-top:10px">
           <label>Color</label><input id="anColor" type="text" value="#f0b232" style="width:110px">
@@ -251,12 +298,26 @@
 
     <section id="tab-logs">
       <div class="panel">
-        <h2>Admin actions</h2>
-        <div id="adminLogs" class="muted">Loading…</div>
+        <h2>🔎 Log filters</h2>
+        <div class="row">
+          <input id="logUser" type="text" placeholder="Filter by user ID or name…" style="flex:1;min-width:180px">
+          <select id="logAction"><option value="">All player actions</option></select>
+          <select id="logType"><option value="">All transaction types</option></select>
+          <select id="logLimit"><option value="100">Last 100</option><option value="250" selected>Last 250</option><option value="500">Last 500</option></select>
+          <button class="primary small" id="logRefresh">↻ Refresh</button>
+        </div>
       </div>
       <div class="panel">
-        <h2>Recent transactions</h2>
+        <h2>📜 Player activity <span class="muted">— every command a player runs</span></h2>
+        <div id="activityLogs" class="muted">Loading…</div>
+      </div>
+      <div class="panel">
+        <h2>💸 Transactions <span class="muted">— every money change (buy, sell, gamble, wins…)</span></h2>
         <div id="txLogs" class="muted">Loading…</div>
+      </div>
+      <div class="panel">
+        <h2>🛠️ Admin actions</h2>
+        <div id="adminLogs" class="muted">Loading…</div>
       </div>
     </section>
   </main>
@@ -308,13 +369,14 @@ function switchTab(name) {
 }
 
 // ---------- Overview ----------
+const EVENT_KINDS = ['mining', 'fishing', 'income', 'sell'];
 async function loadOverview() {
   try {
     const d = await api('/api/admin/overview');
     $('hdrTreasury').textContent = 'Treasury ' + fmt(d.treasury);
     $('hdrSupply').textContent = 'Money supply ' + fmt(d.total);
     $('hdrMode').textContent = 'Mode ' + d.mode;
-    $('hdrEvents').textContent = `Events: mining ${d.events.mining.active ? 'ON' : 'OFF'} · fishing ${d.events.fishing.active ? 'ON' : 'OFF'} · ×${d.events.multiplier}`;
+    $('hdrEvents').textContent = 'Events: ' + EVENT_KINDS.map(k => `${d.events[k].label} ${d.events[k].active ? 'ON' : 'OFF'}`).join(' · ') + ` · ×${d.events.multiplier}`;
     const reserveTone = d.treasury < 0 ? 'warn' : '';
     $('overviewCards').innerHTML = `
       <div class="stat"><div class="label">Treasury prize pool</div><div class="value">${fmt(d.treasury)}</div><div class="sub ${reserveTone}">funded by losing bets/gambles</div></div>
@@ -334,12 +396,14 @@ async function loadOverview() {
 }
 
 function eventsTable(s) {
-  const row = (name, info) => {
-    const mode = info.mode === 'forced-on' ? 'FORCED ON' : info.mode === 'forced-off' ? 'FORCED OFF' : 'auto schedule';
+  const row = k => {
+    const info = s[k];
+    if (!info) return '';
+    const mode = info.mode === 'forced-on' ? 'FORCED ON' : info.mode === 'forced-off' ? 'FORCED OFF' : (info.scheduled ? 'auto schedule' : 'off');
     const until = info.endsAt ? ` · ends ${fmtTime(info.endsAt)}` : '';
-    return `<tr><td><b>${name}</b></td><td><span class="badge ${info.active ? 'on' : 'off'}">${info.active ? 'ON' : 'OFF'}</span></td><td>${mode}${info.scheduledToday ? ' (scheduled today)' : ''}${until}</td></tr>`;
+    return `<tr><td><b>${info.emoji || ''} ${esc(info.label || k)}</b></td><td><span class="badge ${info.active ? 'on' : 'off'}">${info.active ? 'ON' : 'OFF'}</span></td><td>${mode}${info.scheduledToday ? ' (scheduled today)' : ''}${until}</td></tr>`;
   };
-  return `<table>${row('Mining', s.mining)}${row('Fishing', s.fishing)}<tr><td><b>Multiplier</b></td><td colspan="2">×${s.multiplier}</td></tr></table>`;
+  return `<table>${EVENT_KINDS.map(row).join('')}<tr><td><b>Multiplier</b></td><td colspan="2">×${s.multiplier}</td></tr></table>`;
 }
 
 // ---------- Events ----------
@@ -370,8 +434,8 @@ async function loadTreasury() {
     $('treasuryCards').innerHTML = `
       <div class="stat"><div class="label">Treasury prize pool</div><div class="value">${fmt(d.treasury)}</div><div class="sub">funded by losing bets/gambles</div></div>
       <div class="stat"><div class="label">Money supply</div><div class="value">${fmt(d.supply.total)}</div><div class="sub">treasury + wallets</div></div>
-      <div class="stat"><div class="label">Sell prices</div><div class="value" style="font-size:17px">Minted</div><div class="sub">sells do not touch the treasury</div></div>
-      <div class="stat"><div class="label">Mode</div><div class="value" style="font-size:17px">${esc(d.mode)}</div><div class="sub">overdraft limit ${fmt(d.overdraftLimit)}</div></div>`;
+      <div class="stat"><div class="label">Players' cash</div><div class="value">${fmt(d.supply.cash)}</div><div class="sub">${d.supply.players} accounts</div></div>
+      <div class="stat"><div class="label">Players' bank</div><div class="value">${fmt(d.supply.bank)}</div><div class="sub">savings</div></div>`;
     $('bankMode').value = d.mode;
     $('bankLimit').value = d.overdraftLimit;
     $('bankTarget').value = d.targetReserve;
@@ -380,7 +444,26 @@ async function loadTreasury() {
     }</table>` : '<p class="muted">No treasury transactions yet.</p>';
     $('hdrTreasury').textContent = 'Treasury ' + fmt(d.treasury);
     $('hdrMode').textContent = 'Mode ' + d.mode;
+    loadBanks();
   } catch (e) { toast(e.message, 'err'); }
+}
+
+// ---------- Player banks (all users) ----------
+let banksCache = null;
+async function loadBanks() {
+  try {
+    banksCache = await api('/api/admin/banks');
+    $('banksTotal').textContent = `— ${fmt(banksCache.total)} banked by ${banksCache.players} player(s) · ${fmt(banksCache.cashTotal)} cash held · ${banksCache.accounts} accounts`;
+    renderBanks();
+  } catch (e) { toast(e.message, 'err'); }
+}
+function renderBanks() {
+  if (!banksCache) return;
+  const q = ($('bankSearch').value || '').trim().toLowerCase();
+  const rows = banksCache.rows.filter(r => !q || r.id.includes(q) || (r.name || '').toLowerCase().includes(q));
+  $('banksBox').innerHTML = rows.length ? `<table><tr><th>#</th><th>Player</th><th class="num">Bank</th><th class="num">Cash</th><th class="num">Wallet total</th><th></th></tr>${
+    rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name || '')} <span class="muted">${esc(r.id)}</span></td><td class="num">${fmt(r.bank)}</td><td class="num">${fmt(r.cash)}</td><td class="num">${fmt(r.bank + r.cash)}</td><td><button class="grey small" data-open="${esc(r.id)}">Open</button></td></tr>`).join('')
+  }</table><p class="muted">Every account with money in the bank, highest first. Click Open to edit that player.</p>` : '<p class="muted">No players with a bank balance match.</p>';
 }
 
 async function treasuryAction(payload, okText) {
@@ -452,9 +535,10 @@ async function saveSettings() {
 async function loadPlayers() {
   try {
     const q = $('plSearch').value.trim();
-    const rows = await api('/api/admin/players?q=' + encodeURIComponent(q));
-    $('playersBox').innerHTML = rows.length ? `<table><tr><th>Player</th><th class="num">Cash</th><th class="num">Bank</th><th class="num">Worth</th><th class="num">Mines</th><th></th></tr>${
-      rows.map(p => `<tr><td>${esc(p.name || '')} <span class="muted">${esc(p.id)}</span>${p.jailUntil > Date.now() ? ' <span class="badge warn">JAILED</span>' : ''}</td><td class="num">${fmt(p.cash)}</td><td class="num">${fmt(p.bank)}</td><td class="num">${fmt(p.worth)}</td><td class="num">${p.mines}</td><td><button class="grey small" data-pick="${esc(p.id)}">Select</button></td></tr>`).join('')
+    const sort = $('plSort').value;
+    const rows = await api('/api/admin/players?q=' + encodeURIComponent(q) + '&sort=' + encodeURIComponent(sort) + '&limit=500');
+    $('playersBox').innerHTML = rows.length ? `<table><tr><th>Player</th><th class="num">Cash</th><th class="num">Bank</th><th class="num">Worth</th><th class="num">$/h</th><th class="num">Props</th><th></th></tr>${
+      rows.map(p => `<tr><td>${esc(p.name || '')} <span class="muted">${esc(p.id)}</span>${p.jailUntil > Date.now() ? ' <span class="badge warn">JAILED</span>' : ''}${p.title ? `<div class="muted">${esc(p.title)}</div>` : ''}</td><td class="num">${fmt(p.cash)}</td><td class="num">${fmt(p.bank)}</td><td class="num">${fmt(p.worth)}</td><td class="num">${fmt(p.hourly)}</td><td class="num">${p.properties}</td><td><button class="primary small" data-open="${esc(p.id)}">Open</button> <button class="grey small" data-pick="${esc(p.id)}">Pick</button></td></tr>`).join('')
     }</table>` : '<p class="muted">No players found.</p>';
     document.querySelectorAll('[data-pick]').forEach(btn => { btn.onclick = () => { $('plUserId').value = btn.dataset.pick; toast('Selected ' + btn.dataset.pick); }; });
   } catch (e) { toast(e.message, 'err'); }
@@ -468,7 +552,240 @@ async function playerAction(action, extra = {}) {
     toast('Done: ' + action);
     loadPlayers();
     loadOverview();
+    if (editorId === userId) openPlayer(userId, true);
   } catch (e) { toast(e.message, 'err'); }
+}
+
+// ---------- Full player editor ----------
+let catalog = null;
+let editorId = null;
+
+async function ensureCatalog() {
+  if (!catalog) catalog = await api('/api/admin/catalog');
+  return catalog;
+}
+
+async function openPlayer(id, silent = false) {
+  try {
+    await ensureCatalog();
+    const p = await api('/api/admin/player/' + encodeURIComponent(id));
+    editorId = id;
+    $('plUserId').value = id;
+    renderEditor(p);
+    if (!silent) $('playerEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+function gearRows(kind, list, p) {
+  if (!list.length) return `<tr><td colspan="5" class="muted">none</td></tr>`;
+  return list.map((it, i) => {
+    const eq = p.gear && p.gear[kind] === it.id;
+    const e = it.enchants || {};
+    const durCell = it.rented
+      ? '—'
+      : `<input class="mini" type="number" min="1" value="${Number(it.durability) || 1}" data-dur style="width:56px">/${Number(it.maxDurability) || 0}`;
+    const encCell = it.rented
+      ? '—'
+      : `<span title="Luck">L</span> <input class="mini" style="width:42px" type="number" min="0" max="16" value="${e.luck || 0}" data-enc="luck">
+         <span title="Power">P</span> <input class="mini" style="width:42px" type="number" min="0" max="16" value="${e.power || 0}" data-enc="power">
+         <span title="Critical">C</span> <input class="mini" style="width:42px" type="number" min="0" max="16" value="${e.critical || 0}" data-enc="critical">`;
+    return `<tr>
+      <td>#${i}${eq ? ' <span class="badge on">EQUIPPED</span>' : ''}</td>
+      <td>${esc(it.tier)} ${kind}${it.rented ? ` <span class="muted">(rented, ${it.uses} uses)</span>` : ''}</td>
+      <td>${durCell}</td>
+      <td>${encCell}</td>
+      <td><button class="tiny blue" data-gearsave="${kind}" data-index="${i}">Save</button>${eq ? '' : ` <button class="tiny green" data-gearequip="${kind}" data-index="${i}">Equip</button>`} <button class="tiny red" data-geardel="${kind}" data-index="${i}">✕</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function renderEditor(p) {
+  const jailed = p.jailUntil > Date.now();
+  const insured = p.insuranceUntil > Date.now();
+  const matChips = Object.entries(p.inventory.materials).map(([m, n]) =>
+    `<span class="chip">${esc(m)} · ${n}<button title="Remove all" data-takemat="${esc(m)}">✕</button></span>`).join('') || '<span class="muted">No materials.</span>';
+  const itemChips = Object.entries(p.inventory.items).map(([it, n]) =>
+    `<span class="chip">${esc(it)} · ${n}<button title="Remove all" data-takeitem="${esc(it)}">✕</button></span>`).join('') || '<span class="muted">No consumables.</span>';
+  const bookChips = p.inventory.books.map((b, i) =>
+    `<span class="chip">#${i} ${esc(b.type)} +${b.level}<button title="Remove" data-geardel="book" data-index="${i}">✕</button></span>`).join('') || '<span class="muted">No books.</span>';
+
+  const passiveRow = (kind, item, index) => {
+    if (!item) return `<tr><td>${esc(kind)}</td><td class="muted" colspan="2">— empty —</td><td class="num">—</td><td></td></tr>`;
+    const idxAttr = index === undefined ? '' : ` data-index="${index}"`;
+    return `<tr>
+      <td>${esc(kind)}${index === undefined ? '' : ` #${index + 1}`}</td>
+      <td>${esc(item.name)}</td>
+      <td>Lv <input class="mini" type="number" min="1" max="${catalog.maxLevel}" value="${item.level}" data-plv="${esc(kind)}"${idxAttr}></td>
+      <td class="num">${fmt(item.rate)}/h</td>
+      <td><button class="tiny blue" data-psave="${esc(kind)}"${idxAttr}>Save Lv</button> <button class="tiny red" data-premove="${esc(kind)}"${idxAttr}>Remove</button></td>
+    </tr>`;
+  };
+  const passiveRows = [
+    ...catalog.slots.map(k => passiveRow(k, p.slots[k])),
+    ...p.properties.map(pr => passiveRow('property', pr, pr.index))
+  ].join('');
+
+  const itemOptions = `
+    <optgroup label="Materials">${catalog.materials.map(m => `<option value="mat:${esc(m)}">${esc(m)}</option>`).join('')}</optgroup>
+    <optgroup label="Consumables">${catalog.consumables.map(c => `<option value="item:${esc(c.id)}">${esc(c.label)}</option>`).join('')}</optgroup>
+    <optgroup label="Axes">${catalog.axes.map(t => `<option value="axe:${esc(t)}">${esc(t)} axe</option>`).join('')}</optgroup>
+    <optgroup label="Rods">${catalog.rods.map(t => `<option value="rod:${esc(t)}">${esc(t)} rod</option>`).join('')}</optgroup>
+    <optgroup label="Enchant Books">${catalog.books.map(t => `<option value="book:${esc(t)}">${esc(t)} book</option>`).join('')}</optgroup>`;
+
+  const txRows = (p.transactions || []).slice(0, 15).map(t =>
+    `<tr><td>${fmtTime(t.time)}</td><td>${esc(t.type)}</td><td class="num" style="color:${t.amount >= 0 ? '#57f287' : '#ff9a9a'}">${fmt(t.amount)}</td><td class="muted">${esc(t.note)}</td></tr>`).join('');
+  const actRows = (p.activity || []).slice(0, 25).map(a =>
+    `<tr><td>${fmtTime(a.time)}</td><td><code>.${esc(a.action)}</code></td><td class="muted">${esc(a.detail)}</td></tr>`).join('');
+
+  const ed = $('playerEditor');
+  ed.style.display = 'block';
+  ed.innerHTML = `
+    <div class="editorhead">
+      <h2>🛠️ ${esc(p.name || 'Player')} <span class="muted">${esc(p.id)}</span>
+        ${jailed ? `<span class="badge warn">JAILED until ${fmtTime(p.jailUntil)}</span>` : ''}
+        ${insured ? `<span class="badge on">INSURED until ${fmtTime(p.insuranceUntil)}</span>` : ''}
+        ${p.notify ? '<span class="badge on">DMs ON</span>' : ''}</h2>
+      <div><button class="grey small" id="peRefresh">↻ Refresh</button> <button class="grey small" id="peClose">✕ Close</button></div>
+    </div>
+    <div class="grid">
+      <div class="stat"><div class="label">Cash</div><div class="value">${fmt(p.cash)}</div></div>
+      <div class="stat"><div class="label">Bank</div><div class="value">${fmt(p.bank)}</div></div>
+      <div class="stat"><div class="label">Net worth</div><div class="value">${fmt(p.worth)}</div><div class="sub">cash + bank + 55% resale</div></div>
+      <div class="stat"><div class="label">Passive income</div><div class="value">${fmt(p.hourly)}/h</div><div class="sub">${p.properties.length}/${catalog.maxProperties} properties</div></div>
+      <div class="stat"><div class="label">Title</div><div class="value" style="font-size:15px">${esc(p.title || '—')}</div><div class="sub">Grow House Lv ${p.grow ? p.grow.level : '—'}</div></div>
+    </div>
+    <div class="cols2">
+      <div class="subpanel">
+        <h3>💰 Money — give from nowhere / take / set exact</h3>
+        <div class="row"><input id="peAmount" type="number" min="0" placeholder="Amount" style="width:150px"></div>
+        <div class="row">
+          <button class="primary green small" data-money="cash:give">+ Give cash</button>
+          <button class="primary red small" data-money="cash:take">− Take cash</button>
+          <button class="grey small" data-money="cash:set">= Set cash</button>
+        </div>
+        <div class="row">
+          <button class="primary green small" data-money="bank:give">+ Give bank</button>
+          <button class="primary red small" data-money="bank:take">− Take bank</button>
+          <button class="grey small" data-money="bank:set">= Set bank</button>
+        </div>
+        <p class="muted">Give = mint new money from nowhere. Take = burn/delete money. Set = exact balance. None of these touch the casino treasury.</p>
+      </div>
+      <div class="subpanel">
+        <h3>🎭 Account</h3>
+        <div class="row"><input id="peTitle" type="text" placeholder="Title" value="${esc(p.title || '')}" style="flex:1;min-width:120px"><button class="primary small" id="peTitleBtn">Set title</button></div>
+        <div class="row"><input id="peJailMin" type="number" min="1" value="5" style="width:80px"><button class="grey small" id="peJailBtn">Jail (minutes)</button><button class="grey small" id="peUnjailBtn">Unjail</button></div>
+        <div class="row"><input id="peInsMin" type="number" min="0" value="60" style="width:80px"><button class="grey small" id="peInsBtn">Set insurance (minutes, 0 = off)</button></div>
+        <div class="row">
+          <button class="grey small" id="peCdBtn">Reset cooldowns</button>
+          <button class="grey small" id="peNotifyBtn">Turn DMs ${p.notify ? 'OFF' : 'ON'}</button>
+          <button class="grey small" id="peStatsBtn">Reset stats</button>
+          <button class="primary red small" id="peResetBtn">☠ Full reset</button>
+        </div>
+      </div>
+    </div>
+    <div class="subpanel">
+      <h3>🎁 Items — give / take anything</h3>
+      <div class="row">
+        <select id="peItem" style="min-width:220px">${itemOptions}</select>
+        <label>Qty</label><input id="peQty" type="number" min="1" value="1" style="width:80px">
+        <label>Book Lv</label><input id="peBookLv" type="number" min="1" max="16" value="5" style="width:70px">
+        <button class="primary green small" id="peGiveItem">+ Give</button>
+        <button class="primary red small" id="peTakeItem">− Take</button>
+        <span class="muted">Books use Book Lv (1–16, default 5). Gear max 50 per click. Taking an axe/rod removes the first matching tier.</span>
+      </div>
+      <div class="row" style="margin-top:6px"><b style="font-size:12px">Materials:</b> ${matChips}</div>
+      <div class="row"><b style="font-size:12px">Consumables:</b> ${itemChips}</div>
+      <h3>⛏️ Axes <span class="muted">(L = Luck, P = Power, C = Critical — 0–16, Save also stores durability)</span></h3>
+      <table>${gearRows('axe', p.inventory.axes, p)}</table>
+      <h3>🎣 Rods</h3>
+      <table>${gearRows('rod', p.inventory.rods, p)}</table>
+      <div class="row" style="margin-top:6px"><b style="font-size:12px">Books:</b> ${bookChips}</div>
+    </div>
+    <div class="subpanel">
+      <h3>🏪 Passives &amp; properties</h3>
+      <table><tr><th>Slot</th><th>Item</th><th>Level</th><th class="num">Rate</th><th></th></tr>${passiveRows}</table>
+      <div class="row" style="margin-top:10px">
+        <select id="pgKind">${catalog.slots.concat(['property']).map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('')}</select>
+        <select id="pgName"></select>
+        <label>Lv</label><input id="pgLevel" type="number" min="1" max="${catalog.maxLevel}" value="1" style="width:64px">
+        <button class="primary green small" id="pgGive">+ Give passive</button>
+        <span class="muted">Giving a business/pet/house/farm replaces the current one (like buying in the shop); properties add to the list.</span>
+      </div>
+    </div>
+    <div class="cols2">
+      <div class="subpanel"><h3>💸 Last transactions</h3>${txRows ? `<table><tr><th>Time</th><th>Type</th><th class="num">Amount</th><th>Note</th></tr>${txRows}</table>` : '<p class="muted">No transactions yet.</p>'}</div>
+      <div class="subpanel"><h3>📜 Last activity</h3>${actRows ? `<table><tr><th>Time</th><th>Command</th><th>Args</th></tr>${actRows}</table>` : '<p class="muted">No activity logged yet.</p>'}</div>
+    </div>`;
+
+  const post = async (action, extra = {}, okText) => {
+    try {
+      const r = await api('/api/admin/player', { method: 'POST', body: JSON.stringify({ action, userId: p.id, ...extra }) });
+      toast(okText || r.message || 'Done');
+      await openPlayer(p.id, true);
+      loadPlayers();
+      loadOverview();
+      return r;
+    } catch (e) { toast(e.message, 'err'); return null; }
+  };
+
+  ed.querySelectorAll('[data-money]').forEach(btn => btn.onclick = () => {
+    const [part, mode] = btn.dataset.money.split(':');
+    if ($('peAmount').value === '') return toast('Enter an amount first.', 'err');
+    post(part + mode, { amount: Number($('peAmount').value) });
+  });
+  $('peRefresh').onclick = () => openPlayer(p.id, true);
+  $('peClose').onclick = () => { ed.style.display = 'none'; editorId = null; };
+  $('peTitleBtn').onclick = () => post('settitle', { title: $('peTitle').value });
+  $('peJailBtn').onclick = () => post('jail', { minutes: Number($('peJailMin').value) || 5 });
+  $('peUnjailBtn').onclick = () => post('unjail');
+  $('peInsBtn').onclick = () => post('setinsurance', { minutes: Number($('peInsMin').value) || 0 });
+  $('peCdBtn').onclick = () => post('resetcooldowns');
+  $('peNotifyBtn').onclick = () => post('setnotify', { value: p.notify ? 0 : 1 });
+  $('peStatsBtn').onclick = () => { if (confirm('Reset this player\'s stats (earned/spent/streaks) to zero?')) post('resetstats'); };
+  $('peResetBtn').onclick = () => { if (confirm('FULL RESET ' + (p.name || p.id) + '? Money, items, passives and Grow House progress will be wiped.')) post('reset'); };
+  $('peGiveItem').onclick = () => post('giveitem', { item: $('peItem').value, qty: Number($('peQty').value) || 1, level: Number($('peBookLv').value) || 5 });
+  $('peTakeItem').onclick = () => post('takeitem', { item: $('peItem').value, qty: Number($('peQty').value) || 1 });
+  ed.querySelectorAll('[data-takemat]').forEach(b => b.onclick = () => post('takeitem', { item: 'mat:' + b.dataset.takemat, qty: 1000000000 }));
+  ed.querySelectorAll('[data-takeitem]').forEach(b => b.onclick = () => post('takeitem', { item: 'item:' + b.dataset.takeitem, qty: 1000000000 }));
+  ed.querySelectorAll('[data-geardel]').forEach(b => b.onclick = () => {
+    const kind = b.dataset.geardel;
+    post('takeitem', { item: kind + ':', index: Number(b.dataset.index) });
+  });
+  ed.querySelectorAll('[data-gearequip]').forEach(b => b.onclick = () => post('equipitem', { kind: b.dataset.gearequip, index: Number(b.dataset.index) }));
+  ed.querySelectorAll('[data-gearsave]').forEach(b => b.onclick = async () => {
+    const kind = b.dataset.gearsave;
+    const index = Number(b.dataset.index);
+    const tr = b.closest('tr');
+    try {
+      for (const inp of tr.querySelectorAll('[data-enc]')) {
+        await api('/api/admin/player', { method: 'POST', body: JSON.stringify({ action: 'setenchant', userId: p.id, kind, index, enchant: inp.dataset.enc, level: Math.max(0, Math.min(16, Number(inp.value) || 0)) }) });
+      }
+      const dur = tr.querySelector('[data-dur]');
+      if (dur) await api('/api/admin/player', { method: 'POST', body: JSON.stringify({ action: 'setdurability', userId: p.id, kind, index, value: Math.max(1, Number(dur.value) || 1) }) });
+      toast('Gear saved');
+      await openPlayer(p.id, true);
+    } catch (e) { toast(e.message, 'err'); }
+  });
+  ed.querySelectorAll('[data-psave]').forEach(b => b.onclick = () => {
+    const kind = b.dataset.psave;
+    const index = b.dataset.index === undefined ? undefined : Number(b.dataset.index);
+    const sel = index === undefined ? `[data-plv="${kind}"]` : `[data-plv="${kind}"][data-index="${index}"]`;
+    const inp = ed.querySelector(sel);
+    post('setpassivelevel', { kind, index, level: Number(inp.value) || 1 });
+  });
+  ed.querySelectorAll('[data-premove]').forEach(b => b.onclick = () => {
+    const kind = b.dataset.premove;
+    const index = b.dataset.index === undefined ? undefined : Number(b.dataset.index);
+    post('removepassive', { kind, index });
+  });
+  const fillPgNames = () => {
+    const kind = $('pgKind').value;
+    const list = (catalog.passives[kind] || []);
+    $('pgName').innerHTML = list.map(i => `<option value="${esc(i.name)}">${esc(i.name)} — ${fmt(i.rate)}/h base · ${fmt(i.price)}</option>`).join('');
+  };
+  $('pgKind').onchange = fillPgNames;
+  fillPgNames();
+  $('pgGive').onclick = () => post('givepassive', { kind: $('pgKind').value, name: $('pgName').value, level: Number($('pgLevel').value) || 1 });
 }
 
 // ---------- Announce ----------
@@ -481,15 +798,40 @@ async function loadChannels() {
 }
 
 // ---------- Logs ----------
+function fillLogSelect(sel, items, allLabel) {
+  const current = sel.value;
+  sel.innerHTML = `<option value="">${allLabel}</option>` + items.map(i =>
+    `<option value="${esc(i.key)}">${esc(i.key)} (${i.count})</option>`).join('');
+  if ([...sel.options].some(o => o.value === current)) sel.value = current;
+}
+
+function playerCell(row) {
+  return `${row.name ? esc(row.name) + ' ' : ''}<span class="muted">${esc(row.user)}</span>`;
+}
+
 async function loadLogs() {
   try {
-    const d = await api('/api/admin/logs');
+    const params = new URLSearchParams();
+    const user = $('logUser').value.trim();
+    if (user) params.set('user', user);
+    if ($('logAction').value) params.set('action', $('logAction').value);
+    if ($('logType').value) params.set('type', $('logType').value);
+    params.set('limit', $('logLimit').value);
+    const d = await api('/api/admin/logs?' + params.toString());
+    fillLogSelect($('logAction'), (d.actions || []).map(a => ({ key: a.action, count: a.count })), 'All player actions');
+    fillLogSelect($('logType'), (d.types || []).map(t => ({ key: t.type, count: t.count })), 'All transaction types');
+
+    $('activityLogs').innerHTML = d.activity.length ? `<table><tr><th>Time</th><th>Player</th><th>Command</th><th>Arguments</th></tr>${
+      d.activity.map(a => `<tr><td>${fmtTime(a.time)}</td><td>${playerCell(a)}</td><td><code>.${esc(a.action)}</code></td><td class="muted">${esc(a.detail)}</td></tr>`).join('')
+    }</table>` : '<p class="muted">No activity matches these filters.</p>';
+
+    $('txLogs').innerHTML = d.transactions.length ? `<table><tr><th>Time</th><th>Player</th><th>Type</th><th class="num">Amount</th><th>Note</th></tr>${
+      d.transactions.map(t => `<tr><td>${fmtTime(t.time)}</td><td>${playerCell(t)}</td><td>${esc(t.type)}</td><td class="num" style="color:${t.amount >= 0 ? '#57f287' : '#ff9a9a'}">${fmt(t.amount)}</td><td class="muted">${esc(t.note)}</td></tr>`).join('')
+    }</table>` : '<p class="muted">No transactions match these filters.</p>';
+
     $('adminLogs').innerHTML = d.admin.length ? `<table><tr><th>Time</th><th>Admin</th><th>Action</th><th>Details</th></tr>${
       d.admin.map(a => `<tr><td>${fmtTime(a.time)}</td><td>${esc(a.admin)}</td><td>${esc(a.action)}</td><td>${esc(a.details)}</td></tr>`).join('')
     }</table>` : '<p class="muted">No admin actions yet.</p>';
-    $('txLogs').innerHTML = d.transactions.length ? `<table><tr><th>Time</th><th>User</th><th>Type</th><th class="num">Amount</th><th>Note</th></tr>${
-      d.transactions.map(t => `<tr><td>${fmtTime(t.time)}</td><td>${esc(t.user)}</td><td>${esc(t.type)}</td><td class="num" style="color:${t.amount >= 0 ? '#57f287' : '#ff9a9a'}">${fmt(t.amount)}</td><td>${esc(t.note)}</td></tr>`).join('')
-    }</table>` : '<p class="muted">No transactions yet.</p>';
   } catch (e) { toast(e.message, 'err'); }
 }
 
@@ -529,22 +871,60 @@ $('trDraw').onclick = async () => {
 };
 $('saveSettings').onclick = saveSettings;
 $('plLoad').onclick = loadPlayers;
+$('plSearchBtn').onclick = loadPlayers;
+$('plSort').onchange = loadPlayers;
 $('plSearch').onkeydown = e => { if (e.key === 'Enter') loadPlayers(); };
 $('plGive').onclick = () => playerAction('give');
 $('plTake').onclick = () => playerAction('take');
 $('plReset').onclick = () => playerAction('resetcooldown');
 $('plJail').onclick = () => playerAction('jail', { minutes: 5 });
 $('plUnjail').onclick = () => playerAction('unjail');
+$('plOpen').onclick = () => {
+  const id = $('plUserId').value.trim();
+  if (!/^\d{5,25}$/.test(id)) return toast('Enter a Discord user ID first.', 'err');
+  openPlayer(id);
+};
+// Any "Open" button (players list or player banks) opens the full editor for that user.
+document.addEventListener('click', e => {
+  const btn = e.target.closest && e.target.closest('[data-open]');
+  if (btn) openPlayer(btn.dataset.open);
+});
+$('bankSearch').oninput = renderBanks;
+$('logRefresh').onclick = loadLogs;
+$('logUser').onkeydown = e => { if (e.key === 'Enter') loadLogs(); };
+$('logAction').onchange = loadLogs;
+$('logType').onchange = loadLogs;
+$('logLimit').onchange = loadLogs;
+let anPreviewTimer = null;
+async function refreshAnnouncePreview() {
+  const on = $('anMentionRich').checked;
+  const min = Number($('anBankMin').value) || 0;
+  const metric = $('anMetric').value;
+  if (!on || min <= 0) { $('anPreview').textContent = 'Tagging is off — only the announcement will be sent.'; return; }
+  try {
+    const d = await api(`/api/admin/announce-targets?metric=${encodeURIComponent(metric)}&min=${min}`);
+    $('anPreview').textContent = d.count
+      ? `Will tag ${d.count} player(s) across ${d.messages} message(s).`
+      : 'No players match that threshold.';
+  } catch (e) { $('anPreview').textContent = ''; }
+}
+function scheduleAnnouncePreview() { clearTimeout(anPreviewTimer); anPreviewTimer = setTimeout(refreshAnnouncePreview, 300); }
+$('anMentionRich').onchange = scheduleAnnouncePreview;
+$('anBankMin').oninput = scheduleAnnouncePreview;
+$('anMetric').onchange = scheduleAnnouncePreview;
 $('anSend').onclick = async () => {
   try {
     const color = parseInt($('anColor').value.replace('#', ''), 16);
     const mentionBankOver = $('anMentionRich').checked ? Number($('anBankMin').value) : 0;
+    const mentionMetric = $('anMetric').value;
     const r = await api('/api/admin/announce', { method: 'POST', body: JSON.stringify({
       channelId: $('anChannel').value, title: $('anTitle').value, message: $('anMessage').value,
-      color: Number.isFinite(color) ? color : 0xf0b232, mentionBankOver
+      color: Number.isFinite(color) ? color : 0xf0b232, mentionBankOver, mentionMetric
     }) });
     $('anMessage').value = '';
-    toast(mentionBankOver > 0 ? `Announcement sent — tagged ${r.mentioned || 0} player(s)` : 'Announcement sent');
+    toast(mentionBankOver > 0
+      ? `Announcement sent — tagged ${r.mentioned || 0}/${r.total || 0} player(s)` + (r.messages > 1 ? ` in ${r.messages} messages` : '')
+      : 'Announcement sent');
   } catch (e) { toast(e.message, 'err'); }
 };
 $('anReload').onclick = () => loadChannels();

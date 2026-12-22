@@ -112,7 +112,11 @@ module.exports = {
 
 // Runtime event overrides set by the admin panel / .event command.
 // { active: boolean, until: timestamp|null } — until=null means "no auto-expiry".
-const runtimeEvents = { mining: null, fishing: null };
+// Event kinds: mining & fishing follow the weekly schedule when not forced;
+// income (passive .collect) and sell (all material sell prices) are off unless
+// the admin forces them on.
+const EVENT_KINDS = ['mining', 'fishing', 'income', 'sell'];
+const runtimeEvents = { mining: null, fishing: null, income: null, sell: null };
 
 function overrideValue(ov) {
   if (!ov) return null;
@@ -123,8 +127,9 @@ function overrideValue(ov) {
 function setRuntimeEvent(kind, active, until = null, multiplier = null) {
   const cfg = module.exports;
   const next = active === null || active === undefined ? null : { active: !!active, until: until || null };
-  if (kind === 'mining' || kind === 'all') runtimeEvents.mining = next;
-  if (kind === 'fishing' || kind === 'all') runtimeEvents.fishing = next;
+  for (const k of EVENT_KINDS) {
+    if (kind === k || kind === 'all') runtimeEvents[k] = next;
+  }
   if (multiplier !== null && multiplier !== undefined) cfg.eventMultiplier = Math.max(1, Number(multiplier) || cfg.eventMultiplierDefault);
   return module.exports;
 }
@@ -132,7 +137,7 @@ function setRuntimeEvent(kind, active, until = null, multiplier = null) {
 function eventExpired() {
   const now = Date.now();
   let changed = false;
-  for (const kind of ['mining', 'fishing']) {
+  for (const kind of EVENT_KINDS) {
     const ov = runtimeEvents[kind];
     if (ov && ov.until && now >= ov.until) {
       runtimeEvents[kind] = null;
@@ -142,40 +147,49 @@ function eventExpired() {
   return changed;
 }
 
-function isMiningEvent() {
-  eventExpired();
+function isScheduledDay(kind) {
   const cfg = module.exports;
-  const ov = overrideValue(runtimeEvents.mining);
-  if (ov !== null) return ov;
-  if (cfg.forceMiningEvent !== null) return cfg.forceMiningEvent;
-  return cfg.miningEventDays.includes(new Date().getDay());
+  const day = new Date().getDay();
+  if (kind === 'mining') return cfg.miningEventDays.includes(day);
+  if (kind === 'fishing') return cfg.fishingEventDays.includes(day);
+  return false;
 }
 
-function isFishingEvent() {
+// Is an event kind currently active? (forced on/off, timer, or weekly schedule)
+function isEventActive(kind) {
+  if (!EVENT_KINDS.includes(kind)) return false;
   eventExpired();
   const cfg = module.exports;
-  const ov = overrideValue(runtimeEvents.fishing);
+  const ov = overrideValue(runtimeEvents[kind]);
   if (ov !== null) return ov;
-  if (cfg.forceMiningEvent !== null) return cfg.forceMiningEvent;
-  return cfg.fishingEventDays.includes(new Date().getDay());
+  if ((kind === 'mining' || kind === 'fishing') && cfg.forceMiningEvent !== null) return cfg.forceMiningEvent;
+  return isScheduledDay(kind);
 }
 
+function isMiningEvent() { return isEventActive('mining'); }
+function isFishingEvent() { return isEventActive('fishing'); }
+
+// Maps both the reward names ('mine'/'fish') and event kinds to an event kind.
+const MULT_KIND = { mine: 'mining', mining: 'mining', fish: 'fishing', fishing: 'fishing', income: 'income', sell: 'sell' };
 function eventMultiplier(kind) {
-  const active = kind === 'fish' ? isFishingEvent() : isMiningEvent();
+  const k = MULT_KIND[kind] || 'mining';
+  const active = isEventActive(k);
   return active ? (Number(module.exports.eventMultiplier) || module.exports.eventMultiplierDefault) : 1;
 }
 
 function getRuntimeEvents() {
   eventExpired();
-  return {
-    mining: runtimeEvents.mining ? { ...runtimeEvents.mining } : null,
-    fishing: runtimeEvents.fishing ? { ...runtimeEvents.fishing } : null
-  };
+  const out = {};
+  for (const kind of EVENT_KINDS) out[kind] = runtimeEvents[kind] ? { ...runtimeEvents[kind] } : null;
+  return out;
 }
 
 module.exports.eventMultiplier = module.exports.eventMultiplierDefault;
+module.exports.EVENT_KINDS = EVENT_KINDS;
 module.exports.isMiningEvent = isMiningEvent;
 module.exports.isFishingEvent = isFishingEvent;
+module.exports.isEventActive = isEventActive;
+module.exports.isScheduledDay = isScheduledDay;
 module.exports.eventMultiplierFor = eventMultiplier;
 module.exports.setRuntimeEvent = setRuntimeEvent;
 module.exports.eventExpired = eventExpired;

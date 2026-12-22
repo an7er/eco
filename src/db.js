@@ -80,12 +80,26 @@ CREATE TABLE IF NOT EXISTS admin_log (
   details TEXT NOT NULL,
   time INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS activity (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user TEXT NOT NULL,
+  action TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  time INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_activity_user_time ON activity(user, time DESC);
+CREATE INDEX IF NOT EXISTS idx_activity_time ON activity(time DESC);
 `);
 
 try {
   const userCols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
   if (!userCols.includes('properties')) db.exec('ALTER TABLE users ADD COLUMN properties TEXT');
 } catch (e) { console.error('[db] properties migration failed:', e.message); }
+
+// Full player activity log (.mine, .buy, .gamble, ...). Kept for 60 days.
+try {
+  db.prepare('DELETE FROM activity WHERE time < ?').run(Date.now() - 60 * 24 * 60 * 60 * 1000);
+} catch (e) { console.error('[db] activity prune failed:', e.message); }
 
 function defaults(id) {
   return {
@@ -296,6 +310,29 @@ function getAdminLog(limit = 100) {
   return db.prepare('SELECT * FROM admin_log ORDER BY id DESC LIMIT ?').all(limit);
 }
 
+// Player activity log: every command/action a player performs, plus notable
+// game events (drops, grow actions). Never throws — logging must not break play.
+function logActivity(user, action, detail = '') {
+  try {
+    db.prepare('INSERT INTO activity (user,action,detail,time) VALUES (?,?,?,?)')
+      .run(String(user), String(action).slice(0, 60), String(detail || '').slice(0, 300), Date.now());
+  } catch (_) { /* ignore */ }
+}
+
+// Wipe a single player back to a fresh account (used by the admin panel).
+function resetUser(id) {
+  saveUser(defaults(String(id)));
+  // Grow House tables are created by grow-store.js (which requires this file),
+  // so they may not exist in minimal contexts — ignore if absent.
+  for (const tbl of ['grow_plots', 'grow_stock', 'grow_mastery', 'grow_orders']) {
+    try { db.prepare(`DELETE FROM ${tbl} WHERE profile_id = ?`).run(String(id)); } catch (_) { /* table not created yet */ }
+  }
+  for (const tbl of ['grow_profiles', 'grow_players']) {
+    try { db.prepare(`DELETE FROM ${tbl} WHERE ${tbl === 'grow_players' ? 'user_id' : 'id'} = ?`).run(String(id)); } catch (_) { /* ignore */ }
+  }
+  return getUser(String(id));
+}
+
 // One-time full economy reset. Guarded by a settings flag so it never re-runs.
 function resetEconomy() {
   const ids = allUsers();
@@ -376,5 +413,5 @@ module.exports = {
   allUsers, getShop, setShopItem,
   getTreasury, addToTreasury, takeFromTreasury,
   getSetting, setSetting, deleteSetting,
-  logAdmin, getAdminLog, resetEconomy
+  logAdmin, getAdminLog, logActivity, resetUser, resetEconomy
 };

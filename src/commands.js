@@ -674,12 +674,15 @@ commands.event = async (msg, args) => {
     const s = events.state();
     const line = (label, info) => {
       const until = info.endsAt ? ` · ends in ${fmtDuration(info.endsAt - Date.now())}` : '';
-      const modeText = info.mode === 'forced-on' ? 'FORCED ON' : info.mode === 'forced-off' ? 'FORCED OFF' : 'auto schedule';
+      const modeText = info.mode === 'forced-on' ? 'FORCED ON' : info.mode === 'forced-off' ? 'FORCED OFF' : (info.scheduled ? 'auto schedule' : 'off (manual only)');
       return `**${label}:** ${info.active ? '🟢 ON' : '⚪ OFF'} (${modeText}${until})${info.mode === 'schedule' && info.scheduledToday ? ' · scheduled today' : ''}`;
     };
+    const lines = events.KINDS.map(k => line(`${s[k].emoji} ${s[k].label}`, s[k])).join('\n');
     return replies.embed(msg, baseEmbed('🎉 Events',
-      `${line('Mining', s.mining)}\n${line('Fishing', s.fishing)}\n**Multiplier:** ×${s.multiplier}\n` +
-      `**Mining bonus:** ${s.mining.active ? '⭐ Special ore unlocked + rare ore odds boosted (base per roll: 💎 ~10%, 🟣 ~4%, ⭐ ~15% — higher with axe tier/Luck; special guaranteed at least every 4 event mines)' : 'normal rates'}\n\n` +
+      `${lines}\n**Multiplier:** ×${s.multiplier}\n` +
+      `**Mining bonus:** ${s.mining.active ? '⭐ Special ore unlocked + rare ore odds boosted (base per roll: 💎 ~10%, 🟣 ~4%, ⭐ ~15% — higher with axe tier/Luck; special guaranteed at least every 4 event mines)' : 'normal rates'}\n` +
+      `**Passive income event:** ${s.income.active ? `every .collect payout ×${s.multiplier}` : 'off'}\n` +
+      `**Sell price event:** ${s.sell.active ? `every material & fish sell price ×${s.multiplier}` : 'off'}\n\n` +
       `Events are controlled in the admin panel: \`/admin\` → Events tab.`,
       0xf0b232));
   }
@@ -1327,13 +1330,14 @@ commands.collect = async (msg) => {
       0x5865f2));
   }
   eco.save(u);
-  eco.mint(msg.author.id, res.total, 'collect', 'passive income');
+  eco.mint(msg.author.id, res.total, 'collect', res.eventMult > 1 ? `passive income (event ×${res.eventMult})` : 'passive income');
   const lines = res.items.slice(0, 15).map(i =>
     `• ${PASSIVE_ICONS[i.key] || '💰'} ${i.label.replace(/^Property:\s*/, '')} — ${money(i.rate)}/h × ${i.hours}h = **${money(i.amount)}**`
   ).join('\n');
   const more = res.items.length > 15 ? `\n…and ${res.items.length - 15} more` : '';
+  const eventNote = res.eventMult > 1 ? `\n🎉 **Passive income event ×${res.eventMult}** applied!` : '';
   replies.embed(msg, baseEmbed('💰 Passive Income Collected',
-    `${lines}${more}\n\n**Collected: ${money(res.total)}**`, 0x23a55a));
+    `${lines}${more}\n\n**Collected: ${money(res.total)}**${eventNote}`, 0x23a55a));
 };
 
 commands.title = async (msg, args) => {

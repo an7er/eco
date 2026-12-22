@@ -368,7 +368,9 @@ function lootBoxReward(u) {
 
 function materialPrice(mat) {
   const kind = FISH.includes(mat) ? 'fish' : 'mine';
-  const eventMult = config.eventMultiplierFor(kind);
+  // Mining/fishing events multiply their own materials; the separate "sell"
+  // event multiplies every material and fish price (the two stack).
+  const eventMult = config.eventMultiplierFor(kind) * Math.max(1, Number(config.eventMultiplierFor('sell')) || 1);
   // Selling mints the payout — it is not deducted from the treasury, so the
   // price depends only on the base value and any active event.
   return Math.max(1, Math.round((config.materialValue[mat] || 0) * eventMult));

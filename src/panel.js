@@ -6,6 +6,15 @@ const db = require('./db');
 const eco = require('./economy');
 const events = require('./events');
 const runtime = require('./runtime');
+const gear = require('./gear');
+const income = require('./income');
+const adminOps = require('./admin-ops');
+
+// Announcement pings are chunked: Discord caps message content at 2000 chars
+// (~85 mentions) and allowed_mentions.users at 100 entries, so large groups
+// are split across a few messages instead of failing.
+const MENTIONS_PER_MESSAGE = 60;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function requireAuth(req, res, next) {
   if (!config.panelPassword) return res.status(500).json({ error: 'PANEL_PASSWORD is not set' });
@@ -254,6 +263,7 @@ function startPanel(client) {
       targetReserve: eco.getTargetReserve(),
       sellMultiplier: eco.sellMultiplier(),
       events: events.state(),
+      eventKinds: events.KINDS,
       flows,
       treasuryFlow,
       top
@@ -345,9 +355,7 @@ function startPanel(client) {
       materialValue: config.materialValue,
       prices: Object.fromEntries(Object.keys(config.materialValue).map(k => [k, {
         base: config.materialValue[k],
-        now: Math.max(1, Math.round(config.materialValue[k]
-          * config.eventMultiplierFor(['fish', 'salmon', 'tuna', 'pufferfish', 'rarefish', 'shark', 'goldenfish'].includes(k) ? 'fish' : 'mine')
-          * eco.sellMultiplier()))
+        now: gear.materialPrice(k)
       }])),
       sellMultiplier: eco.sellMultiplier(),
       eventMultiplier: config.eventMultiplier,
@@ -376,64 +384,97 @@ function startPanel(client) {
     res.status(400).json({ error: 'Unknown economy action.' });
   });
 
+  admin.get('/catalog', (req, res) => res.json(adminOps.catalog()));
+
+  // All players with wallet + passive summary. Supports ?q= ?sort= ?limit=
   admin.get('/players', async (req, res) => {
     const q = String(req.query.q || '').trim().toLowerCase();
+    const sort = String(req.query.sort || 'worth').toLowerCase();
+    const limit = Math.max(1, Math.min(1000, Math.floor(Number(req.query.limit) || 250)));
     const ids = db.allUsers();
     const names = await resolveNames(ids);
     const rows = ids.map(id => {
       const u = eco.get(id);
+      let hourly = 0;
+      try { hourly = income.overview(u).hourly; } catch (_) { /* ignore */ }
+      const slotName = k => (u[k] && u[k].name ? String(u[k].name).replace(/^[A-Za-z]+:\s*/, '') : null);
       return {
         id, name: names.get(id) || null,
         cash: u.cash, bank: u.bank, worth: u.cash + u.bank,
-        mines: u.stats.weekMines || 0, fish: u.stats.weekFish || 0,
+        hourly,
+        business: slotName('business'), pet: slotName('pet'), house: slotName('house'), farm: slotName('farm'),
+        properties: Array.isArray(u.properties) ? u.properties.length : 0,
+        title: u.title || '',
+        mines: (u.stats && u.stats.weekMines) || 0, fish: (u.stats && u.stats.weekFish) || 0,
         jailUntil: u.jailUntil || 0,
+        insuranceUntil: u.insuranceUntil || 0,
         cooldownKeys: Object.keys(u.cooldowns || {}).length
       };
     });
     const filtered = q
       ? rows.filter(r => r.id.includes(q) || (r.name || '').toLowerCase().includes(q))
       : rows;
-    filtered.sort((a, b) => b.worth - a.worth);
-    res.json(filtered.slice(0, 100));
+    const sorters = {
+      worth: (a, b) => b.worth - a.worth,
+      cash: (a, b) => b.cash - a.cash,
+      bank: (a, b) => b.bank - a.bank,
+      hourly: (a, b) => b.hourly - a.hourly,
+      name: (a, b) => String(a.name || a.id).localeCompare(String(b.name || b.id))
+    };
+    filtered.sort(sorters[sort] || sorters.worth);
+    res.json(filtered.slice(0, limit));
+  });
+
+  // Every player's bank balance (Treasury tab → player banks).
+  admin.get('/banks', async (req, res) => {
+    const ids = db.allUsers();
+    const names = await resolveNames(ids);
+    const rows = ids.map(id => {
+      const u = eco.get(id);
+      return { id, name: names.get(id) || null, cash: u.cash, bank: u.bank };
+    }).filter(r => r.bank > 0).sort((a, b) => b.bank - a.bank);
+    res.json({
+      total: rows.reduce((s, r) => s + r.bank, 0),
+      cashTotal: ids.reduce((s, id) => s + eco.get(id).cash, 0),
+      players: rows.length,
+      accounts: ids.length,
+      rows
+    });
+  });
+
+  admin.get('/player/:id', async (req, res) => {
+    const id = String(req.params.id || '').trim();
+    if (!/^\d{5,25}$/.test(id)) return res.status(400).json({ error: 'Invalid user ID.' });
+    const detail = adminOps.playerDetail(id);
+    const names = await resolveNames([id]);
+    res.json({ ...detail, name: names.get(id) || null });
   });
 
   admin.post('/player', (req, res) => {
     const body = req.body || {};
     const userId = String(body.userId || '').trim();
-    const amount = Math.floor(Number(body.amount) || 0);
     if (!/^\d{5,25}$/.test(userId)) return res.status(400).json({ error: 'Invalid user ID.' });
-    const action = body.action;
-    if (action === 'give' || action === 'take') {
-      if (amount <= 0) return res.status(400).json({ error: 'Amount must be positive.' });
-      if (action === 'give') {
-        // Admin grants create money; they do not drain the prize pool.
-        eco.mint(userId, amount, 'admin', 'panel give');
-      } else if (!eco.burn(userId, amount, 'admin', 'panel take')) {
-        return res.status(400).json({ error: 'User does not have that much cash.' });
-      }
-      db.logAdmin('panel', 'player_' + action, `user=${userId} amount=${amount}`);
-      return res.json({ ok: true, cash: eco.get(userId).cash });
-    }
-    if (action === 'resetcooldown') {
-      const u = eco.get(userId);
-      u.cooldowns = {};
-      eco.save(u);
-      db.logAdmin('panel', 'player_resetcooldown', `user=${userId}`);
-      return res.json({ ok: true });
-    }
-    if (action === 'jail' || action === 'unjail') {
-      const u = eco.get(userId);
-      const minutes = Math.max(1, Math.floor(Number(body.minutes) || 5));
-      u.jailUntil = action === 'jail' ? Date.now() + minutes * 60000 : 0;
-      eco.save(u);
-      db.logAdmin('panel', 'player_' + action, `user=${userId} minutes=${minutes}`);
-      return res.json({ ok: true });
-    }
-    res.status(400).json({ error: 'Unknown player action.' });
+    let action = String(body.action || '');
+    // Backwards-compatible aliases from the old panel.
+    if (action === 'give') action = 'givecash';
+    if (action === 'take') action = 'takecash';
+    if (action === 'resetcooldown') action = 'resetcooldowns';
+    const result = adminOps.applyPlayerAction(userId, action, { ...body, amount: body.amount ?? body.value }, 'panel');
+    if (!result.ok) return res.status(400).json({ error: result.error || 'Action failed.' });
+    res.json(result);
+  });
+
+  // Preview how many players an announcement would ping.
+  admin.get('/announce-targets', (req, res) => {
+    const metric = adminOps.MENTION_METRICS[String(req.query.metric || 'bank')] ? String(req.query.metric || 'bank') : 'bank';
+    const min = Math.floor(Number(req.query.min) || 0);
+    const rows = adminOps.announceTargets(metric, min);
+    const chunks = adminOps.chunkList(rows.map(r => r.id), MENTIONS_PER_MESSAGE);
+    res.json({ metric, min, count: rows.length, messages: chunks.length, perMessage: MENTIONS_PER_MESSAGE });
   });
 
   admin.post('/announce', async (req, res) => {
-    const { channelId, title, message, color, mentionBankOver } = req.body || {};
+    const { channelId, title, message, color, mentionBankOver, mentionMetric } = req.body || {};
     if (!channelId || !message) return res.status(400).json({ error: 'Missing channel or message.' });
     const ch = await client.channels.fetch(channelId).catch(() => null);
     if (!ch || typeof ch.send !== 'function') return res.status(400).json({ error: 'Bad channel.' });
@@ -443,36 +484,76 @@ function startPanel(client) {
       .setDescription(String(message).slice(0, 4000))
       .setColor(col)
       .setTimestamp();
-    // Optional: ping every player whose bank balance is above the given threshold.
-    let mentionIds = [];
-    let content = null;
+    // Optional: ping every player above the threshold. The list can be far
+    // larger than one Discord message allows, so mentions are split into
+    // chunks (60 per message, well under the 2000-char / 100-mention limits)
+    // and sent as follow-up messages after the announcement itself.
+    const metric = adminOps.MENTION_METRICS[String(mentionMetric || 'bank')] ? String(mentionMetric || 'bank') : 'bank';
     const threshold = Math.floor(Number(mentionBankOver) || 0);
-    if (threshold > 0) {
-      const rows = db.db.prepare('SELECT id, bank FROM users WHERE bank > ? ORDER BY bank DESC').all(threshold);
-      mentionIds = rows.map(r => r.id);
-      if (mentionIds.length) {
-        const tags = mentionIds.map(id => `<@${id}>`).join(' ');
-        if (tags.length > 2000) {
-          return res.status(400).json({ error: `Too many players (${mentionIds.length}) to tag in one message — raise the bank threshold.` });
+    const mentionIds = threshold > 0 ? adminOps.announceTargets(metric, threshold).map(r => r.id) : [];
+    const chunks = adminOps.chunkList(mentionIds, MENTIONS_PER_MESSAGE);
+
+    let firstSent = null;
+    let delivered = 0;
+    if (!chunks.length) {
+      firstSent = await ch.send({ embeds: [embed] }).catch(() => null);
+      if (!firstSent) return res.status(500).json({ error: 'Send failed.' });
+    } else {
+      for (let i = 0; i < chunks.length; i++) {
+        const ids = chunks[i];
+        const payload = {
+          content: ids.map(id => `<@${id}>`).join(' '),
+          allowedMentions: { parse: [], users: ids }
+        };
+        if (i === 0) payload.embeds = [embed];
+        const sent = await ch.send(payload).catch(() => null);
+        if (!sent) {
+          if (i === 0) return res.status(500).json({ error: 'Send failed — check the bot can send messages in that channel.' });
+          break;
         }
-        content = tags;
+        if (i === 0) firstSent = sent;
+        delivered += ids.length;
+        if (i < chunks.length - 1) await sleep(300);
       }
     }
-    const payload = { embeds: [embed] };
-    if (content) {
-      payload.content = content;
-      payload.allowedMentions = { parse: [], users: mentionIds };
-    }
-    const sent = await ch.send(payload).catch(() => null);
-    if (!sent) return res.status(500).json({ error: 'Send failed.' });
-    db.logAdmin('panel', 'announce', `channel=${channelId} title=${title || ''} mentioned=${mentionIds.length}${threshold > 0 ? ` bank>${threshold}` : ''}`);
-    res.json({ ok: true, id: sent.id, mentioned: mentionIds.length });
+    db.logAdmin('panel', 'announce', `channel=${channelId} title=${title || ''} mentioned=${delivered}/${mentionIds.length}${threshold > 0 ? ` ${metric}>${threshold}` : ''} messages=${chunks.length}`);
+    res.json({ ok: true, id: firstSent.id, mentioned: delivered, total: mentionIds.length, messages: chunks.length });
   });
 
-  admin.get('/logs', (req, res) => {
+  // Logs with optional filters: ?user= &action= &type= &limit=
+  admin.get('/logs', async (req, res) => {
+    const user = String(req.query.user || '').trim();
+    const action = String(req.query.action || '').trim();
+    const type = String(req.query.type || '').trim();
+    const limit = Math.max(1, Math.min(500, Math.floor(Number(req.query.limit) || 150)));
+
+    let activity;
+    const aWhere = [];
+    const aParams = [];
+    if (user) { aWhere.push('user LIKE ?'); aParams.push(`%${user}%`); }
+    if (action) { aWhere.push('action = ?'); aParams.push(action); }
+    activity = db.db.prepare(`SELECT * FROM activity ${aWhere.length ? 'WHERE ' + aWhere.join(' AND ') : ''} ORDER BY id DESC LIMIT ?`).all(...aParams, limit);
+
+    let transactions;
+    const tWhere = [];
+    const tParams = [];
+    if (user) { tWhere.push('user LIKE ?'); tParams.push(`%${user}%`); }
+    if (type) { tWhere.push('type = ?'); tParams.push(type); }
+    transactions = db.db.prepare(`SELECT * FROM transactions ${tWhere.length ? 'WHERE ' + tWhere.join(' AND ') : ''} ORDER BY id DESC LIMIT ?`).all(...tParams, limit);
+
+    const actions = db.db.prepare('SELECT action, COUNT(*) AS count FROM activity GROUP BY action ORDER BY count DESC').all();
+    const types = db.db.prepare('SELECT type, COUNT(*) AS count FROM transactions GROUP BY type ORDER BY count DESC').all();
+    const names = await resolveNames([...new Set([
+      ...activity.map(r => r.user), ...transactions.map(r => r.user)
+    ])].filter(id => id && id !== 'treasury'));
+    const withName = rows => rows.map(r => ({ ...r, name: names.get(r.user) || null }));
+
     res.json({
-      admin: db.getAdminLog(100),
-      transactions: db.db.prepare('SELECT * FROM transactions ORDER BY id DESC LIMIT 100').all()
+      admin: db.getAdminLog(150),
+      transactions: withName(transactions),
+      activity: withName(activity),
+      actions,
+      types
     });
   });
 
