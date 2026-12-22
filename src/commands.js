@@ -9,14 +9,11 @@ const events = require('./events');
 const runtime = require('./runtime');
 const fair = require('./fair');
 const income = require('./income');
+const profileCard = require('./profile-card');
 const {
   randInt, money, mentionedId, isAdmin, baseEmbed, bar, fmtDuration, clamp
 } = require('./utils');
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, EmbedBuilder, AttachmentBuilder } = require('discord.js');
-const fs = require('fs');
-const path = require('path');
-
-const PROFILE_BANNER = path.join(__dirname, '..', 'assets', 'profile-banner.png');
 
 const PASSIVE_ICONS = { business: '🏪', pet: '🐾', house: '🏠', farm: '🌾', property: '🏢' };
 
@@ -107,41 +104,106 @@ commands.balance = async (msg, args = []) => {
     .filter(i => i.entry);
   const passiveWorth = passive.reduce((s, i) => s + Math.max(0, Math.floor((i.entry.invested || 0) * income.PROPERTY_REFUND)), 0);
   const ov = income.overview(u);
-  const liquid = u.cash + u.bank;
 
-  const lines = [
-    mentioned ? `👤 <@${targetId}>` : '👤 **Your profile**',
-    '',
-    `💵 **Cash** · ${money(u.cash)}`,
-    `🏦 **Bank** · ${money(u.bank)}`,
-    `⭐ **Net worth** · **${money(net)}**`,
-    `🏠 **Properties** · ${propList.length} · resale ${money(propWorth)}`,
-    `🏪 **Passive income** · ${passive.length} · resale ${money(passiveWorth)}`
-  ];
-  if (ov.hourly) lines.push(`📈 **Hourly income** · ${money(ov.hourly)}/h`);
-  if (u.title) lines.push(`🎭 **Title** · ${u.title}`);
-  if ((u.cooldowns.bankProtectUntil || 0) > Date.now()) {
-    lines.push(`🛡️ **Bank protected** · ${fmtDuration(u.cooldowns.bankProtectUntil - Date.now())} left`);
+  // Resolve the target user (for avatar + display name).
+  let user = msg.author;
+  if (mentioned) {
+    const mu = msg.mentions && msg.mentions.users && msg.mentions.users.first && msg.mentions.users.first();
+    if (mu && mu.id === targetId) user = mu;
+    else if (msg.client && msg.client.users && msg.client.users.fetch) {
+      try { user = await msg.client.users.fetch(targetId); } catch { user = null; }
+    } else user = null;
+  }
+
+  // Avatar PNG (static, 256px) → RGBA; falls back to initials if unavailable.
+  let avatar = null;
+  try {
+    if (user && typeof user.displayAvatarURL === 'function') {
+      const url = user.displayAvatarURL({ extension: 'png', size: 256, forceStatic: true });
+      const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+      if (res.ok) avatar = profileCard.decodePNG(Buffer.from(await res.arrayBuffer()));
+    }
+  } catch (e) { avatar = null; }
+
+  // Global rank by net worth.
+  let rank = '-';
+  try {
+    const lb = eco.leaderboard(100000);
+    const idx = lb.findIndex(x => x.id === targetId);
+    rank = idx >= 0 ? idx + 1 : lb.length + 1;
+  } catch (e) { rank = '-'; }
+
+  // Weekly activity: positive transaction totals for the last 7 days.
+  let weekly = [];
+  try {
+    const dayStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+    const today = dayStart(Date.now());
+    const labels = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const t = today - i * 86400000;
+      days.push({ t, label: labels[new Date(t).getDay()], value: 0 });
+    }
+    const rows = db.db.prepare('SELECT time, amount FROM transactions WHERE user = ? AND time >= ? AND amount > 0')
+      .all(targetId, today - 6 * 86400000);
+    for (const r of rows) {
+      const day = days.find(d => d.t === dayStart(r.time));
+      if (day) day.value += r.amount;
+    }
+    weekly = days;
+  } catch (e) { weekly = []; }
+
+  let card = null;
+  try {
+    card = profileCard.renderProfileCard({
+      username: (user && user.username) || 'Player',
+      title: u.title || '',
+      avatar,
+      cashLabel: money(u.cash),
+      bankLabel: money(u.bank),
+      netLabel: money(net),
+      propertyCount: propList.length,
+      propertyResaleLabel: money(propWorth),
+      passiveCount: passive.length,
+      passiveResaleLabel: money(passiveWorth),
+      hourlyLabel: money(ov.hourly),
+      rank,
+      totalEarnedLabel: money(u.stats.earned || 0),
+      weekly
+    });
+  } catch (e) {
+    console.error('profile card render failed:', e.message);
   }
 
   const embed = new EmbedBuilder()
     .setTitle(mentioned ? '💰 Player Profile' : '💰 Your Profile')
     .setColor(0xf0b232)
-    .setDescription(lines.join('\n'))
-    .addFields(
-      { name: '🏦 Liquid (cash + bank)', value: money(liquid), inline: true },
-      { name: '🏠 Property resale', value: money(propWorth), inline: true },
-      { name: '🏪 Passive resale', value: money(passiveWorth), inline: true }
-    )
-    .setFooter({ text: 'Net worth = cash + bank + property resale + passive resale (55% each)' })
     .setTimestamp();
 
-  const payload = { embeds: [embed] };
-  if (fs.existsSync(PROFILE_BANNER)) {
-    embed.setImage('attachment://profile-banner.png');
-    payload.files = [new AttachmentBuilder(PROFILE_BANNER, { name: 'profile-banner.png' })];
+  if (card) {
+    embed.setImage('attachment://profile-card.png');
+    embed.setFooter({ text: 'Net worth = cash + bank + property resale + passive resale (55% each)' });
+    const payload = { embeds: [embed], files: [new AttachmentBuilder(card, { name: 'profile-card.png' })] };
+    if (mentioned) payload.content = `<@${targetId}>`;
+    return msg.reply(payload);
   }
-  return msg.reply(payload);
+
+  // Text fallback if rendering ever fails.
+  const lines = [
+    mentioned ? `👤 <@${targetId}>` : '👤 **Your profile**',
+    `💵 **Cash** · ${money(u.cash)}`,
+    `🏦 **Bank** · ${money(u.bank)}`,
+    `⭐ **Net worth** · **${money(net)}**`,
+    `🏠 **Properties** · ${propList.length} · resale ${money(propWorth)}`,
+    `🏪 **Passive income** · ${passive.length} · resale ${money(passiveWorth)}`,
+    `📈 **Hourly income** · ${money(ov.hourly)}/h`
+  ];
+  if (u.title) lines.push(`🎭 **Title** · ${u.title}`);
+  if ((u.cooldowns.bankProtectUntil || 0) > Date.now()) {
+    lines.push(`🛡️ **Bank protected** · ${fmtDuration(u.cooldowns.bankProtectUntil - Date.now())} left`);
+  }
+  embed.setDescription(lines.join('\n'));
+  return msg.reply({ embeds: [embed] });
 };
 commands.bal = commands.balance;
 
