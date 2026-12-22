@@ -388,7 +388,7 @@
             </div>
           </div>
           <div class="card">
-            <div class="card-h"><h2>🏆 Richest players</h2><span class="hint">by wallet (cash + bank)</span></div>
+            <div class="card-h"><h2>🏆 Richest players</h2><span class="hint">by net worth — same as .lb (cash + bank + 55% property/passive resale)</span></div>
             <div id="topBox" class="muted">Loading…</div>
           </div>
         </section>
@@ -522,7 +522,8 @@
                 <input id="plSearch" type="text" placeholder="Search by name or Discord ID…">
               </div>
               <select id="plSort">
-                <option value="worth">Sort: Worth</option>
+                <option value="worth">Sort: Net worth</option>
+                <option value="assets">Sort: Assets</option>
                 <option value="cash">Sort: Cash</option>
                 <option value="bank">Sort: Bank</option>
                 <option value="hourly">Sort: $/h</option>
@@ -735,8 +736,8 @@ async function loadOverview() {
       `<tr><td><span class="tag">${esc(f.type)}</span></td><td class="num ${f.total >= 0 ? 'pos' : 'neg'}">${fmt(f.total)}</td><td class="num">${fmtInt(f.count)}</td></tr>`).join('');
     $('flowsBox').innerHTML = table('<th>Type</th><th class="num">Net total</th><th class="num">Count</th>', flowRows, 'No player transactions in the last 24 hours.');
     const topRows = d.top.map((p, i) =>
-      `<tr><td><span class="rank r${i + 1}">${i + 1}</span></td><td>${playerCell(p.name, p.id, 28)}</td><td class="num">${fmt(p.cash)}</td><td class="num">${fmt(p.bank)}</td><td class="num" style="color:#ffd98a">${fmt(p.worth)}</td></tr>`).join('');
-    $('topBox').innerHTML = table('<th>#</th><th>Player</th><th class="num">Cash</th><th class="num">Bank</th><th class="num">Net worth</th>', topRows, 'No players yet.');
+      `<tr><td><span class="rank r${i + 1}">${i + 1}</span></td><td>${playerCell(p.name, p.id, 28)}</td><td class="num">${fmt(p.cash)}</td><td class="num">${fmt(p.bank)}</td><td class="num" style="color:#c9b8fd" title="55% resale value of owned properties and passives">${fmt(p.assets || 0)}</td><td class="num" style="color:#ffd98a">${fmt(p.worth)}</td></tr>`).join('');
+    $('topBox').innerHTML = table('<th>#</th><th>Player</th><th class="num">Cash</th><th class="num">Bank</th><th class="num" title="55% resale value of owned properties and passives">Assets</th><th class="num">Net worth</th>', topRows, 'No players yet.');
     $('eventsQuick').innerHTML = eventsQuickList(d.events);
     $('evQuickMult').textContent = `Multiplier ×${d.events.multiplier}`;
   } catch (e) { toast(e.message, 'err'); }
@@ -921,8 +922,8 @@ async function loadPlayers() {
   try {
     const q = $('plSearch').value.trim();
     const sort = $('plSort').value;
-    const rows = await api('/api/admin/players?q=' + encodeURIComponent(q) + '&sort=' + encodeURIComponent(sort) + '&limit=500');
-    $('playersCount').textContent = `${rows.length} shown${q ? ` for “${q}”` : ''}`;
+    const rows = await api('/api/admin/players?q=' + encodeURIComponent(q) + '&sort=' + encodeURIComponent(sort) + '&limit=1000');
+    $('playersCount').textContent = `${rows.length} shown${q ? ` for “${q}”` : ''} · sorted by ${sort === 'worth' ? 'net worth (.lb)' : sort}`;
     const body = rows.map(p => {
       const flags = [];
       if (p.jailUntil > Date.now()) flags.push('<span class="badge warn">JAILED</span>');
@@ -933,13 +934,14 @@ async function loadPlayers() {
         <td>${flags.join(' ') || '<span class="muted">—</span>'}</td>
         <td class="num">${fmt(p.cash)}</td>
         <td class="num" style="color:#a8c0ff">${fmt(p.bank)}</td>
+        <td class="num" style="color:#c9b8fd" title="55% resale value of owned properties and passives">${fmt(p.assets || 0)}</td>
         <td class="num" style="color:#ffd98a">${fmt(p.worth)}</td>
         <td class="num" style="color:#7ff0c8">${fmt(p.hourly)}</td>
         <td class="num">${p.properties}</td>
         <td class="num" style="white-space:nowrap"><button class="btn gold xs" data-open="${esc(p.id)}">Open</button> <button class="btn grey xs" data-pick="${esc(p.id)}">Pick</button></td>
       </tr>`;
     }).join('');
-    $('playersBox').innerHTML = table('<th>Player</th><th>Status</th><th class="num">Cash</th><th class="num">Bank</th><th class="num">Worth</th><th class="num">$/h</th><th class="num">Props</th><th></th>', body, 'No players found.');
+    $('playersBox').innerHTML = table('<th>Player</th><th>Status</th><th class="num">Cash</th><th class="num">Bank</th><th class="num" title="55% resale value of owned properties and passives">Assets</th><th class="num" title="Same as .lb: cash + bank + asset resale">Net worth</th><th class="num">$/h</th><th class="num">Props</th><th></th>', body, 'No players found.');
     document.querySelectorAll('[data-pick]').forEach(btn => {
       btn.onclick = () => { $('plUserId').value = btn.dataset.pick; toast('Selected ' + btn.dataset.pick); };
     });

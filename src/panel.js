@@ -250,9 +250,13 @@ function startPanel(client) {
     const treasuryFlow = db.db.prepare(
       "SELECT COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END),0) AS inflow, COALESCE(SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END),0) AS outflow FROM transactions WHERE user = 'treasury' AND time >= ?"
     ).get(since);
+    // Net worth must match `.lb`: cash + bank + 55% resale value of owned
+    // properties / passives (eco.netWorth). Otherwise players who keep their
+    // wealth in businesses or properties show up as 0$ and fall out of the list.
     const topRaw = db.allUsers().map(id => {
       const u = eco.get(id);
-      return { id, cash: u.cash, bank: u.bank, worth: u.cash + u.bank };
+      const worth = eco.netWorth(u);
+      return { id, cash: u.cash, bank: u.bank, assets: worth - u.cash - u.bank, worth };
     }).sort((a, b) => b.worth - a.worth).slice(0, 10);
     const names = await resolveNames(topRaw.map(p => p.id));
     const top = topRaw.map(p => ({ ...p, name: names.get(p.id) || null }));
@@ -398,9 +402,12 @@ function startPanel(client) {
       let hourly = 0;
       try { hourly = income.overview(u).hourly; } catch (_) { /* ignore */ }
       const slotName = k => (u[k] && u[k].name ? String(u[k].name).replace(/^[A-Za-z]+:\s*/, '') : null);
+      // Same definition as `.lb` / eco.netWorth: wallet + 55% resale value of
+      // owned properties and passives. `assets` is that resale part alone.
+      const worth = eco.netWorth(u);
       return {
         id, name: names.get(id) || null,
-        cash: u.cash, bank: u.bank, worth: u.cash + u.bank,
+        cash: u.cash, bank: u.bank, assets: worth - u.cash - u.bank, worth,
         hourly,
         business: slotName('business'), pet: slotName('pet'), house: slotName('house'), farm: slotName('farm'),
         properties: Array.isArray(u.properties) ? u.properties.length : 0,
@@ -415,7 +422,8 @@ function startPanel(client) {
       ? rows.filter(r => r.id.includes(q) || (r.name || '').toLowerCase().includes(q))
       : rows;
     const sorters = {
-      worth: (a, b) => b.worth - a.worth,
+      worth: (a, b) => b.worth - a.worth || b.cash - a.cash,
+      assets: (a, b) => b.assets - a.assets,
       cash: (a, b) => b.cash - a.cash,
       bank: (a, b) => b.bank - a.bank,
       hourly: (a, b) => b.hourly - a.hourly,
