@@ -3,325 +3,631 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EconomyBot — Admin Panel</title>
+<title>EconomyBot — Admin Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
+  :root{
+    --bg:#0a0d14; --surface:#111622; --surface2:#161c2b; --surface3:#1b2333;
+    --border:rgba(255,255,255,.07); --border2:rgba(255,255,255,.12);
+    --text:#e8ecf4; --muted:#8b95ab; --dim:#5b657b;
+    --gold:#f0b232; --gold2:#ffd36b; --green:#34d399; --red:#f87171; --blue:#6b9bff; --violet:#a78bfa; --teal:#2dd4bf;
+    --radius:14px;
+  }
   *{box-sizing:border-box}
-  body{margin:0;font-family:"Segoe UI",Roboto,Arial,sans-serif;background:#313338;color:#dbdee1}
-  a{color:#00a8fc}
-  #login{position:fixed;inset:0;background:#1e1f22;display:flex;align-items:center;justify-content:center;z-index:20}
-  .card{background:#313338;padding:28px;border-radius:10px;width:340px;box-shadow:0 8px 30px #0008}
-  .card h1{margin:0 0 6px;font-size:20px;color:#f2f3f5}
-  .card p{margin:0 0 18px;font-size:13px;color:#949ba4}
-  input,textarea,select,button{font-family:inherit;font-size:14px}
-  .card input{width:100%;padding:10px;border-radius:5px;border:1px solid #1e1f22;background:#1e1f22;color:#fff;margin-bottom:12px}
-  .primary{padding:9px 14px;border:0;border-radius:5px;background:#5865f2;color:#fff;font-weight:600;cursor:pointer}
-  .primary:hover{filter:brightness(1.15)}
-  .green{background:#23a55a}
-  .red{background:#da373c}
-  .grey{background:#4e5058}
-  .small{padding:5px 9px;font-size:12px}
+  html,body{height:100%}
+  body{margin:0;font-family:'Inter','Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif;background:
+    radial-gradient(1100px 600px at 88% -10%, rgba(240,178,50,.06), transparent 60%),
+    radial-gradient(900px 520px at -10% 110%, rgba(107,155,255,.07), transparent 60%),
+    var(--bg);color:var(--text);font-size:14px;-webkit-font-smoothing:antialiased}
+  a{color:var(--blue)}
+  .hidden{display:none!important}
+  ::selection{background:rgba(240,178,50,.3)}
+
+  /* ---------- Inputs ---------- */
+  input[type=text],input[type=number],input[type=password],select,textarea{background:#0b0f18;border:1px solid var(--border2);color:var(--text);border-radius:9px;padding:9px 11px;font:inherit;font-size:13px;outline:none;transition:border-color .15s, box-shadow .15s}
+  input[type=text]:hover,input[type=number]:hover,input[type=password]:hover,select:hover,textarea:hover{border-color:rgba(255,255,255,.2)}
+  input:focus,select:focus,textarea:focus{border-color:rgba(240,178,50,.65);box-shadow:0 0 0 3px rgba(240,178,50,.13)}
+  input::placeholder,textarea::placeholder{color:#586176}
+  select{appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='%238b95ab' stroke-width='1.6' stroke-linecap='round'/></svg>");background-repeat:no-repeat;background-position:right 10px center;padding-right:30px;cursor:pointer}
+  select option{background:#111622;color:var(--text)}
+  input[type=checkbox]{accent-color:var(--gold);width:15px;height:15px;cursor:pointer}
+  textarea{width:100%;min-height:120px;resize:vertical;line-height:1.5}
+  input.mini{width:46px;padding:5px 4px;font-size:12px;border-radius:7px;text-align:center}
+  input[type=number]::-webkit-inner-spin-button{opacity:.35}
+
+  /* ---------- Buttons ---------- */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 15px;border-radius:9px;border:1px solid transparent;font:inherit;font-weight:600;font-size:13px;cursor:pointer;transition:filter .15s, transform .08s, background .15s, border-color .15s;color:#fff;background:var(--surface3);white-space:nowrap;line-height:1.2}
+  .btn:hover{filter:brightness(1.14)}
+  .btn:active{transform:translateY(1px)}
+  .btn.sm{padding:6px 11px;font-size:12px;border-radius:8px}
+  .btn.xs{padding:4px 8px;font-size:11.5px;border-radius:7px}
+  .btn.gold{background:linear-gradient(180deg,#f7c65e,#e2a01d);color:#1c1403}
+  .btn.primary{background:linear-gradient(180deg,#7d95ff,#5b74f0)}
+  .btn.green{background:linear-gradient(180deg,#38d896,#1c9d6b);color:#03150d}
+  .btn.red{background:linear-gradient(180deg,#fb8181,#dd4444)}
+  .btn.grey{background:var(--surface3);color:var(--text);border-color:var(--border2)}
+  .btn.ghost{background:transparent;border-color:var(--border2);color:var(--text)}
+  .btn.ghost:hover{background:rgba(255,255,255,.06);filter:none}
+  .btn.block{width:100%}
+
+  /* ---------- Login ---------- */
+  #login{position:fixed;inset:0;background:rgba(5,8,13,.88);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;z-index:100;padding:16px}
+  .login-card{width:min(410px,100%);padding:34px 32px 28px;border-radius:22px;background:linear-gradient(180deg,#131a29,#0d121c);border:1px solid var(--border2);box-shadow:0 30px 90px rgba(0,0,0,.6)}
+  .login-logo{width:52px;height:52px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(145deg,#f7c65e,#d99516);box-shadow:0 10px 30px rgba(240,178,50,.3);margin-bottom:16px}
+  .login-logo svg{width:28px;height:28px;color:#1c1403}
+  .login-card h1{margin:0 0 6px;font-size:22px;font-weight:800;letter-spacing:-.3px;color:#f4f6fb}
+  .login-card p{margin:0 0 22px;font-size:13px;color:var(--muted);line-height:1.5}
+  .login-card .lbl{display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin:0 0 6px;letter-spacing:.2px}
+  .login-card input{width:100%;margin-bottom:15px;padding:11px 12px;font-size:14px}
+  .login-foot{margin-top:16px;font-size:11.5px;color:var(--dim);text-align:center}
+
+  /* ---------- Shell ---------- */
   #app{display:none}
-  header{background:#1e1f22;padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-  header h1{font-size:17px;margin:0;color:#f2f3f5}
-  header .pill{background:#2b2d31;border-radius:999px;padding:4px 10px;font-size:12px;color:#b5bac1}
-  nav{display:flex;gap:4px;padding:10px 18px 0;background:#2b2d31;flex-wrap:wrap}
-  nav button{background:none;border:0;color:#949ba4;padding:9px 14px;border-radius:6px 6px 0 0;cursor:pointer;font-weight:600}
-  nav button:hover{background:#35373c;color:#dbdee1}
-  nav button.active{background:#313338;color:#f2f3f5}
-  main{padding:18px;max-width:1200px;margin:0 auto}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
-  .cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
-  .subpanel{background:#232428;border-radius:8px;padding:12px 14px;margin-bottom:10px}
-  .subpanel h3{margin:0 0 8px}
-  .tiny{padding:3px 7px;font-size:11px;border:0;border-radius:4px;cursor:pointer;font-weight:600;color:#fff;background:#4e5058}
-  .tiny.green{background:#23a55a}.tiny.red{background:#da373c}.tiny.blue{background:#5865f2}
-  .chip{display:inline-flex;align-items:center;gap:6px;background:#1e1f22;border:1px solid #404249;border-radius:999px;padding:3px 4px 3px 10px;margin:0 6px 6px 0;font-size:12px}
-  .chip button{border:0;background:#4e5058;color:#fff;border-radius:999px;width:18px;height:18px;line-height:16px;cursor:pointer;font-size:12px;padding:0}
-  .chip button:hover{background:#da373c}
-  .editorhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
-  .editorhead h2{margin:0}
-  input.mini{width:64px;padding:4px 6px}
-  td.smallnum{text-align:right}
-  .stat{background:#2b2d31;border-radius:8px;padding:14px}
-  .stat .label{font-size:12px;color:#949ba4;text-transform:uppercase;letter-spacing:.5px}
-  .stat .value{font-size:21px;font-weight:700;color:#f2f3f5;margin-top:4px}
-  .stat .sub{font-size:12px;color:#949ba4;margin-top:4px}
+  .shell{display:flex;min-height:100vh}
+  .side{width:242px;flex-shrink:0;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:14px;padding:18px 14px 14px;background:rgba(12,16,25,.86);border-right:1px solid var(--border);backdrop-filter:blur(12px);z-index:10}
+  .brand{display:flex;align-items:center;gap:11px;padding:2px 6px 6px}
+  .logo{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(145deg,#f7c65e,#d99516);box-shadow:0 8px 22px rgba(240,178,50,.28);flex-shrink:0}
+  .logo svg{width:21px;height:21px;color:#1c1403}
+  .brand .bname{font-weight:800;font-size:15px;letter-spacing:-.2px;color:#f4f6fb}
+  .brand .bsub{font-size:10.5px;color:var(--muted);letter-spacing:.9px;text-transform:uppercase;margin-top:1px;font-weight:600}
+  #tabs{display:flex;flex-direction:column;gap:3px}
+  #tabs button{display:flex;align-items:center;gap:11px;width:100%;padding:10px 12px;border-radius:10px;border:0;background:transparent;color:var(--muted);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;text-align:left;transition:background .15s,color .15s;position:relative}
+  #tabs button svg{width:18px;height:18px;flex-shrink:0}
+  #tabs button:hover{background:rgba(255,255,255,.045);color:var(--text)}
+  #tabs button.active{background:linear-gradient(90deg,rgba(240,178,50,.17),rgba(240,178,50,.03));color:#ffdb8f}
+  #tabs button.active::before{content:'';position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:3px;background:var(--gold)}
+  .side-foot{margin-top:auto;display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--border)}
+  .side-owner{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);padding:2px 4px}
+  .live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(52,211,153,.18);flex-shrink:0}
+
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .topbar{position:sticky;top:0;z-index:8;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:16px 28px;background:rgba(10,13,20,.82);backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
+  .ttl h1{margin:0;font-size:19px;font-weight:800;letter-spacing:-.3px;color:#f4f6fb}
+  .ttl p{margin:2px 0 0;font-size:12px;color:var(--muted)}
+  .pills{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:var(--surface2);border:1px solid var(--border);font-size:11.5px;font-weight:600;color:#c3cbdb;white-space:nowrap}
+  .pill.gold{color:#ffdb8f;border-color:rgba(240,178,50,.25);background:rgba(240,178,50,.08)}
+  .content{flex:1;width:100%;max-width:1340px;margin:0 auto;padding:24px 28px 70px}
   section{display:none}
   section.active{display:block}
-  .panel{background:#2b2d31;border-radius:8px;padding:14px 16px;margin-bottom:16px}
-  .panel h2{margin:0 0 12px;font-size:15px;color:#f2f3f5}
-  .panel h3{margin:14px 0 8px;font-size:13px;color:#b5bac1;text-transform:uppercase;letter-spacing:.5px}
-  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
-  .row label{font-size:12px;color:#b5bac1}
-  input[type=text],input[type=number],input[type=password],select,textarea{background:#1e1f22;border:1px solid #404249;color:#fff;border-radius:5px;padding:8px 10px}
-  textarea{width:100%;min-height:110px;resize:vertical}
-  table{width:100%;border-collapse:collapse;font-size:13px}
-  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #35373c}
-  th{color:#949ba4;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
-  td.num,th.num{text-align:right}
-  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700}
-  .on{background:#1f5135;color:#57f287}
-  .off{background:#4e5058;color:#dbdee1}
-  .warn{background:#5c4412;color:#f0b232}
-  .muted{color:#949ba4;font-size:12px}
-  #toast{position:fixed;right:18px;bottom:18px;background:#1e1f22;border:1px solid #404249;border-radius:8px;padding:11px 14px;display:none;z-index:30;max-width:360px}
-  #toast.err{border-color:#da373c;color:#ff9a9a}
-  #toast.ok{border-color:#23a55a;color:#a5f3c4}
+
+  /* ---------- Cards ---------- */
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.022),transparent 45%),var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px;margin-bottom:16px;box-shadow:0 12px 34px rgba(0,0,0,.18)}
+  .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+  .card-h h2{margin:0;font-size:14.5px;font-weight:700;letter-spacing:.1px;color:#f1f4fa;display:flex;align-items:center;gap:8px}
+  .card-h .hint{font-size:12px;color:var(--muted);font-weight:500}
+  .muted{color:var(--muted);font-size:12px}
+  .note{font-size:12px;color:var(--muted);line-height:1.55;margin:10px 0 0;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid var(--border)}
+  .note b{color:#c9d1e0;font-weight:600}
+  .subhead{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin:18px 0 9px}
+  .subhead:first-child{margin-top:0}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  .row:last-child{margin-bottom:0}
+  .row label{font-size:12px;color:var(--muted);font-weight:500}
   .flex-between{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-  code{background:#1e1f22;padding:1px 5px;border-radius:4px;font-size:12px}
-  @media(max-width:700px){main{padding:12px}.card{width:90%}}
+  code{background:#0b0f18;border:1px solid var(--border);padding:1px 6px;border-radius:5px;font-size:12px;color:#ffd98a;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+
+  /* ---------- Stats ---------- */
+  .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
+  .stats.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .stat{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px 15px;overflow:hidden;--accent:#49546e}
+  .stat::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent);opacity:.9}
+  .stat.gold{--accent:var(--gold)} .stat.green{--accent:var(--green)} .stat.blue{--accent:var(--blue)} .stat.red{--accent:var(--red)} .stat.violet{--accent:var(--violet)} .stat.teal{--accent:var(--teal)}
+  .stat-label{font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.9px}
+  .stat-value{font-size:24px;font-weight:800;margin-top:8px;letter-spacing:-.4px;font-variant-numeric:tabular-nums;color:#f6f8fc}
+  .stat-sub{font-size:12px;color:var(--muted);margin-top:4px}
+  .stat.bad .stat-value{color:var(--red)}
+
+  /* ---------- Layout helpers ---------- */
+  .cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin-bottom:16px}
+  .cols2>.card{margin-bottom:0}
+  .cols3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:16px}
+  .cols3>.card{margin-bottom:0}
+  .fieldgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:12px}
+  .field{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .field label{font-size:11.5px;color:var(--muted);font-weight:600;letter-spacing:.1px}
+  .field input,.field select{width:100%}
+
+  /* ---------- Tables ---------- */
+  .tablewrap{overflow:auto;border:1px solid var(--border);border-radius:12px;background:rgba(7,10,17,.5)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:10px 12px;text-align:left;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:middle}
+  tbody tr:last-child td{border-bottom:0}
+  thead th{position:sticky;top:0;background:#0f1420;z-index:1;color:var(--muted);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;white-space:nowrap}
+  tbody tr{transition:background .1s}
+  tbody tr:hover{background:rgba(255,255,255,.03)}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  td.num{font-weight:600;color:#dfe5f0}
+  .pos{color:var(--green)!important} .neg{color:var(--red)!important}
+  .empty{padding:34px 16px;text-align:center;color:var(--muted);font-size:13px;border:1px dashed var(--border2);border-radius:12px;background:rgba(255,255,255,.015)}
+  .scroll-y{max-height:430px;overflow:auto}
+  .scroll-y .tablewrap{border:0;border-radius:0}
+  .scroll-y thead th{background:#0f1420}
+  .tablewrap.slim th,.tablewrap.slim td{padding:8px 10px}
+
+  /* ---------- Badges / chips / player cells ---------- */
+  .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:700;letter-spacing:.3px;border:1px solid transparent;white-space:nowrap;vertical-align:middle}
+  .badge::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+  .badge.on{background:rgba(52,211,153,.12);color:#5eead4;border-color:rgba(52,211,153,.25)}
+  .badge.off{background:rgba(139,149,171,.1);color:#9aa5ba;border-color:rgba(139,149,171,.2)}
+  .badge.warn{background:rgba(240,178,50,.12);color:#f7c95c;border-color:rgba(240,178,50,.28)}
+  .badge.red{background:rgba(248,113,113,.12);color:#fca5a5;border-color:rgba(248,113,113,.25)}
+  .badge.blue{background:rgba(107,155,255,.12);color:#a5bdff;border-color:rgba(107,155,255,.25)}
+  .badge.plain::before{display:none}
+  .tag{display:inline-block;padding:2px 8px;border-radius:6px;background:rgba(255,255,255,.06);border:1px solid var(--border);font-size:11.5px;font-weight:600;color:#c6cee0;white-space:nowrap}
+  .tag.gold{background:rgba(240,178,50,.1);border-color:rgba(240,178,50,.22);color:#ffd98a}
+  .tag.green{background:rgba(52,211,153,.1);border-color:rgba(52,211,153,.22);color:#7ff0c8}
+  .tag.blue{background:rgba(107,155,255,.1);border-color:rgba(107,155,255,.22);color:#a8c0ff}
+  .tag.violet{background:rgba(167,139,250,.1);border-color:rgba(167,139,250,.22);color:#c9b8fd}
+  .chip{display:inline-flex;align-items:center;gap:6px;background:#0c111b;border:1px solid var(--border2);border-radius:999px;padding:4px 5px 4px 11px;margin:0 6px 6px 0;font-size:12px;color:#cdd5e4}
+  .chip b{color:var(--gold2);font-weight:700}
+  .chip button{border:0;background:rgba(255,255,255,.09);color:#aab3c5;border-radius:50%;width:18px;height:18px;line-height:1;cursor:pointer;font-size:11px;padding:0;display:grid;place-items:center;transition:background .12s,color .12s}
+  .chip button:hover{background:var(--red);color:#fff}
+  .chips{line-height:2;margin-bottom:4px}
+  .pcell{display:flex;align-items:center;gap:10px;min-width:0}
+  .avatar{display:inline-grid;place-items:center;border-radius:50%;font-weight:800;flex-shrink:0;letter-spacing:-.2px;user-select:none}
+  .pname{font-weight:650;color:#eef1f8;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+  .pid{font-size:11px;color:var(--dim);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;line-height:1.3}
+  .psub{font-size:11.5px;color:var(--muted);line-height:1.3}
+  .rank{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--surface3);font-size:11px;font-weight:800;color:var(--muted)}
+  .rank.r1{background:rgba(240,178,50,.2);color:#ffd36b}
+  .rank.r2{background:rgba(203,213,225,.14);color:#e2e8f0}
+  .rank.r3{background:rgba(217,119,6,.18);color:#fdba74}
+
+  /* ---------- Events ---------- */
+  .evgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+  .evcard{background:#0d121c;border:1px solid var(--border);border-radius:13px;padding:15px 16px;display:flex;flex-direction:column;gap:10px;transition:border-color .2s, box-shadow .2s}
+  .evcard.on{border-color:rgba(52,211,153,.35);box-shadow:0 0 0 1px rgba(52,211,153,.1), 0 14px 34px rgba(0,0,0,.28)}
+  .evhead{display:flex;align-items:center;gap:11px}
+  .evicon{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:19px;background:rgba(255,255,255,.05);border:1px solid var(--border);flex-shrink:0}
+  .evcard.on .evicon{background:rgba(52,211,153,.12);border-color:rgba(52,211,153,.25)}
+  .evtitle{flex:1;min-width:0}
+  .evname{font-weight:700;font-size:13.5px;color:#f1f4fa}
+  .evstate{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.35}
+  .evdesc{margin:0;font-size:12px;color:var(--muted);line-height:1.5;flex:1}
+  .evall{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px;border-radius:13px;background:rgba(255,255,255,.025);border:1px solid var(--border)}
+  .evlist{display:flex;flex-direction:column;gap:2px}
+  .evrow{display:flex;align-items:center;gap:11px;padding:9px 4px;border-bottom:1px solid rgba(255,255,255,.05)}
+  .evrow:last-child{border-bottom:0}
+  .evrow-ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:rgba(255,255,255,.045);font-size:15px;flex-shrink:0}
+  .evrow-main{flex:1;min-width:0}
+  .evrow-name{font-weight:650;font-size:13px;color:#eef1f8}
+  .evrow-sub{font-size:11.5px;color:var(--muted);margin-top:1px}
+  .mult{font-size:15px;font-weight:800;color:var(--gold2)}
+  .seg{display:inline-flex;background:#080b12;border:1px solid var(--border2);border-radius:10px;padding:3px;gap:2px;align-self:flex-start}
+  .seg button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;font-weight:600;padding:6px 12px;border-radius:7px;cursor:pointer;transition:background .13s,color .13s;white-space:nowrap}
+  .seg button:hover{color:var(--text);background:rgba(255,255,255,.05)}
+  .seg button.sel.b-on{background:rgba(52,211,153,.18);color:#6ee7b7;box-shadow:inset 0 0 0 1px rgba(52,211,153,.35)}
+  .seg button.sel.b-off{background:rgba(248,113,113,.15);color:#fca5a5;box-shadow:inset 0 0 0 1px rgba(248,113,113,.3)}
+  .seg button.sel.b-auto{background:rgba(107,155,255,.16);color:#9db9ff;box-shadow:inset 0 0 0 1px rgba(107,155,255,.32)}
+  .seg button.act{background:rgba(240,178,50,.16);color:#ffd98a;box-shadow:inset 0 0 0 1px rgba(240,178,50,.3)}
+
+  /* ---------- Toolbar ---------- */
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .toolbar input[type=text]{min-width:180px;flex:1}
+  .search{position:relative;flex:1;min-width:200px;display:flex}
+  .search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--dim);pointer-events:none}
+  .search input{width:100%;padding-left:33px}
+
+  /* ---------- Announce ---------- */
+  .an-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.85fr);gap:16px;align-items:start}
+  .an-grid .card{margin-bottom:16px}
+  .swatch{width:34px;height:34px;border-radius:9px;border:1px solid var(--border2);flex-shrink:0;background:#f0b232}
+  .discord-embed{background:#0c111b;border-radius:12px;padding:13px 15px 13px 16px;border-left:4px solid var(--gold);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .de-title{font-weight:700;font-size:14px;color:#f4f6fb;margin-bottom:6px;word-break:break-word}
+  .de-desc{font-size:12.5px;color:#c9d1e0;line-height:1.55;white-space:pre-wrap;word-break:break-word;max-height:300px;overflow:auto}
+  .de-foot{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11px;color:var(--dim)}
+  .de-foot .de-av{width:18px;height:18px;border-radius:50%;background:linear-gradient(145deg,#f7c65e,#d99516)}
+  .tagbox{margin-top:12px;padding:11px 13px;border-radius:11px;background:rgba(255,255,255,.025);border:1px solid var(--border);font-size:12px;color:var(--muted);line-height:1.5}
+  .tagbox b{color:#ffd98a}
+
+  /* ---------- Player editor drawer ---------- */
+  #playerEditor{position:fixed;inset:0;z-index:60;display:none;background:rgba(4,7,13,.72);backdrop-filter:blur(6px)}
+  .drawer{position:absolute;top:0;right:0;bottom:0;width:min(800px,100%);background:#0c1019;border-left:1px solid var(--border2);box-shadow:-30px 0 90px rgba(0,0,0,.55);display:flex;flex-direction:column;animation:slidein .22s cubic-bezier(.2,.7,.2,1)}
+  @keyframes slidein{from{transform:translateX(34px);opacity:.35}to{transform:none;opacity:1}}
+  .drawer-head{padding:16px 22px 0;border-bottom:1px solid var(--border);background:linear-gradient(180deg,rgba(240,178,50,.07),transparent 75%)}
+  .ed-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .ed-id{display:flex;align-items:center;gap:12px;min-width:0}
+  .ed-name{font-size:18px;font-weight:800;letter-spacing:-.2px;color:#f4f6fb;line-height:1.2}
+  .ed-uid{font-size:11.5px;color:var(--dim);font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+  .ed-badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+  .ed-badges:empty{display:none}
+  .ed-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:13px}
+  .mini-stat{background:rgba(255,255,255,.035);border:1px solid var(--border);border-radius:10px;padding:8px 11px;min-width:0}
+  .mini-stat span{display:block;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.7px}
+  .mini-stat b{display:block;font-size:15px;font-weight:800;margin-top:3px;color:#f1f4fa;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mini-stat b.gold{color:var(--gold2)} .mini-stat b.green{color:#6ee7b7} .mini-stat b.blue{color:#a5bdff}
+  .ed-tabs{display:flex;gap:2px;margin-top:14px;overflow-x:auto;scrollbar-width:none}
+  .ed-tabs::-webkit-scrollbar{display:none}
+  .ed-tabs button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12.5px;font-weight:650;padding:10px 12px;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;transition:color .13s,border-color .13s}
+  .ed-tabs button:hover{color:var(--text)}
+  .ed-tabs button.active{color:#ffdb8f;border-bottom-color:var(--gold)}
+  .drawer-body{flex:1;overflow:auto;padding:18px 22px 34px}
+  .ed-pane{display:none}
+  .ed-pane.active{display:block}
+  .ed-sec{background:rgba(255,255,255,.022);border:1px solid var(--border);border-radius:13px;padding:14px 16px;margin-bottom:14px}
+  .ed-sec:last-child{margin-bottom:0}
+  .ed-sec.danger{border-color:rgba(248,113,113,.25);background:rgba(248,113,113,.04)}
+  .ed-sec h3{margin:0 0 11px;font-size:12px;font-weight:700;color:#c9d1e0;text-transform:uppercase;letter-spacing:.7px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .ed-sec h3 .muted{text-transform:none;letter-spacing:0;font-weight:500}
+  .mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+  .mg{background:#0d121c;border:1px solid var(--border);border-radius:11px;padding:12px 13px}
+  .mg-t{font-size:12px;font-weight:700;color:#dfe5f0;margin-bottom:9px}
+  .mg-amount{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px}
+  .mg-amount .field{flex:1;min-width:160px}
+  .danger .row .btn.red{filter:saturate(.95)}
+  .lvin{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);white-space:nowrap;flex-wrap:nowrap}
+  .lvin .tag{padding:1px 5px}
+
+  /* ---------- Toast ---------- */
+  #toast{position:fixed;right:20px;bottom:20px;display:none;align-items:center;gap:9px;background:#111827;border:1px solid var(--border2);border-radius:11px;padding:12px 16px;z-index:200;max-width:380px;box-shadow:0 18px 50px rgba(0,0,0,.5);font-size:13px;font-weight:500;animation:toastin .22s ease}
+  #toast::before{content:'';width:8px;height:8px;border-radius:50%;flex-shrink:0;background:var(--green)}
+  #toast.err{border-color:rgba(248,113,113,.45);color:#ffb4b4}
+  #toast.err::before{background:var(--red)}
+  #toast.ok{color:#c9f7e3}
+  @keyframes toastin{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+
+  /* ---------- Responsive ---------- */
+  @media(max-width:980px){
+    .shell{flex-direction:column}
+    .side{position:sticky;top:0;width:100%;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border-right:0;border-bottom:1px solid var(--border)}
+    .brand{padding:0 4px 0 0}
+    .brand .bsub{display:none}
+    #tabs{flex-direction:row;overflow-x:auto;flex:1;min-width:0;scrollbar-width:none}
+    #tabs::-webkit-scrollbar{display:none}
+    #tabs button{width:auto;padding:8px 11px;white-space:nowrap}
+    #tabs button.active::before{display:none}
+    #tabs button span{display:none}
+    .side-foot{flex-direction:row;margin:0;padding:0;border:0}
+    .side-owner{display:none}
+    .topbar{padding:14px 16px}
+    .content{padding:16px 14px 60px}
+    .an-grid{grid-template-columns:1fr}
+    .ed-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .stats,.stats.four{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+  @media(max-width:560px){
+    .stats,.stats.four{grid-template-columns:1fr}
+  }
 </style>
 </head>
 <body>
 <div id="login">
-  <div class="card">
-    <h1>⚔️ Admin Panel</h1>
-    <p id="loginMsg">Owner only. Enter the panel password and your Discord user ID.</p>
-    <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
-    <input id="owner" type="text" inputmode="numeric" placeholder="Your Discord user ID">
-    <button class="primary" id="unlock" style="width:100%">Unlock</button>
+  <div class="login-card">
+    <div class="login-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l7.5 3.4v5.3c0 4.6-3 8.6-7.5 10.3-4.5-1.7-7.5-5.7-7.5-10.3V5.4L12 2z"/><path d="M12 7.5v7M9.2 10h5.6"/></svg>
+    </div>
+    <h1>Admin Console</h1>
+    <p id="loginMsg">Owner-only access. Enter the panel password and your Discord user ID to continue.</p>
+    <label class="lbl" for="pw">Panel password</label>
+    <input id="pw" type="password" placeholder="••••••••••••" autocomplete="current-password">
+    <label class="lbl" for="owner">Discord user ID</label>
+    <input id="owner" type="text" inputmode="numeric" placeholder="e.g. 1210232918841102337">
+    <button class="btn gold block" id="unlock" style="padding:11px 16px;font-size:14px">Unlock console</button>
+    <div class="login-foot">🔒 Credentials stay in this browser. The bot token never reaches the page.</div>
   </div>
 </div>
 
 <div id="app">
-  <header>
-    <h1>⚔️ EconomyBot Admin</h1>
-    <span class="pill" id="hdrTreasury">Treasury —</span>
-    <span class="pill" id="hdrSupply">Money supply —</span>
-    <span class="pill" id="hdrMode">Mode —</span>
-    <span class="pill" id="hdrEvents">Events —</span>
-    <button class="primary small" id="refresh" style="margin-left:auto">↻ Refresh</button>
-    <button class="grey small" id="backup">⬇ Backup</button>
-  </header>
-  <nav id="tabs">
-    <button data-tab="overview" class="active">Overview</button>
-    <button data-tab="events">Events</button>
-    <button data-tab="treasury">Treasury</button>
-    <button data-tab="economy">Economy</button>
-    <button data-tab="players">Players</button>
-    <button data-tab="announce">Announce</button>
-    <button data-tab="logs">Logs</button>
-  </nav>
-  <main>
-    <section id="tab-overview" class="active">
-      <div class="grid" id="overviewCards"></div>
-      <div class="panel">
-        <h2>Last 24 hours — player flows</h2>
-        <div id="flowsBox" class="muted">Loading…</div>
+  <div class="shell">
+    <aside class="side">
+      <div class="brand">
+        <div class="logo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l7.5 3.4v5.3c0 4.6-3 8.6-7.5 10.3-4.5-1.7-7.5-5.7-7.5-10.3V5.4L12 2z"/><path d="M12 7.5v7M9.2 10h5.6"/></svg>
+        </div>
+        <div>
+          <div class="bname">EconomyBot</div>
+          <div class="bsub">Admin Console</div>
+        </div>
       </div>
-      <div class="panel">
-        <h2>Richest players</h2>
-        <div id="topBox" class="muted">Loading…</div>
+      <nav id="tabs">
+        <button data-tab="overview" class="active" title="Overview">
+          <svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>
+          <span>Overview</span>
+        </button>
+        <button data-tab="events" title="Events">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4.2 13.6h6.3L9.8 22l9-11.8h-6.4L13 2z"/></svg>
+          <span>Events</span>
+        </button>
+        <button data-tab="treasury" title="Treasury">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg>
+          <span>Treasury</span>
+        </button>
+        <button data-tab="economy" title="Economy">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
+          <span>Economy</span>
+        </button>
+        <button data-tab="players" title="Players">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5.5 6.5-5.5s5.7 2.1 6.5 5.5"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.6c2.3.4 4 2 4.5 4.9"/></svg>
+          <span>Players</span>
+        </button>
+        <button data-tab="announce" title="Announce">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4a1 1 0 001 1h2l5 4V5L6 9H4a1 1 0 00-1 1z"/><path d="M15 8.5a5 5 0 010 7"/><path d="M18 6a8.5 8.5 0 010 12"/></svg>
+          <span>Announce</span>
+        </button>
+        <button data-tab="logs" title="Logs">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1.1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="3.5" cy="18" r="1.1" fill="currentColor" stroke="none"/></svg>
+          <span>Logs</span>
+        </button>
+      </nav>
+      <div class="side-foot">
+        <div class="side-owner"><span class="live-dot"></span> Owner session · live</div>
+        <button class="btn ghost sm" id="refresh">↻ Refresh data</button>
+        <button class="btn ghost sm" id="backup">⬇ Download backup</button>
       </div>
-      <div class="panel">
-        <h2>Events at a glance</h2>
-        <div id="eventsQuick"></div>
-      </div>
-    </section>
+    </aside>
 
-    <section id="tab-events">
-      <div class="panel">
-        <h2>🎉 Events</h2>
-        <p class="muted">Start or stop any event instantly. <b>On</b> forces it on; add minutes to auto-end it. <b>Off</b> forces it off. <b>Auto schedule</b> (mining &amp; fishing only) follows the weekly Thursday &amp; Saturday schedule. The multiplier applies to every active event: mined ore ×N, fish catches ×N, fish sell prices ×N, passive <code>.collect</code> payouts ×N, and all material sell prices ×N.</p>
-        <div id="eventsStatus"></div>
-        <h3>Multiplier &amp; timer</h3>
-        <div class="row">
-          <label>Multiplier ×</label><input id="evMult" type="number" min="1" max="20" value="2" style="width:90px">
-          <label>Duration (minutes, 0 = no auto-end)</label><input id="evMinutes" type="number" min="0" value="0" style="width:120px">
+    <div class="main">
+      <header class="topbar">
+        <div class="ttl">
+          <h1 id="pageTitle">Overview</h1>
+          <p id="pageSub">Server economy at a glance</p>
         </div>
-        <h3>⛏️ Mining event</h3>
-        <div class="row">
-          <button class="primary green" data-ev="mining" data-mode="on">On</button>
-          <button class="primary red" data-ev="mining" data-mode="off">Off</button>
-          <button class="grey" data-ev="mining" data-mode="auto">Auto schedule</button>
+        <div class="pills">
+          <span class="pill gold" id="hdrTreasury">Treasury —</span>
+          <span class="pill" id="hdrSupply">Money supply —</span>
+          <span class="pill" id="hdrMode">Mode —</span>
+          <span class="pill" id="hdrEvents">Events —</span>
         </div>
-        <h3>🎣 Fishing event</h3>
-        <div class="row">
-          <button class="primary green" data-ev="fishing" data-mode="on">On</button>
-          <button class="primary red" data-ev="fishing" data-mode="off">Off</button>
-          <button class="grey" data-ev="fishing" data-mode="auto">Auto schedule</button>
-        </div>
-        <h3>🏪 Passive income event <span class="muted">— multiplies every .collect payout</span></h3>
-        <div class="row">
-          <button class="primary green" data-ev="income" data-mode="on">On</button>
-          <button class="primary red" data-ev="income" data-mode="off">Off</button>
-          <button class="grey" data-ev="income" data-mode="auto">Reset (off)</button>
-        </div>
-        <h3>💱 Sell price event <span class="muted">— multiplies every material &amp; fish sell price</span></h3>
-        <div class="row">
-          <button class="primary green" data-ev="sell" data-mode="on">On</button>
-          <button class="primary red" data-ev="sell" data-mode="off">Off</button>
-          <button class="grey" data-ev="sell" data-mode="auto">Reset (off)</button>
-        </div>
-        <h3>All events</h3>
-        <div class="row">
-          <button class="primary green" data-ev="all" data-mode="on">All On</button>
-          <button class="primary red" data-ev="all" data-mode="off">All Off</button>
-          <button class="grey" data-ev="all" data-mode="auto">All Auto</button>
-        </div>
-      </div>
-    </section>
+      </header>
 
-    <section id="tab-treasury">
-      <div class="grid" id="treasuryCards"></div>
-      <div class="panel">
-        <h2>🏦 Bank settings</h2>
-        <div class="row">
-          <label>Mode</label>
-          <select id="bankMode">
-            <option value="hybrid">Hybrid — essentials always paid, luxuries need reserve</option>
-            <option value="strict">Strict — block any payout the reserve can't cover</option>
-            <option value="overdraft">Overdraft — allow negative up to the limit</option>
-          </select>
-          <button class="primary small" id="saveMode">Save mode</button>
-        </div>
-        <div class="row">
-          <label>Overdraft limit $</label><input id="bankLimit" type="number" min="0" style="width:150px">
-          <button class="primary small" id="saveLimit">Save limit</button>
-          <label>Target reserve $</label><input id="bankTarget" type="number" min="0" style="width:150px">
-          <button class="primary small" id="saveTarget">Save target</button>
-        </div>
-        <p class="muted">Sell prices are minted and do not scale with the treasury. Target reserve and overdraft limit affect the payout guard only.</p>
-      </div>
-      <div class="panel">
-        <h2>Add / remove / pay</h2>
-        <div class="row">
-          <input id="trAmount" type="number" min="1" placeholder="Amount" style="width:150px">
-          <button class="primary green" id="trAdd">Add to treasury</button>
-          <button class="primary red" id="trRemove">Remove from treasury</button>
-        </div>
-        <div class="row">
-          <input id="trUser" type="text" placeholder="Discord user ID" style="width:220px">
-          <input id="trPay" type="number" min="1" placeholder="Payout amount" style="width:150px">
-          <button class="primary" id="trPayBtn">Pay from treasury</button>
-        </div>
-        <p class="muted">Adding/removing is an explicit admin mint/burn. Paying moves the prize pool → player and is refused if the pool can't cover it.</p>
-      </div>
-      <div class="panel">
-        <h2>Tax all cash &amp; lottery draw</h2>
-        <div class="row">
-          <label>Tax all cash %</label><input id="taxPct" type="number" min="1" max="50" placeholder="1–50" style="width:100px">
-          <button class="primary red small" id="trTax">Tax all players</button>
-        </div>
-        <div class="row">
-          <button class="primary small" id="trDraw">Draw lottery winner</button>
-        </div>
-        <p class="muted">Tax removes that % of every player's cash from circulation. Lottery draw pays the current pool to a random ticket holder from the treasury.</p>
-      </div>
-      <div class="panel">
-        <h2>🏦 Player banks <span id="banksTotal" class="muted"></span></h2>
-        <div class="row"><input id="bankSearch" type="text" placeholder="Search player by ID or name…" style="flex:1;min-width:180px"></div>
-        <div id="banksBox" class="muted">Loading…</div>
-      </div>
-      <div class="panel">
-        <h2>Treasury ledger</h2>
-        <div id="ledgerBox" class="muted">Loading…</div>
-      </div>
-    </section>
+      <main class="content">
+        <!-- ============ OVERVIEW ============ -->
+        <section id="tab-overview" class="active">
+          <div class="stats" id="overviewCards"></div>
+          <div class="cols2">
+            <div class="card">
+              <div class="card-h"><h2>🎉 Events at a glance</h2><span class="hint" id="evQuickMult"></span></div>
+              <div id="eventsQuick"></div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h2>📊 Last 24 hours — player flows</h2></div>
+              <div id="flowsBox" class="muted">Loading…</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>🏆 Richest players</h2><span class="hint">by wallet (cash + bank)</span></div>
+            <div id="topBox" class="muted">Loading…</div>
+          </div>
+        </section>
 
-    <section id="tab-economy">
-      <div class="panel">
-        <h2>💱 Economy settings</h2>
-        <div class="row" id="settingsRow"></div>
-        <button class="primary small" id="saveSettings">Save settings</button>
-      </div>
-      <div class="panel">
-        <h2>🧾 Sell prices (current)</h2>
-        <div id="pricesBox" class="muted">Loading…</div>
-      </div>
-      <div class="panel">
-        <h2>🛒 Shop prices</h2>
-        <div id="shopBox" class="muted">Loading…</div>
-      </div>
-    </section>
+        <!-- ============ EVENTS ============ -->
+        <section id="tab-events">
+          <div class="card">
+            <div class="card-h"><h2>⚙️ Multiplier &amp; timer</h2><span class="hint">applies to every event you switch on</span></div>
+            <div class="row" style="margin-bottom:0">
+              <div class="field" style="width:130px"><label>Multiplier ×</label><input id="evMult" type="number" min="1" max="20" value="2"></div>
+              <div class="field" style="width:230px"><label>Auto-end after (minutes, 0 = never)</label><input id="evMinutes" type="number" min="0" value="0"></div>
+              <div class="note" style="margin:0;flex:1;min-width:220px">The multiplier scales every active event: mined ore ×N, fish catches ×N, fish sell prices ×N, passive <code>.collect</code> payouts ×N and all material sell prices ×N.</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>🎛️ Event controls</h2><span class="hint">On forces it on · Off forces it off · Auto follows the weekly schedule</span></div>
+            <div id="eventsStatus" class="muted">Loading…</div>
+          </div>
+        </section>
 
-    <section id="tab-players">
-      <div class="panel" id="playerEditor" style="display:none"></div>
-      <div class="panel">
-        <h2>👤 Quick actions <span class="muted">— for a Discord user ID</span></h2>
-        <div class="row">
-          <input id="plUserId" type="text" placeholder="Discord user ID" style="width:220px">
-          <input id="plAmount" type="number" min="1" placeholder="Amount" style="width:130px">
-          <button class="primary green small" id="plGive">Give cash</button>
-          <button class="primary red small" id="plTake">Take cash</button>
-          <button class="grey small" id="plReset">Reset cooldowns</button>
-          <button class="grey small" id="plJail">Jail 5m</button>
-          <button class="grey small" id="plUnjail">Unjail</button>
-          <button class="primary small" id="plOpen">Open full editor ↓</button>
-        </div>
-        <p class="muted">Give cash creates money (mint, does not drain the prize pool); Take cash removes cash from circulation (burn). For bank money, items, passives, levels and logs use the editor.</p>
-      </div>
-      <div class="panel">
-        <h2>Players <button class="grey small" id="plLoad" style="float:right">↻ Load / search</button></h2>
-        <div class="row">
-          <input id="plSearch" type="text" placeholder="Search by ID or name" style="flex:1;min-width:200px">
-          <select id="plSort">
-            <option value="worth">Sort: Worth</option>
-            <option value="cash">Sort: Cash</option>
-            <option value="bank">Sort: Bank</option>
-            <option value="hourly">Sort: $/h</option>
-            <option value="name">Sort: Name</option>
-          </select>
-          <button class="primary small" id="plSearchBtn">Search</button>
-        </div>
-        <div id="playersBox" class="muted">Loading…</div>
-      </div>
-    </section>
+        <!-- ============ TREASURY ============ -->
+        <section id="tab-treasury">
+          <div class="stats four" id="treasuryCards"></div>
+          <div class="cols3">
+            <div class="card">
+              <div class="card-h"><h2>💳 Money</h2></div>
+              <div class="row">
+                <input id="trAmount" type="number" min="1" placeholder="Amount ($)" style="flex:1;min-width:120px">
+              </div>
+              <div class="row">
+                <button class="btn green sm" id="trAdd">＋ Add to treasury</button>
+                <button class="btn red sm" id="trRemove">－ Remove from treasury</button>
+              </div>
+              <div class="subhead">Pay a player from the pool</div>
+              <div class="row">
+                <input id="trUser" type="text" placeholder="Discord user ID" style="flex:1;min-width:150px">
+                <input id="trPay" type="number" min="1" placeholder="Payout $" style="width:110px">
+              </div>
+              <div class="row"><button class="btn primary sm" id="trPayBtn">💸 Pay from treasury</button></div>
+              <div class="note">Adding or removing is an explicit admin mint/burn. Paying moves the prize pool → player and is refused if the pool can't cover it.</div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h2>🏦 Bank settings</h2></div>
+              <div class="field" style="margin-bottom:10px">
+                <label>Mode</label>
+                <select id="bankMode" style="width:100%">
+                  <option value="hybrid">Hybrid — essentials always paid, luxuries need reserve</option>
+                  <option value="strict">Strict — block any payout the reserve can't cover</option>
+                  <option value="overdraft">Overdraft — allow negative up to the limit</option>
+                </select>
+              </div>
+              <div class="row"><button class="btn primary sm" id="saveMode">Save mode</button></div>
+              <div class="subhead">Limits</div>
+              <div class="row">
+                <div class="field" style="flex:1;min-width:130px"><label>Overdraft limit ($)</label><input id="bankLimit" type="number" min="0"></div>
+                <div class="field" style="flex:1;min-width:130px"><label>Target reserve ($)</label><input id="bankTarget" type="number" min="0"></div>
+              </div>
+              <div class="row">
+                <button class="btn primary sm" id="saveLimit">Save limit</button>
+                <button class="btn primary sm" id="saveTarget">Save target</button>
+              </div>
+              <div class="note">Sell prices are minted and do not scale with the treasury. Target reserve and overdraft limit affect the payout guard only.</div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h2>🧾 Tax &amp; lottery</h2></div>
+              <div class="field" style="margin-bottom:10px;max-width:200px">
+                <label>Tax all cash (%)</label>
+                <input id="taxPct" type="number" min="1" max="50" placeholder="1–50">
+              </div>
+              <div class="row"><button class="btn red sm" id="trTax">Tax all players</button></div>
+              <div class="subhead">Lottery</div>
+              <div class="row"><button class="btn primary sm" id="trDraw">🎲 Draw lottery winner</button></div>
+              <div class="note">Tax removes that % of every player's cash from circulation. Lottery draw pays the current pool to a random ticket holder from the treasury.</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>🏦 Player banks</h2><span class="hint" id="banksTotal"></span></div>
+            <div class="row">
+              <div class="search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <input id="bankSearch" type="text" placeholder="Search player by ID or name…">
+              </div>
+            </div>
+            <div id="banksBox" class="muted">Loading…</div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>📒 Treasury ledger</h2><span class="hint">latest 80 treasury movements</span></div>
+            <div id="ledgerBox" class="muted">Loading…</div>
+          </div>
+        </section>
 
-    <section id="tab-announce">
-      <div class="panel">
-        <h2>📣 Announcement</h2>
-        <div class="row">
-          <label>Channel</label><select id="anChannel"><option value="">Loading…</option></select>
-          <input id="anChannelSearch" type="text" placeholder="Paste channel ID (or type name) to select…" style="flex:1;min-width:220px">
-          <button class="grey small" id="anReload">↻ Reload channels</button>
-        </div>
-        <div class="row"><input id="anTitle" type="text" placeholder="Title" value="📣 Announcement" style="flex:1;min-width:200px"></div>
-        <textarea id="anMessage" placeholder="Message…"></textarea>
-        <div class="row" style="margin-top:10px">
-          <label><input id="anMentionRich" type="checkbox" style="width:auto;margin:0 6px 0 0">Tag players with</label>
-          <select id="anMetric">
-            <option value="bank">🏦 Bank balance</option>
-            <option value="cash">💵 Cash</option>
-            <option value="worth">💰 Total (cash + bank)</option>
-          </select>
-          <label>over $</label>
-          <input id="anBankMin" type="number" min="1" value="100" style="width:120px">
-          <span class="muted" id="anPreview">Pings every player above this amount — large groups are split across multiple messages.</span>
-        </div>
-        <div class="row" style="margin-top:10px">
-          <label>Color</label><input id="anColor" type="text" value="#f0b232" style="width:110px">
-          <button class="primary" id="anSend">Send announcement</button>
-        </div>
-      </div>
-    </section>
+        <!-- ============ ECONOMY ============ -->
+        <section id="tab-economy">
+          <div class="card">
+            <div class="card-h"><h2>⚙️ Economy settings</h2><button class="btn green sm" id="saveSettings">Save settings</button></div>
+            <div class="fieldgrid" id="settingsRow"></div>
+          </div>
+          <div class="cols2">
+            <div class="card">
+              <div class="card-h"><h2>🧾 Sell prices</h2><span class="hint" id="pricesHint"></span></div>
+              <div id="pricesBox" class="muted">Loading…</div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h2>🛒 Shop prices</h2><span class="hint">edit any price and save</span></div>
+              <div id="shopBox" class="muted">Loading…</div>
+            </div>
+          </div>
+        </section>
 
-    <section id="tab-logs">
-      <div class="panel">
-        <h2>🔎 Log filters</h2>
-        <div class="row">
-          <input id="logUser" type="text" placeholder="Filter by user ID or name…" style="flex:1;min-width:180px">
-          <select id="logAction"><option value="">All player actions</option></select>
-          <select id="logType"><option value="">All transaction types</option></select>
-          <select id="logLimit"><option value="100">Last 100</option><option value="250" selected>Last 250</option><option value="500">Last 500</option></select>
-          <button class="primary small" id="logRefresh">↻ Refresh</button>
-        </div>
-      </div>
-      <div class="panel">
-        <h2>📜 Player activity <span class="muted">— every command a player runs</span></h2>
-        <div id="activityLogs" class="muted">Loading…</div>
-      </div>
-      <div class="panel">
-        <h2>💸 Transactions <span class="muted">— every money change (buy, sell, gamble, wins…)</span></h2>
-        <div id="txLogs" class="muted">Loading…</div>
-      </div>
-      <div class="panel">
-        <h2>🛠️ Admin actions</h2>
-        <div id="adminLogs" class="muted">Loading…</div>
-      </div>
-    </section>
-  </main>
+        <!-- ============ PLAYERS ============ -->
+        <section id="tab-players">
+          <div class="card">
+            <div class="card-h"><h2>⚡ Quick actions by Discord ID</h2><span class="hint">for bank money, items, passives and logs use the full editor</span></div>
+            <div class="row">
+              <input id="plUserId" type="text" placeholder="Discord user ID" style="width:220px">
+              <input id="plAmount" type="number" min="1" placeholder="Amount ($)" style="width:130px">
+              <button class="btn green sm" id="plGive">＋ Give cash</button>
+              <button class="btn red sm" id="plTake">－ Take cash</button>
+              <button class="btn grey sm" id="plReset">Reset cooldowns</button>
+              <button class="btn grey sm" id="plJail">Jail 5m</button>
+              <button class="btn grey sm" id="plUnjail">Unjail</button>
+              <button class="btn gold sm" id="plOpen">Open full editor →</button>
+            </div>
+            <div class="note">Give cash mints new money (never drains the prize pool); Take cash burns it. Click <b>Open</b> on any player below to edit everything about them.</div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>👥 Players</h2><span class="hint" id="playersCount"></span></div>
+            <div class="row">
+              <div class="search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <input id="plSearch" type="text" placeholder="Search by name or Discord ID…">
+              </div>
+              <select id="plSort">
+                <option value="worth">Sort: Worth</option>
+                <option value="cash">Sort: Cash</option>
+                <option value="bank">Sort: Bank</option>
+                <option value="hourly">Sort: $/h</option>
+                <option value="name">Sort: Name</option>
+              </select>
+              <button class="btn primary sm" id="plSearchBtn">Search</button>
+              <button class="btn grey sm" id="plLoad">↻ Refresh</button>
+            </div>
+            <div id="playersBox" class="muted">Loading…</div>
+          </div>
+        </section>
+
+        <!-- ============ ANNOUNCE ============ -->
+        <section id="tab-announce">
+          <div class="an-grid">
+            <div>
+              <div class="card">
+                <div class="card-h"><h2>📣 Compose announcement</h2></div>
+                <div class="subhead">Channel</div>
+                <div class="row">
+                  <select id="anChannel" style="flex:1;min-width:200px"><option value="">Loading…</option></select>
+                  <button class="btn grey sm" id="anReload">↻ Reload</button>
+                </div>
+                <div class="row">
+                  <input id="anChannelSearch" type="text" placeholder="Paste channel ID or type a channel name to select…" style="flex:1;min-width:200px">
+                </div>
+                <div class="subhead">Content</div>
+                <div class="row"><input id="anTitle" type="text" placeholder="Title" value="📣 Announcement" style="flex:1;min-width:200px"></div>
+                <textarea id="anMessage" placeholder="Write your message…"></textarea>
+                <div class="subhead">Tag players</div>
+                <div class="row">
+                  <label class="row" style="margin:0;gap:8px;cursor:pointer"><input id="anMentionRich" type="checkbox"> <span>Tag players with</span></label>
+                  <select id="anMetric">
+                    <option value="bank">🏦 Bank balance</option>
+                    <option value="cash">💵 Cash</option>
+                    <option value="worth">💰 Total (cash + bank)</option>
+                  </select>
+                  <label>over $</label>
+                  <input id="anBankMin" type="number" min="1" value="100" style="width:120px">
+                </div>
+                <div class="tagbox" id="anPreview">Tagging is off — only the announcement will be sent.</div>
+                <div class="subhead">Accent colour &amp; send</div>
+                <div class="row">
+                  <span class="swatch" id="anColorDot"></span>
+                  <input id="anColor" type="text" value="#f0b232" style="width:120px" spellcheck="false">
+                  <span class="muted">Big groups are split into messages of 60 tags each.</span>
+                </div>
+                <div class="row" style="margin-top:4px"><button class="btn gold" id="anSend">🚀 Send announcement</button></div>
+              </div>
+            </div>
+            <div>
+              <div class="card">
+                <div class="card-h"><h2>👁️ Live preview</h2><span class="hint">how the embed will look</span></div>
+                <div class="discord-embed" id="anEmbed">
+                  <div class="de-title" id="anEmbedTitle">📣 Announcement</div>
+                  <div class="de-desc" id="anEmbedText">Your message will appear here…</div>
+                  <div class="de-foot"><span class="de-av"></span><span>EconomyBot</span><span>·</span><span id="anEmbedTime">today</span></div>
+                </div>
+                <div class="note">Mentions are only sent when <b>Tag players</b> is checked and the threshold is above 0. Use the preview count to confirm how many players and messages will be sent before hitting send.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ LOGS ============ -->
+        <section id="tab-logs">
+          <div class="card">
+            <div class="card-h"><h2>🔎 Filters</h2><button class="btn primary sm" id="logRefresh">↻ Refresh logs</button></div>
+            <div class="row" style="margin-bottom:0">
+              <div class="search" style="min-width:220px">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <input id="logUser" type="text" placeholder="Filter by user ID or name…">
+              </div>
+              <select id="logAction"><option value="">All player actions</option></select>
+              <select id="logType"><option value="">All transaction types</option></select>
+              <select id="logLimit"><option value="100">Last 100</option><option value="250" selected>Last 250</option><option value="500">Last 500</option></select>
+            </div>
+          </div>
+          <div class="flex-between" style="margin-bottom:14px">
+            <div class="seg" id="logTabs">
+              <button data-logtab="activity" class="act">📜 Player activity</button>
+              <button data-logtab="tx">💸 Transactions</button>
+              <button data-logtab="admin">🛠️ Admin actions</button>
+            </div>
+            <span class="hint muted" id="logCount"></span>
+          </div>
+          <div class="card" id="logPane-activity">
+            <div class="card-h"><h2>📜 Player activity</h2><span class="hint">every command a player runs</span></div>
+            <div id="activityLogs" class="muted">Loading…</div>
+          </div>
+          <div class="card hidden" id="logPane-tx">
+            <div class="card-h"><h2>💸 Transactions</h2><span class="hint">every money change — buys, sells, gambles, wins, admin grants…</span></div>
+            <div id="txLogs" class="muted">Loading…</div>
+          </div>
+          <div class="card hidden" id="logPane-admin">
+            <div class="card-h"><h2>🛠️ Admin actions</h2><span class="hint">audit trail of every panel action</span></div>
+            <div id="adminLogs" class="muted">Loading…</div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
 </div>
+
+<div id="playerEditor" style="display:none"></div>
 <div id="toast"></div>
 
 <script>
@@ -330,13 +636,21 @@ let owner = localStorage.getItem('panelowner') || '';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US') + '$';
-const fmtTime = t => t ? new Date(t).toLocaleString() : '—';
+const fmtTime = t => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+const fmtInt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
+const EVENT_KINDS = ['mining', 'fishing', 'income', 'sell'];
+const EVENT_META = {
+  mining: { desc: 'Double ore yield, special ore unlocked and rare ore odds boosted. Weekly: Thu & Sat.' },
+  fishing: { desc: 'Double fish catches and fish sell prices. Weekly: Thu & Sat.' },
+  income: { desc: 'Every .collect passive income payout is multiplied. Manual only.' },
+  sell: { desc: 'Every material and fish sell price is multiplied. Stacks with mining/fishing events. Manual only.' }
+};
 
 function toast(text, kind = 'ok') {
   const t = $('toast');
   t.textContent = text;
   t.className = kind;
-  t.style.display = 'block';
+  t.style.display = 'flex';
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 4200);
 }
@@ -346,6 +660,7 @@ async function api(url, options = {}) {
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 || res.status === 403) {
     // Owner lock: send the user back to the login card to re-enter password + Discord ID.
+    closeEditor();
     $('app').style.display = 'none';
     $('login').style.display = 'flex';
     $('loginMsg').textContent = data.error || 'Owner only: enter the owner Discord ID.';
@@ -356,94 +671,162 @@ async function api(url, options = {}) {
   return data;
 }
 
+// ---------- Small render helpers ----------
+function statCard(label, value, sub, tone = '') {
+  return `<div class="stat ${tone}"><div class="stat-label">${label}</div><div class="stat-value">${value}</div>${sub ? `<div class="stat-sub">${sub}</div>` : ''}</div>`;
+}
+function table(head, rows, emptyText) {
+  if (!rows) return `<div class="empty">${esc(emptyText || 'Nothing here yet.')}</div>`;
+  return `<div class="tablewrap"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function avatar(name, id, size = 28) {
+  const raw = String(name || '').trim();
+  const words = raw.split(/\s+/).filter(w => /[A-Za-z0-9\u0600-\u06FF]/.test(w));
+  const label = (words.length >= 2 ? words[0][0] + words[1][0] : (words[0] || raw || '?').slice(0, 2)).toUpperCase();
+  const hue = [...String(id || raw || '0')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+  return `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.36)}px;background:hsla(${hue},48%,32%,.9);color:hsl(${hue},88%,82%)">${esc(label)}</span>`;
+}
+function playerCell(name, id, size = 28) {
+  return `<div class="pcell">${avatar(name, id, size)}<div><div class="pname">${esc(name || 'Unknown player')}</div><div class="pid">${esc(id)}</div></div></div>`;
+}
+
+const TITLES = {
+  overview: ['Overview', 'Server economy at a glance'],
+  events: ['Events', 'Start, stop or schedule boosts'],
+  treasury: ['Treasury', 'Casino bankroll, player banks and money controls'],
+  economy: ['Economy', 'Reward settings, sell prices and shop prices'],
+  players: ['Players', 'Look up and fully edit any player account'],
+  announce: ['Announce', 'Send an embed to any channel and tag players'],
+  logs: ['Logs', 'Player activity, money transactions and admin audit']
+};
+
 function switchTab(name) {
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
-  document.querySelectorAll('section').forEach(s => s.classList.toggle('active', s.id === 'tab-' + name));
+  if (name !== 'players') closeEditor();
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('main.content > section').forEach(s => s.classList.toggle('active', s.id === 'tab-' + name));
+  const t = TITLES[name] || ['', ''];
+  $('pageTitle').textContent = t[0];
+  $('pageSub').textContent = t[1];
   if (name === 'overview') loadOverview();
   if (name === 'events') loadEvents();
   if (name === 'treasury') loadTreasury();
   if (name === 'economy') loadEconomy();
   if (name === 'players') loadPlayers();
-  if (name === 'announce') loadChannels();
+  if (name === 'announce') { loadChannels(); updateAnnouncePreview(); }
   if (name === 'logs') loadLogs();
 }
 
 // ---------- Overview ----------
-const EVENT_KINDS = ['mining', 'fishing', 'income', 'sell'];
 async function loadOverview() {
   try {
     const d = await api('/api/admin/overview');
     $('hdrTreasury').textContent = 'Treasury ' + fmt(d.treasury);
-    $('hdrSupply').textContent = 'Money supply ' + fmt(d.total);
-    $('hdrMode').textContent = 'Mode ' + d.mode;
-    $('hdrEvents').textContent = 'Events: ' + EVENT_KINDS.map(k => `${d.events[k].label} ${d.events[k].active ? 'ON' : 'OFF'}`).join(' · ') + ` · ×${d.events.multiplier}`;
-    const reserveTone = d.treasury < 0 ? 'warn' : '';
-    $('overviewCards').innerHTML = `
-      <div class="stat"><div class="label">Treasury prize pool</div><div class="value">${fmt(d.treasury)}</div><div class="sub ${reserveTone}">funded by losing bets/gambles</div></div>
-      <div class="stat"><div class="label">Money supply</div><div class="value">${fmt(d.total)}</div><div class="sub">treasury + cash + bank</div></div>
-      <div class="stat"><div class="label">Players' cash</div><div class="value">${fmt(d.cash)}</div><div class="sub">${d.players} accounts</div></div>
-      <div class="stat"><div class="label">Players' bank</div><div class="value">${fmt(d.bank)}</div><div class="sub">savings</div></div>
-      <div class="stat"><div class="label">24h inflow</div><div class="value">${fmt(d.treasuryFlow.inflow)}</div><div class="sub">to treasury</div></div>
-      <div class="stat"><div class="label">24h outflow</div><div class="value">${fmt(d.treasuryFlow.outflow)}</div><div class="sub">paid by treasury</div></div>`;
-    $('flowsBox').innerHTML = d.flows.length ? `<table><tr><th>Type</th><th class="num">Net total</th><th class="num">Count</th></tr>${
-      d.flows.map(f => `<tr><td>${esc(f.type)}</td><td class="num" style="color:${f.total >= 0 ? '#57f287' : '#ff9a9a'}">${fmt(f.total)}</td><td class="num">${f.count}</td></tr>`).join('')
-    }</table>` : '<p class="muted">No player transactions in the last 24 hours.</p>';
-    $('topBox').innerHTML = d.top.length ? `<table><tr><th>#</th><th>Player</th><th class="num">Cash</th><th class="num">Bank</th><th class="num">Net worth</th></tr>${
-      d.top.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name || '')} <span class="muted">${esc(p.id)}</span></td><td class="num">${fmt(p.cash)}</td><td class="num">${fmt(p.bank)}</td><td class="num">${fmt(p.worth)}</td></tr>`).join('')
-    }</table>` : '<p class="muted">No players yet.</p>';
-    $('eventsQuick').innerHTML = eventsTable(d.events);
+    $('hdrSupply').textContent = 'Supply ' + fmt(d.total);
+    $('hdrMode').textContent = 'Mode: ' + d.mode;
+    $('hdrEvents').textContent = 'Events: ' + EVENT_KINDS.map(k => `${d.events[k].active ? '🟢' : '⚪'} ${d.events[k].label}`).join(' ') + ` · ×${d.events.multiplier}`;
+    $('overviewCards').innerHTML =
+      statCard('Treasury prize pool', fmt(d.treasury), 'Funded by losing bets & gambles', d.treasury < 0 ? 'red bad' : 'gold') +
+      statCard('Money supply', fmt(d.total), 'Treasury + cash + bank', 'violet') +
+      statCard("Players' cash", fmt(d.cash), `${d.players} accounts`, 'green') +
+      statCard("Players' bank", fmt(d.bank), 'Savings', 'blue') +
+      statCard('24h inflow', fmt(d.treasuryFlow.inflow), 'To treasury', 'green') +
+      statCard('24h outflow', fmt(d.treasuryFlow.outflow), 'Paid from treasury', 'red');
+    const flowRows = d.flows.map(f =>
+      `<tr><td><span class="tag">${esc(f.type)}</span></td><td class="num ${f.total >= 0 ? 'pos' : 'neg'}">${fmt(f.total)}</td><td class="num">${fmtInt(f.count)}</td></tr>`).join('');
+    $('flowsBox').innerHTML = table('<th>Type</th><th class="num">Net total</th><th class="num">Count</th>', flowRows, 'No player transactions in the last 24 hours.');
+    const topRows = d.top.map((p, i) =>
+      `<tr><td><span class="rank r${i + 1}">${i + 1}</span></td><td>${playerCell(p.name, p.id, 28)}</td><td class="num">${fmt(p.cash)}</td><td class="num">${fmt(p.bank)}</td><td class="num" style="color:#ffd98a">${fmt(p.worth)}</td></tr>`).join('');
+    $('topBox').innerHTML = table('<th>#</th><th>Player</th><th class="num">Cash</th><th class="num">Bank</th><th class="num">Net worth</th>', topRows, 'No players yet.');
+    $('eventsQuick').innerHTML = eventsQuickList(d.events);
+    $('evQuickMult').textContent = `Multiplier ×${d.events.multiplier}`;
   } catch (e) { toast(e.message, 'err'); }
+}
+
+function modeLabel(info) {
+  const base = info.mode === 'forced-on' ? 'Forced on' : info.mode === 'forced-off' ? 'Forced off' : (info.scheduled ? 'Auto schedule' : 'Manual only · off');
+  const bits = [];
+  if (info.mode === 'schedule' && info.scheduledToday) bits.push('scheduled today');
+  if (info.endsAt) bits.push(`ends ${new Date(info.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+  return base + (bits.length ? ' · ' + bits.join(' · ') : '');
+}
+
+function eventsQuickList(s) {
+  const rows = EVENT_KINDS.map(k => {
+    const info = s[k];
+    if (!info) return '';
+    return `<div class="evrow"><span class="evrow-ic">${info.emoji || '🎉'}</span><div class="evrow-main"><div class="evrow-name">${esc(info.label)}</div><div class="evrow-sub">${esc(modeLabel(info))}</div></div><span class="badge ${info.active ? 'on' : 'off'}">${info.active ? 'ON' : 'OFF'}</span></div>`;
+  }).join('');
+  return `<div class="evlist">${rows}
+    <div class="evrow"><span class="evrow-ic">✖️</span><div class="evrow-main"><div class="evrow-name">Multiplier</div><div class="evrow-sub">applies to every active event</div></div><span class="mult">×${s.multiplier}</span></div>
+  </div>`;
 }
 
 function eventsTable(s) {
-  const row = k => {
+  const cards = EVENT_KINDS.map(k => {
     const info = s[k];
     if (!info) return '';
-    const mode = info.mode === 'forced-on' ? 'FORCED ON' : info.mode === 'forced-off' ? 'FORCED OFF' : (info.scheduled ? 'auto schedule' : 'off');
-    const until = info.endsAt ? ` · ends ${fmtTime(info.endsAt)}` : '';
-    return `<tr><td><b>${info.emoji || ''} ${esc(info.label || k)}</b></td><td><span class="badge ${info.active ? 'on' : 'off'}">${info.active ? 'ON' : 'OFF'}</span></td><td>${mode}${info.scheduledToday ? ' (scheduled today)' : ''}${until}</td></tr>`;
-  };
-  return `<table>${EVENT_KINDS.map(row).join('')}<tr><td><b>Multiplier</b></td><td colspan="2">×${s.multiplier}</td></tr></table>`;
+    const meta = EVENT_META[k] || {};
+    const sel = info.mode === 'forced-on' ? 'on' : info.mode === 'forced-off' ? 'off' : 'auto';
+    const btn = (mode, label, cls) => `<button class="${cls}${sel === mode ? ' sel' : ''}" data-ev="${k}" data-mode="${mode}">${label}</button>`;
+    return `<div class="evcard ${info.active ? 'on' : ''}">
+      <div class="evhead">
+        <span class="evicon">${info.emoji || '🎉'}</span>
+        <div class="evtitle"><div class="evname">${esc(info.label)}</div><div class="evstate">${esc(modeLabel(info))}</div></div>
+        <span class="badge ${info.active ? 'on' : 'off'}">${info.active ? 'ON' : 'OFF'}</span>
+      </div>
+      <p class="evdesc">${esc(meta.desc || '')}</p>
+      <div class="seg">${btn('on', 'On', 'b-on')}${btn('off', 'Off', 'b-off')}${btn('auto', info.scheduled ? 'Auto' : 'Reset', 'b-auto')}</div>
+    </div>`;
+  }).join('');
+  return `<div class="evgrid">${cards}</div>
+    <div class="evall">
+      <div><div class="evname">All events</div><div class="evstate">Apply the chosen mode, multiplier and timer to every event at once</div></div>
+      <div class="seg"><button class="b-on" data-ev="all" data-mode="on">All On</button><button class="b-off" data-ev="all" data-mode="off">All Off</button><button class="b-auto" data-ev="all" data-mode="auto">All Auto</button></div>
+    </div>`;
 }
 
 // ---------- Events ----------
+function paintEvents(s) {
+  const box = $('eventsStatus');
+  box.classList.remove('muted');
+  box.innerHTML = eventsTable(s);
+  box.querySelectorAll('[data-ev]').forEach(b => { b.onclick = () => setEvent(b.dataset.ev, b.dataset.mode); });
+}
 async function loadEvents() {
   try {
     const s = await api('/api/admin/events');
-    $('eventsStatus').innerHTML = eventsTable(s);
+    paintEvents(s);
     $('evMult').value = s.multiplier;
   } catch (e) { toast(e.message, 'err'); }
 }
-
 async function setEvent(kind, mode) {
   try {
     const res = await api('/api/admin/events', {
       method: 'POST',
       body: JSON.stringify({ kind, mode, minutes: Number($('evMinutes').value) || 0, multiplier: Number($('evMult').value) || 2 })
     });
-    $('eventsStatus').innerHTML = eventsTable(res);
-    toast(`${kind} event → ${mode}`);
+    paintEvents(res);
+    toast(`${kind === 'all' ? 'All events' : kind + ' event'} → ${mode === 'auto' ? 'auto' : mode}`);
     loadOverview();
   } catch (e) { toast(e.message, 'err'); }
 }
-
 // ---------- Treasury ----------
 async function loadTreasury() {
   try {
     const d = await api('/api/admin/treasury');
-    $('treasuryCards').innerHTML = `
-      <div class="stat"><div class="label">Treasury prize pool</div><div class="value">${fmt(d.treasury)}</div><div class="sub">funded by losing bets/gambles</div></div>
-      <div class="stat"><div class="label">Money supply</div><div class="value">${fmt(d.supply.total)}</div><div class="sub">treasury + wallets</div></div>
-      <div class="stat"><div class="label">Players' cash</div><div class="value">${fmt(d.supply.cash)}</div><div class="sub">${d.supply.players} accounts</div></div>
-      <div class="stat"><div class="label">Players' bank</div><div class="value">${fmt(d.supply.bank)}</div><div class="sub">savings</div></div>`;
+    $('treasuryCards').innerHTML =
+      statCard('Treasury prize pool', fmt(d.treasury), 'Funded by losing bets & gambles', 'gold') +
+      statCard('Money supply', fmt(d.supply.total), 'Treasury + wallets', 'violet') +
+      statCard("Players' cash", fmt(d.supply.cash), `${d.supply.players} accounts`, 'green') +
+      statCard("Players' bank", fmt(d.supply.bank), 'Savings', 'blue');
     $('bankMode').value = d.mode;
     $('bankLimit').value = d.overdraftLimit;
     $('bankTarget').value = d.targetReserve;
-    $('ledgerBox').innerHTML = d.ledger.length ? `<table><tr><th>Time</th><th>Note</th><th class="num">Amount</th></tr>${
-      d.ledger.map(t => `<tr><td>${fmtTime(t.time)}</td><td>${esc(t.note)}</td><td class="num" style="color:${t.amount >= 0 ? '#57f287' : '#ff9a9a'}">${fmt(t.amount)}</td></tr>`).join('')
-    }</table>` : '<p class="muted">No treasury transactions yet.</p>';
+    const ledgerRows = d.ledger.map(t =>
+      `<tr><td class="muted" style="white-space:nowrap">${fmtTime(t.time)}</td><td>${esc(t.note)}</td><td class="num ${t.amount >= 0 ? 'pos' : 'neg'}">${fmt(t.amount)}</td></tr>`).join('');
+    $('ledgerBox').innerHTML = table('<th>Time</th><th>Note</th><th class="num">Amount</th>', ledgerRows, 'No treasury transactions yet.');
     $('hdrTreasury').textContent = 'Treasury ' + fmt(d.treasury);
-    $('hdrMode').textContent = 'Mode ' + d.mode;
+    $('hdrMode').textContent = 'Mode: ' + d.mode;
     loadBanks();
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -453,7 +836,7 @@ let banksCache = null;
 async function loadBanks() {
   try {
     banksCache = await api('/api/admin/banks');
-    $('banksTotal').textContent = `— ${fmt(banksCache.total)} banked by ${banksCache.players} player(s) · ${fmt(banksCache.cashTotal)} cash held · ${banksCache.accounts} accounts`;
+    $('banksTotal').textContent = `${fmt(banksCache.total)} banked by ${banksCache.players} player(s) · ${fmt(banksCache.cashTotal)} cash held · ${banksCache.accounts} accounts`;
     renderBanks();
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -461,9 +844,9 @@ function renderBanks() {
   if (!banksCache) return;
   const q = ($('bankSearch').value || '').trim().toLowerCase();
   const rows = banksCache.rows.filter(r => !q || r.id.includes(q) || (r.name || '').toLowerCase().includes(q));
-  $('banksBox').innerHTML = rows.length ? `<table><tr><th>#</th><th>Player</th><th class="num">Bank</th><th class="num">Cash</th><th class="num">Wallet total</th><th></th></tr>${
-    rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name || '')} <span class="muted">${esc(r.id)}</span></td><td class="num">${fmt(r.bank)}</td><td class="num">${fmt(r.cash)}</td><td class="num">${fmt(r.bank + r.cash)}</td><td><button class="grey small" data-open="${esc(r.id)}">Open</button></td></tr>`).join('')
-  }</table><p class="muted">Every account with money in the bank, highest first. Click Open to edit that player.</p>` : '<p class="muted">No players with a bank balance match.</p>';
+  const body = rows.map((r, i) =>
+    `<tr><td><span class="rank">${i + 1}</span></td><td>${playerCell(r.name, r.id, 28)}</td><td class="num" style="color:#a8c0ff">${fmt(r.bank)}</td><td class="num">${fmt(r.cash)}</td><td class="num" style="color:#ffd98a">${fmt(r.bank + r.cash)}</td><td class="num"><button class="btn grey xs" data-open="${esc(r.id)}">Open →</button></td></tr>`).join('');
+  $('banksBox').innerHTML = table('<th>#</th><th>Player</th><th class="num">Bank</th><th class="num">Cash</th><th class="num">Wallet total</th><th></th>', body, 'No players with a bank balance match.');
 }
 
 async function treasuryAction(payload, okText) {
@@ -476,32 +859,33 @@ async function treasuryAction(payload, okText) {
 }
 
 // ---------- Economy ----------
-let econData = null;
 async function loadEconomy() {
   try {
     const d = await api('/api/admin/economy');
-    econData = d;
     const labels = {
-      dailyMin: 'Daily min', dailyMax: 'Daily max', workMin: 'Work min', workMax: 'Work max',
-      gambleMinBet: 'Gamble min bet', gambleMaxBet: 'Gamble max bet', weeklyPrize: 'Weekly prize',
+      dailyMin: 'Daily min ($)', dailyMax: 'Daily max ($)', workMin: 'Work min ($)', workMax: 'Work max ($)',
+      gambleMinBet: 'Gamble min bet ($)', gambleMaxBet: 'Gamble max bet ($)', weeklyPrize: 'Weekly prize ($)',
       weekendTaxMinBank: 'Weekend tax min bank ($)', weekendTaxMode: 'Weekend tax mode',
       weekendTaxPercent: 'Weekend tax % (percent mode)', weekendTaxFixed: 'Weekend tax exact $ (fixed mode)',
-      bankOverdraftLimit: 'Overdraft limit', bankTargetReserve: 'Target reserve', eventMultiplierDefault: 'Event multiplier default'
+      bankOverdraftLimit: 'Overdraft limit ($)', bankTargetReserve: 'Target reserve ($)', eventMultiplierDefault: 'Event multiplier default'
     };
     $('settingsRow').innerHTML = Object.entries(d.settings).map(([k, v]) => {
       if (k === 'weekendTaxMode') {
-        return `<label style="display:flex;flex-direction:column;gap:4px">${esc(labels[k])}<select data-setting-mode="${esc(k)}" style="width:150px">` +
+        return `<div class="field"><label>${esc(labels[k])}</label><select data-setting-mode="${esc(k)}">` +
           `<option value="percent"${v === 'percent' ? ' selected' : ''}>Percent (%)</option>` +
-          `<option value="fixed"${v === 'fixed' ? ' selected' : ''}>Exact amount ($)</option></select></label>`;
+          `<option value="fixed"${v === 'fixed' ? ' selected' : ''}>Exact amount ($)</option></select></div>`;
       }
-      return `<label style="display:flex;flex-direction:column;gap:4px">${esc(labels[k] || k)}<input data-setting="${esc(k)}" type="number" value="${esc(v)}" style="width:150px"></label>`;
+      return `<div class="field"><label>${esc(labels[k] || k)}</label><input data-setting="${esc(k)}" type="number" value="${esc(v)}"></div>`;
     }).join('');
-    $('pricesBox').innerHTML = `<table><tr><th>Item</th><th class="num">Base</th><th class="num">Current</th></tr>${
-      Object.entries(d.prices).map(([k, p]) => `<tr><td>${esc(k)}</td><td class="num">${fmt(p.base)}</td><td class="num">${fmt(p.now)}</td></tr>`).join('')
-    }</table><p class="muted">Sell multiplier ×${Number(d.sellMultiplier).toFixed(2)} · event multiplier ×${d.eventMultiplier}</p>`;
-    $('shopBox').innerHTML = `<table><tr><th>Item</th><th>Type</th><th class="num">Price</th><th></th></tr>${
-      d.shop.map(i => `<tr><td>${esc(i.name)}</td><td class="muted">${esc(i.type)}</td><td class="num"><input type="number" min="1" value="${esc(i.price)}" data-shop="${esc(i.name)}" style="width:120px"></td><td><button class="primary small" data-saveshop="${esc(i.name)}">Save</button></td></tr>`).join('')
-    }</table>`;
+    $('pricesHint').textContent = `sell multiplier ×${Number(d.sellMultiplier).toFixed(2)} · event multiplier ×${d.eventMultiplier}`;
+    const priceRows = Object.entries(d.prices).map(([k, p]) => {
+      const up = p.now !== p.base;
+      return `<tr><td><span class="tag">${esc(k)}</span></td><td class="num">${fmt(p.base)}</td><td class="num ${up ? 'pos' : ''}">${fmt(p.now)}</td></tr>`;
+    }).join('');
+    $('pricesBox').innerHTML = `<div class="tablewrap scroll-y"><table><thead><tr><th>Item</th><th class="num">Base</th><th class="num">Current</th></tr></thead><tbody>${priceRows}</tbody></table></div>`;
+    const shopRows = d.shop.map(i =>
+      `<tr><td>${esc(i.name)}</td><td><span class="tag">${esc(i.type)}</span></td><td class="num"><input type="number" min="1" value="${esc(i.price)}" data-shop="${esc(i.name)}" style="width:120px"></td><td class="num"><button class="btn primary xs" data-saveshop="${esc(i.name)}">Save</button></td></tr>`).join('');
+    $('shopBox').innerHTML = `<div class="tablewrap scroll-y"><table><thead><tr><th>Item</th><th>Type</th><th class="num">Price ($)</th><th></th></tr></thead><tbody>${shopRows}</tbody></table></div>`;
     document.querySelectorAll('[data-saveshop]').forEach(btn => {
       btn.onclick = async () => {
         const name = btn.dataset.saveshop;
@@ -509,6 +893,8 @@ async function loadEconomy() {
         try {
           await api('/api/admin/economy', { method: 'POST', body: JSON.stringify({ action: 'shop', name, price: Number(input.value) }) });
           toast(`Price saved: ${name}`);
+          btn.textContent = 'Saved ✓';
+          setTimeout(() => { btn.textContent = 'Save'; }, 1400);
         } catch (e) { toast(e.message, 'err'); }
       };
     });
@@ -530,17 +916,33 @@ async function saveSettings() {
     loadOverview();
   } catch (e) { toast(e.message, 'err'); }
 }
-
 // ---------- Players ----------
 async function loadPlayers() {
   try {
     const q = $('plSearch').value.trim();
     const sort = $('plSort').value;
     const rows = await api('/api/admin/players?q=' + encodeURIComponent(q) + '&sort=' + encodeURIComponent(sort) + '&limit=500');
-    $('playersBox').innerHTML = rows.length ? `<table><tr><th>Player</th><th class="num">Cash</th><th class="num">Bank</th><th class="num">Worth</th><th class="num">$/h</th><th class="num">Props</th><th></th></tr>${
-      rows.map(p => `<tr><td>${esc(p.name || '')} <span class="muted">${esc(p.id)}</span>${p.jailUntil > Date.now() ? ' <span class="badge warn">JAILED</span>' : ''}${p.title ? `<div class="muted">${esc(p.title)}</div>` : ''}</td><td class="num">${fmt(p.cash)}</td><td class="num">${fmt(p.bank)}</td><td class="num">${fmt(p.worth)}</td><td class="num">${fmt(p.hourly)}</td><td class="num">${p.properties}</td><td><button class="primary small" data-open="${esc(p.id)}">Open</button> <button class="grey small" data-pick="${esc(p.id)}">Pick</button></td></tr>`).join('')
-    }</table>` : '<p class="muted">No players found.</p>';
-    document.querySelectorAll('[data-pick]').forEach(btn => { btn.onclick = () => { $('plUserId').value = btn.dataset.pick; toast('Selected ' + btn.dataset.pick); }; });
+    $('playersCount').textContent = `${rows.length} shown${q ? ` for “${q}”` : ''}`;
+    const body = rows.map(p => {
+      const flags = [];
+      if (p.jailUntil > Date.now()) flags.push('<span class="badge warn">JAILED</span>');
+      if (p.insuranceUntil > Date.now()) flags.push('<span class="badge on">INSURED</span>');
+      if (p.title) flags.push(`<span class="tag gold">${esc(p.title)}</span>`);
+      return `<tr>
+        <td>${playerCell(p.name, p.id, 32)}</td>
+        <td>${flags.join(' ') || '<span class="muted">—</span>'}</td>
+        <td class="num">${fmt(p.cash)}</td>
+        <td class="num" style="color:#a8c0ff">${fmt(p.bank)}</td>
+        <td class="num" style="color:#ffd98a">${fmt(p.worth)}</td>
+        <td class="num" style="color:#7ff0c8">${fmt(p.hourly)}</td>
+        <td class="num">${p.properties}</td>
+        <td class="num" style="white-space:nowrap"><button class="btn gold xs" data-open="${esc(p.id)}">Open</button> <button class="btn grey xs" data-pick="${esc(p.id)}">Pick</button></td>
+      </tr>`;
+    }).join('');
+    $('playersBox').innerHTML = table('<th>Player</th><th>Status</th><th class="num">Cash</th><th class="num">Bank</th><th class="num">Worth</th><th class="num">$/h</th><th class="num">Props</th><th></th>', body, 'No players found.');
+    document.querySelectorAll('[data-pick]').forEach(btn => {
+      btn.onclick = () => { $('plUserId').value = btn.dataset.pick; toast('Selected ' + btn.dataset.pick); };
+    });
   } catch (e) { toast(e.message, 'err'); }
 }
 
@@ -556,9 +958,16 @@ async function playerAction(action, extra = {}) {
   } catch (e) { toast(e.message, 'err'); }
 }
 
-// ---------- Full player editor ----------
+// ---------- Full player editor (slide-over drawer) ----------
 let catalog = null;
 let editorId = null;
+let editorTab = 'money';
+
+function closeEditor() {
+  const ed = $('playerEditor');
+  if (ed) ed.style.display = 'none';
+  editorId = null;
+}
 
 async function ensureCatalog() {
   if (!catalog) catalog = await api('/api/admin/catalog');
@@ -569,32 +978,33 @@ async function openPlayer(id, silent = false) {
   try {
     await ensureCatalog();
     const p = await api('/api/admin/player/' + encodeURIComponent(id));
+    if (editorId !== id) editorTab = 'money';
     editorId = id;
     $('plUserId').value = id;
     renderEditor(p);
-    if (!silent) $('playerEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) { toast(e.message, 'err'); }
 }
 
 function gearRows(kind, list, p) {
-  if (!list.length) return `<tr><td colspan="5" class="muted">none</td></tr>`;
+  if (!list.length) return `<tr><td colspan="5" class="muted" style="text-align:center;padding:16px">No ${kind}s owned.</td></tr>`;
   return list.map((it, i) => {
     const eq = p.gear && p.gear[kind] === it.id;
     const e = it.enchants || {};
     const durCell = it.rented
-      ? '—'
-      : `<input class="mini" type="number" min="1" value="${Number(it.durability) || 1}" data-dur style="width:56px">/${Number(it.maxDurability) || 0}`;
+      ? '<span class="muted">—</span>'
+      : `<span class="lvin"><input class="mini" type="number" min="1" value="${Number(it.durability) || 1}" data-dur> / ${Number(it.maxDurability) || 0}</span>`;
     const encCell = it.rented
-      ? '—'
-      : `<span title="Luck">L</span> <input class="mini" style="width:42px" type="number" min="0" max="16" value="${e.luck || 0}" data-enc="luck">
-         <span title="Power">P</span> <input class="mini" style="width:42px" type="number" min="0" max="16" value="${e.power || 0}" data-enc="power">
-         <span title="Critical">C</span> <input class="mini" style="width:42px" type="number" min="0" max="16" value="${e.critical || 0}" data-enc="critical">`;
+      ? '<span class="muted">—</span>'
+      : `<span class="lvin" title="Enchant levels 0–16">
+           <span title="Luck" class="tag green" style="padding:1px 5px">L</span><input class="mini" type="number" min="0" max="16" value="${e.luck || 0}" data-enc="luck">
+           <span title="Power" class="tag blue" style="padding:1px 5px">P</span><input class="mini" type="number" min="0" max="16" value="${e.power || 0}" data-enc="power">
+           <span title="Critical" class="tag violet" style="padding:1px 5px">C</span><input class="mini" type="number" min="0" max="16" value="${e.critical || 0}" data-enc="critical">
+         </span>`;
     return `<tr>
-      <td>#${i}${eq ? ' <span class="badge on">EQUIPPED</span>' : ''}</td>
-      <td>${esc(it.tier)} ${kind}${it.rented ? ` <span class="muted">(rented, ${it.uses} uses)</span>` : ''}</td>
+      <td style="white-space:nowrap"><span class="tag ${kind === 'axe' ? 'gold' : 'blue'}">${esc(it.tier)} ${kind}</span> ${eq ? '<span class="badge on">EQUIPPED</span>' : ''}${it.rented ? ` <span class="muted">rented · ${it.uses} uses</span>` : ''}</td>
       <td>${durCell}</td>
       <td>${encCell}</td>
-      <td><button class="tiny blue" data-gearsave="${kind}" data-index="${i}">Save</button>${eq ? '' : ` <button class="tiny green" data-gearequip="${kind}" data-index="${i}">Equip</button>`} <button class="tiny red" data-geardel="${kind}" data-index="${i}">✕</button></td>
+      <td class="num" style="white-space:nowrap"><button class="btn primary xs" data-gearsave="${kind}" data-index="${i}">Save</button>${eq ? '' : ` <button class="btn green xs" data-gearequip="${kind}" data-index="${i}">Equip</button>`} <button class="btn red xs" data-geardel="${kind}" data-index="${i}">✕</button></td>
     </tr>`;
   }).join('');
 }
@@ -603,21 +1013,21 @@ function renderEditor(p) {
   const jailed = p.jailUntil > Date.now();
   const insured = p.insuranceUntil > Date.now();
   const matChips = Object.entries(p.inventory.materials).map(([m, n]) =>
-    `<span class="chip">${esc(m)} · ${n}<button title="Remove all" data-takemat="${esc(m)}">✕</button></span>`).join('') || '<span class="muted">No materials.</span>';
+    `<span class="chip">${esc(m)} <b>${fmtInt(n)}</b><button title="Remove all" data-takemat="${esc(m)}">✕</button></span>`).join('') || '<span class="muted">No materials.</span>';
   const itemChips = Object.entries(p.inventory.items).map(([it, n]) =>
-    `<span class="chip">${esc(it)} · ${n}<button title="Remove all" data-takeitem="${esc(it)}">✕</button></span>`).join('') || '<span class="muted">No consumables.</span>';
+    `<span class="chip">${esc(it)} <b>${fmtInt(n)}</b><button title="Remove all" data-takeitem="${esc(it)}">✕</button></span>`).join('') || '<span class="muted">No consumables.</span>';
   const bookChips = p.inventory.books.map((b, i) =>
-    `<span class="chip">#${i} ${esc(b.type)} +${b.level}<button title="Remove" data-geardel="book" data-index="${i}">✕</button></span>`).join('') || '<span class="muted">No books.</span>';
+    `<span class="chip">#${i} ${esc(b.type)} <b>+${b.level}</b><button title="Remove" data-geardel="book" data-index="${i}">✕</button></span>`).join('') || '<span class="muted">No books.</span>';
 
   const passiveRow = (kind, item, index) => {
-    if (!item) return `<tr><td>${esc(kind)}</td><td class="muted" colspan="2">— empty —</td><td class="num">—</td><td></td></tr>`;
+    if (!item) return `<tr><td><span class="tag">${esc(kind)}</span></td><td colspan="3" class="muted">Empty slot</td><td class="num muted">—</td><td></td></tr>`;
     const idxAttr = index === undefined ? '' : ` data-index="${index}"`;
     return `<tr>
-      <td>${esc(kind)}${index === undefined ? '' : ` #${index + 1}`}</td>
-      <td>${esc(item.name)}</td>
-      <td>Lv <input class="mini" type="number" min="1" max="${catalog.maxLevel}" value="${item.level}" data-plv="${esc(kind)}"${idxAttr}></td>
-      <td class="num">${fmt(item.rate)}/h</td>
-      <td><button class="tiny blue" data-psave="${esc(kind)}"${idxAttr}>Save Lv</button> <button class="tiny red" data-premove="${esc(kind)}"${idxAttr}>Remove</button></td>
+      <td><span class="tag ${kind === 'property' ? 'violet' : 'gold'}">${esc(kind)}${index === undefined ? '' : ` #${index + 1}`}</span></td>
+      <td><b>${esc(item.name)}</b></td>
+      <td><span class="lvin"><span>Lv</span><input class="mini" type="number" min="1" max="${catalog.maxLevel}" value="${item.level}" data-plv="${esc(kind)}"${idxAttr}></span></td>
+      <td class="num" style="color:#ffd98a">${fmt(item.rate)}/h</td>
+      <td class="num" style="white-space:nowrap"><button class="btn primary xs" data-psave="${esc(kind)}"${idxAttr}>Save Lv</button> <button class="btn red xs" data-premove="${esc(kind)}"${idxAttr}>Remove</button></td>
     </tr>`;
   };
   const passiveRows = [
@@ -632,91 +1042,155 @@ function renderEditor(p) {
     <optgroup label="Rods">${catalog.rods.map(t => `<option value="rod:${esc(t)}">${esc(t)} rod</option>`).join('')}</optgroup>
     <optgroup label="Enchant Books">${catalog.books.map(t => `<option value="book:${esc(t)}">${esc(t)} book</option>`).join('')}</optgroup>`;
 
-  const txRows = (p.transactions || []).slice(0, 15).map(t =>
-    `<tr><td>${fmtTime(t.time)}</td><td>${esc(t.type)}</td><td class="num" style="color:${t.amount >= 0 ? '#57f287' : '#ff9a9a'}">${fmt(t.amount)}</td><td class="muted">${esc(t.note)}</td></tr>`).join('');
-  const actRows = (p.activity || []).slice(0, 25).map(a =>
-    `<tr><td>${fmtTime(a.time)}</td><td><code>.${esc(a.action)}</code></td><td class="muted">${esc(a.detail)}</td></tr>`).join('');
+  const txRows = (p.transactions || []).slice(0, 20).map(t =>
+    `<tr><td class="muted" style="white-space:nowrap">${fmtTime(t.time)}</td><td><span class="tag">${esc(t.type)}</span></td><td class="num ${t.amount >= 0 ? 'pos' : 'neg'}">${fmt(t.amount)}</td><td class="muted">${esc(t.note)}</td></tr>`).join('');
+  const actRows = (p.activity || []).slice(0, 30).map(a =>
+    `<tr><td class="muted" style="white-space:nowrap">${fmtTime(a.time)}</td><td><code>.${esc(a.action)}</code></td><td class="muted">${esc(a.detail)}</td></tr>`).join('');
+  const badges = [
+    jailed ? `<span class="badge warn">JAILED until ${fmtTime(p.jailUntil)}</span>` : '',
+    insured ? `<span class="badge on">INSURED until ${fmtTime(p.insuranceUntil)}</span>` : '',
+    p.notify ? '<span class="badge blue">DROP DMs ON</span>' : ''
+  ].join('');
+  const tab = t => `${editorTab === t ? 'active' : ''}`;
+  const pane = t => `ed-pane${editorTab === t ? ' active' : ''}`;
 
   const ed = $('playerEditor');
   ed.style.display = 'block';
   ed.innerHTML = `
-    <div class="editorhead">
-      <h2>🛠️ ${esc(p.name || 'Player')} <span class="muted">${esc(p.id)}</span>
-        ${jailed ? `<span class="badge warn">JAILED until ${fmtTime(p.jailUntil)}</span>` : ''}
-        ${insured ? `<span class="badge on">INSURED until ${fmtTime(p.insuranceUntil)}</span>` : ''}
-        ${p.notify ? '<span class="badge on">DMs ON</span>' : ''}</h2>
-      <div><button class="grey small" id="peRefresh">↻ Refresh</button> <button class="grey small" id="peClose">✕ Close</button></div>
+  <div class="drawer">
+    <div class="drawer-head">
+      <div class="ed-top">
+        <div class="ed-id">${avatar(p.name, p.id, 42)}<div><div class="ed-name">${esc(p.name || 'Player')}</div><div class="ed-uid">${esc(p.id)}</div></div></div>
+        <div class="row" style="margin:0"><button class="btn ghost sm" id="peRefresh">↻ Refresh</button><button class="btn grey sm" id="peClose">✕ Close</button></div>
+      </div>
+      <div class="ed-badges">${badges}</div>
+      <div class="ed-stats">
+        <div class="mini-stat"><span>Cash</span><b class="green">${fmt(p.cash)}</b></div>
+        <div class="mini-stat"><span>Bank</span><b class="blue">${fmt(p.bank)}</b></div>
+        <div class="mini-stat"><span>Net worth</span><b class="gold">${fmt(p.worth)}</b></div>
+        <div class="mini-stat"><span>Passive income</span><b>${fmt(p.hourly)}/h</b></div>
+      </div>
+      <div class="ed-tabs">
+        <button data-edtab="money" class="${tab('money')}">💰 Money</button>
+        <button data-edtab="items" class="${tab('items')}">🎁 Items &amp; gear</button>
+        <button data-edtab="passives" class="${tab('passives')}">🏪 Passives</button>
+        <button data-edtab="account" class="${tab('account')}">🎭 Account</button>
+        <button data-edtab="history" class="${tab('history')}">📜 History</button>
+      </div>
     </div>
-    <div class="grid">
-      <div class="stat"><div class="label">Cash</div><div class="value">${fmt(p.cash)}</div></div>
-      <div class="stat"><div class="label">Bank</div><div class="value">${fmt(p.bank)}</div></div>
-      <div class="stat"><div class="label">Net worth</div><div class="value">${fmt(p.worth)}</div><div class="sub">cash + bank + 55% resale</div></div>
-      <div class="stat"><div class="label">Passive income</div><div class="value">${fmt(p.hourly)}/h</div><div class="sub">${p.properties.length}/${catalog.maxProperties} properties</div></div>
-      <div class="stat"><div class="label">Title</div><div class="value" style="font-size:15px">${esc(p.title || '—')}</div><div class="sub">Grow House Lv ${p.grow ? p.grow.level : '—'}</div></div>
-    </div>
-    <div class="cols2">
-      <div class="subpanel">
-        <h3>💰 Money — give from nowhere / take / set exact</h3>
-        <div class="row"><input id="peAmount" type="number" min="0" placeholder="Amount" style="width:150px"></div>
-        <div class="row">
-          <button class="primary green small" data-money="cash:give">+ Give cash</button>
-          <button class="primary red small" data-money="cash:take">− Take cash</button>
-          <button class="grey small" data-money="cash:set">= Set cash</button>
+    <div class="drawer-body">
+      <div class="${pane('money')}" data-pane="money">
+        <div class="mg-amount">
+          <div class="field"><label>Amount ($)</label><input id="peAmount" type="number" min="0" placeholder="e.g. 10000" style="font-size:16px;font-weight:700;padding:11px 13px"></div>
         </div>
-        <div class="row">
-          <button class="primary green small" data-money="bank:give">+ Give bank</button>
-          <button class="primary red small" data-money="bank:take">− Take bank</button>
-          <button class="grey small" data-money="bank:set">= Set bank</button>
+        <div class="mgrid">
+          <div class="mg">
+            <div class="mg-t">💵 Cash</div>
+            <div class="row"><button class="btn green sm" data-money="cash:give">＋ Give cash</button><button class="btn red sm" data-money="cash:take">－ Take cash</button><button class="btn grey sm" data-money="cash:set">＝ Set cash</button></div>
+          </div>
+          <div class="mg">
+            <div class="mg-t">🏦 Bank</div>
+            <div class="row"><button class="btn green sm" data-money="bank:give">＋ Give bank</button><button class="btn red sm" data-money="bank:take">－ Take bank</button><button class="btn grey sm" data-money="bank:set">＝ Set bank</button></div>
+          </div>
         </div>
-        <p class="muted">Give = mint new money from nowhere. Take = burn/delete money. Set = exact balance. None of these touch the casino treasury.</p>
+        <div class="note"><b>Give</b> mints new money from nowhere. <b>Take</b> burns / deletes money. <b>Set</b> adjusts the balance to the exact amount. None of these touch the casino treasury.</div>
       </div>
-      <div class="subpanel">
-        <h3>🎭 Account</h3>
-        <div class="row"><input id="peTitle" type="text" placeholder="Title" value="${esc(p.title || '')}" style="flex:1;min-width:120px"><button class="primary small" id="peTitleBtn">Set title</button></div>
-        <div class="row"><input id="peJailMin" type="number" min="1" value="5" style="width:80px"><button class="grey small" id="peJailBtn">Jail (minutes)</button><button class="grey small" id="peUnjailBtn">Unjail</button></div>
-        <div class="row"><input id="peInsMin" type="number" min="0" value="60" style="width:80px"><button class="grey small" id="peInsBtn">Set insurance (minutes, 0 = off)</button></div>
-        <div class="row">
-          <button class="grey small" id="peCdBtn">Reset cooldowns</button>
-          <button class="grey small" id="peNotifyBtn">Turn DMs ${p.notify ? 'OFF' : 'ON'}</button>
-          <button class="grey small" id="peStatsBtn">Reset stats</button>
-          <button class="primary red small" id="peResetBtn">☠ Full reset</button>
-        </div>
-      </div>
-    </div>
-    <div class="subpanel">
-      <h3>🎁 Items — give / take anything</h3>
-      <div class="row">
-        <select id="peItem" style="min-width:220px">${itemOptions}</select>
-        <label>Qty</label><input id="peQty" type="number" min="1" value="1" style="width:80px">
-        <label>Book Lv</label><input id="peBookLv" type="number" min="1" max="16" value="5" style="width:70px">
-        <button class="primary green small" id="peGiveItem">+ Give</button>
-        <button class="primary red small" id="peTakeItem">− Take</button>
-        <span class="muted">Books use Book Lv (1–16, default 5). Gear max 50 per click. Taking an axe/rod removes the first matching tier.</span>
-      </div>
-      <div class="row" style="margin-top:6px"><b style="font-size:12px">Materials:</b> ${matChips}</div>
-      <div class="row"><b style="font-size:12px">Consumables:</b> ${itemChips}</div>
-      <h3>⛏️ Axes <span class="muted">(L = Luck, P = Power, C = Critical — 0–16, Save also stores durability)</span></h3>
-      <table>${gearRows('axe', p.inventory.axes, p)}</table>
-      <h3>🎣 Rods</h3>
-      <table>${gearRows('rod', p.inventory.rods, p)}</table>
-      <div class="row" style="margin-top:6px"><b style="font-size:12px">Books:</b> ${bookChips}</div>
-    </div>
-    <div class="subpanel">
-      <h3>🏪 Passives &amp; properties</h3>
-      <table><tr><th>Slot</th><th>Item</th><th>Level</th><th class="num">Rate</th><th></th></tr>${passiveRows}</table>
-      <div class="row" style="margin-top:10px">
-        <select id="pgKind">${catalog.slots.concat(['property']).map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('')}</select>
-        <select id="pgName"></select>
-        <label>Lv</label><input id="pgLevel" type="number" min="1" max="${catalog.maxLevel}" value="1" style="width:64px">
-        <button class="primary green small" id="pgGive">+ Give passive</button>
-        <span class="muted">Giving a business/pet/house/farm replaces the current one (like buying in the shop); properties add to the list.</span>
-      </div>
-    </div>
-    <div class="cols2">
-      <div class="subpanel"><h3>💸 Last transactions</h3>${txRows ? `<table><tr><th>Time</th><th>Type</th><th class="num">Amount</th><th>Note</th></tr>${txRows}</table>` : '<p class="muted">No transactions yet.</p>'}</div>
-      <div class="subpanel"><h3>📜 Last activity</h3>${actRows ? `<table><tr><th>Time</th><th>Command</th><th>Args</th></tr>${actRows}</table>` : '<p class="muted">No activity logged yet.</p>'}</div>
-    </div>`;
 
+      <div class="${pane('items')}" data-pane="items">
+        <div class="ed-sec">
+          <h3>🎁 Give or take an item</h3>
+          <div class="row" style="align-items:flex-end">
+            <select id="peItem" style="min-width:210px;flex:1">${itemOptions}</select>
+            <div class="field" style="width:84px"><label>Qty</label><input id="peQty" type="number" min="1" value="1"></div>
+            <div class="field" style="width:92px"><label>Book level</label><input id="peBookLv" type="number" min="1" max="16" value="5"></div>
+            <button class="btn green sm" id="peGiveItem">＋ Give</button>
+            <button class="btn red sm" id="peTakeItem">－ Take</button>
+          </div>
+          <div class="note">Books use <b>Book level</b> (1–16, default 5). Gear is capped at 50 per click. Taking an axe/rod removes the first matching tier.</div>
+        </div>
+        <div class="ed-sec">
+          <h3>📦 Owned materials</h3>
+          <div class="chips">${matChips}</div>
+          <h3 style="margin-top:14px">🧰 Consumables</h3>
+          <div class="chips">${itemChips}</div>
+        </div>
+        <div class="ed-sec">
+          <h3>⛏️ Axes <span class="muted">L = Luck · P = Power · C = Critical (0–16) · Save also stores durability</span></h3>
+          <div class="tablewrap slim"><table><thead><tr><th>Item</th><th>Durability</th><th>Enchantments</th><th></th></tr></thead><tbody>${gearRows('axe', p.inventory.axes, p)}</tbody></table></div>
+        </div>
+        <div class="ed-sec">
+          <h3>🎣 Rods <span class="muted">Save stores durability and enchantments</span></h3>
+          <div class="tablewrap slim"><table><thead><tr><th>Item</th><th>Durability</th><th>Enchantments</th><th></th></tr></thead><tbody>${gearRows('rod', p.inventory.rods, p)}</tbody></table></div>
+        </div>
+        <div class="ed-sec">
+          <h3>📖 Enchant books</h3>
+          <div class="chips">${bookChips}</div>
+        </div>
+      </div>
+      <div class="${pane('passives')}" data-pane="passives">
+        <div class="ed-sec">
+          <h3>🏪 Owned passives &amp; properties <span class="muted">${p.properties.length}/${catalog.maxProperties} properties · Lv 1–${catalog.maxLevel}</span></h3>
+          <div class="tablewrap slim"><table><thead><tr><th>Slot</th><th>Item</th><th>Level</th><th class="num">Rate</th><th></th></tr></thead><tbody>${passiveRows}</tbody></table></div>
+        </div>
+        <div class="ed-sec">
+          <h3>＋ Give a passive</h3>
+          <div class="row" style="align-items:flex-end">
+            <div class="field" style="width:130px"><label>Slot</label><select id="pgKind">${catalog.slots.concat(['property']).map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('')}</select></div>
+            <div class="field" style="flex:1;min-width:220px"><label>Item</label><select id="pgName"></select></div>
+            <div class="field" style="width:84px"><label>Level</label><input id="pgLevel" type="number" min="1" max="${catalog.maxLevel}" value="1"></div>
+            <button class="btn green sm" id="pgGive">＋ Give passive</button>
+          </div>
+          <div class="note">Giving a business / pet / house / farm <b>replaces</b> the current one (like buying in the shop). Properties are <b>added</b> to the list, up to ${catalog.maxProperties}.</div>
+        </div>
+      </div>
+      <div class="${pane('account')}" data-pane="account">
+        <div class="ed-sec">
+          <h3>🎭 Title</h3>
+          <div class="row"><input id="peTitle" type="text" placeholder="Title" value="${esc(p.title || '')}" style="flex:1;min-width:140px"><button class="btn primary sm" id="peTitleBtn">Set title</button></div>
+        </div>
+        <div class="ed-sec">
+          <h3>⛓️ Jail &amp; insurance</h3>
+          <div class="row">
+            <div class="field" style="width:130px"><label>Jail minutes</label><input id="peJailMin" type="number" min="1" value="5"></div>
+            <button class="btn grey sm" id="peJailBtn">Jail</button>
+            <button class="btn grey sm" id="peUnjailBtn">Unjail</button>
+          </div>
+          <div class="row">
+            <div class="field" style="width:130px"><label>Insurance minutes</label><input id="peInsMin" type="number" min="0" value="60"></div>
+            <button class="btn grey sm" id="peInsBtn">Set insurance</button>
+            <span class="muted">0 = remove insurance</span>
+          </div>
+        </div>
+        <div class="ed-sec">
+          <h3>⚙️ Cooldowns, DMs &amp; stats</h3>
+          <div class="row">
+            <button class="btn grey sm" id="peCdBtn">Reset cooldowns</button>
+            <button class="btn grey sm" id="peNotifyBtn">Turn drop DMs ${p.notify ? 'OFF' : 'ON'}</button>
+            <button class="btn grey sm" id="peStatsBtn">Reset stats</button>
+          </div>
+        </div>
+        <div class="ed-sec danger">
+          <h3>☠️ Danger zone</h3>
+          <div class="row"><button class="btn red sm" id="peResetBtn">Full reset player</button><span class="muted">Wipes wallet, inventory, passives, properties, stats, cooldowns and Grow House progress. Cannot be undone.</span></div>
+        </div>
+      </div>
+      <div class="${pane('history')}" data-pane="history">
+        <div class="ed-sec">
+          <h3>💸 Last transactions</h3>
+          ${table('<th>Time</th><th>Type</th><th class="num">Amount</th><th>Note</th>', txRows, 'No transactions yet.')}
+        </div>
+        <div class="ed-sec">
+          <h3>📜 Last activity</h3>
+          ${table('<th>Time</th><th>Command</th><th>Arguments</th>', actRows, 'No activity logged yet.')}
+        </div>
+      </div>
+    </div>
+  </div>`;
+
+  bindEditor(p);
+}
+function bindEditor(p) {
+  const ed = $('playerEditor');
   const post = async (action, extra = {}, okText) => {
     try {
       const r = await api('/api/admin/player', { method: 'POST', body: JSON.stringify({ action, userId: p.id, ...extra }) });
@@ -728,21 +1202,32 @@ function renderEditor(p) {
     } catch (e) { toast(e.message, 'err'); return null; }
   };
 
-  ed.querySelectorAll('[data-money]').forEach(btn => btn.onclick = () => {
-    const [part, mode] = btn.dataset.money.split(':');
-    if ($('peAmount').value === '') return toast('Enter an amount first.', 'err');
-    post(part + mode, { amount: Number($('peAmount').value) });
+  ed.onclick = e => { if (e.target === ed) closeEditor(); };
+  ed.querySelectorAll('[data-edtab]').forEach(b => {
+    b.onclick = () => {
+      editorTab = b.dataset.edtab;
+      ed.querySelectorAll('[data-edtab]').forEach(x => x.classList.toggle('active', x === b));
+      ed.querySelectorAll('[data-pane]').forEach(pn => pn.classList.toggle('active', pn.dataset.pane === editorTab));
+    };
+  });
+
+  ed.querySelectorAll('[data-money]').forEach(btn => {
+    btn.onclick = () => {
+      const [part, mode] = btn.dataset.money.split(':');
+      if ($('peAmount').value === '') return toast('Enter an amount first.', 'err');
+      post(part + mode, { amount: Number($('peAmount').value) });
+    };
   });
   $('peRefresh').onclick = () => openPlayer(p.id, true);
-  $('peClose').onclick = () => { ed.style.display = 'none'; editorId = null; };
-  $('peTitleBtn').onclick = () => post('settitle', { title: $('peTitle').value });
+  $('peClose').onclick = closeEditor;
+  $('peTitleBtn').onclick = () => post('settitle', { title: $('peTitle').value }, 'Title updated');
   $('peJailBtn').onclick = () => post('jail', { minutes: Number($('peJailMin').value) || 5 });
   $('peUnjailBtn').onclick = () => post('unjail');
   $('peInsBtn').onclick = () => post('setinsurance', { minutes: Number($('peInsMin').value) || 0 });
-  $('peCdBtn').onclick = () => post('resetcooldowns');
+  $('peCdBtn').onclick = () => post('resetcooldowns', {}, 'Cooldowns cleared');
   $('peNotifyBtn').onclick = () => post('setnotify', { value: p.notify ? 0 : 1 });
-  $('peStatsBtn').onclick = () => { if (confirm('Reset this player\'s stats (earned/spent/streaks) to zero?')) post('resetstats'); };
-  $('peResetBtn').onclick = () => { if (confirm('FULL RESET ' + (p.name || p.id) + '? Money, items, passives and Grow House progress will be wiped.')) post('reset'); };
+  $('peStatsBtn').onclick = () => { if (confirm('Reset this player\'s stats (earned/spent/streaks) to zero?')) post('resetstats', {}, 'Stats reset'); };
+  $('peResetBtn').onclick = () => { if (confirm('FULL RESET ' + (p.name || p.id) + '? Money, items, passives, stats and Grow House progress will be wiped.')) post('reset', {}, 'Player fully reset'); };
   $('peGiveItem').onclick = () => post('giveitem', { item: $('peItem').value, qty: Number($('peQty').value) || 1, level: Number($('peBookLv').value) || 5 });
   $('peTakeItem').onclick = () => post('takeitem', { item: $('peItem').value, qty: Number($('peQty').value) || 1 });
   ed.querySelectorAll('[data-takemat]').forEach(b => b.onclick = () => post('takeitem', { item: 'mat:' + b.dataset.takemat, qty: 1000000000 }));
@@ -781,7 +1266,7 @@ function renderEditor(p) {
   const fillPgNames = () => {
     const kind = $('pgKind').value;
     const list = (catalog.passives[kind] || []);
-    $('pgName').innerHTML = list.map(i => `<option value="${esc(i.name)}">${esc(i.name)} — ${fmt(i.rate)}/h base · ${fmt(i.price)}</option>`).join('');
+    $('pgName').innerHTML = list.map(i => `<option value="${esc(i.name)}">${esc(i.name.replace(/^[A-Za-z]+:\s*/, ''))} — ${fmt(i.rate)}/h base · ${fmt(i.price)}</option>`).join('');
   };
   $('pgKind').onchange = fillPgNames;
   fillPgNames();
@@ -797,16 +1282,40 @@ async function loadChannels() {
   } catch (e) { toast(e.message, 'err'); }
 }
 
+function updateAnnouncePreview() {
+  const title = $('anTitle').value.trim() || '📣 Announcement';
+  const msg = $('anMessage').value || 'Your message will appear here…';
+  let col = ($('anColor').value || '').trim();
+  if (!/^#[0-9a-f]{6}$/i.test(col)) col = '#f0b232';
+  $('anColorDot').style.background = col;
+  $('anEmbed').style.borderLeftColor = col;
+  $('anEmbedTitle').textContent = title;
+  $('anEmbedText').textContent = msg;
+  $('anEmbedTime').textContent = new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+let anPreviewTimer = null;
+async function refreshAnnouncePreview() {
+  const on = $('anMentionRich').checked;
+  const min = Number($('anBankMin').value) || 0;
+  const metric = $('anMetric').value;
+  const box = $('anPreview');
+  if (!on || min <= 0) { box.innerHTML = 'Tagging is off — only the announcement will be sent.'; return; }
+  try {
+    const d = await api(`/api/admin/announce-targets?metric=${encodeURIComponent(metric)}&min=${min}`);
+    box.innerHTML = d.count
+      ? `<b>${d.count}</b> player(s) will be tagged, sent as <b>${d.messages}</b> message(s) of up to ${d.perMessage} tags.`
+      : 'No players match that threshold — nobody will be tagged.';
+  } catch (e) { box.textContent = ''; }
+}
+function scheduleAnnouncePreview() { clearTimeout(anPreviewTimer); anPreviewTimer = setTimeout(refreshAnnouncePreview, 280); }
+
 // ---------- Logs ----------
 function fillLogSelect(sel, items, allLabel) {
   const current = sel.value;
   sel.innerHTML = `<option value="">${allLabel}</option>` + items.map(i =>
     `<option value="${esc(i.key)}">${esc(i.key)} (${i.count})</option>`).join('');
   if ([...sel.options].some(o => o.value === current)) sel.value = current;
-}
-
-function playerCell(row) {
-  return `${row.name ? esc(row.name) + ' ' : ''}<span class="muted">${esc(row.user)}</span>`;
 }
 
 async function loadLogs() {
@@ -821,17 +1330,19 @@ async function loadLogs() {
     fillLogSelect($('logAction'), (d.actions || []).map(a => ({ key: a.action, count: a.count })), 'All player actions');
     fillLogSelect($('logType'), (d.types || []).map(t => ({ key: t.type, count: t.count })), 'All transaction types');
 
-    $('activityLogs').innerHTML = d.activity.length ? `<table><tr><th>Time</th><th>Player</th><th>Command</th><th>Arguments</th></tr>${
-      d.activity.map(a => `<tr><td>${fmtTime(a.time)}</td><td>${playerCell(a)}</td><td><code>.${esc(a.action)}</code></td><td class="muted">${esc(a.detail)}</td></tr>`).join('')
-    }</table>` : '<p class="muted">No activity matches these filters.</p>';
+    const actRows = d.activity.map(a =>
+      `<tr><td class="muted" style="white-space:nowrap">${fmtTime(a.time)}</td><td>${playerCell(a.name, a.user, 24)}</td><td><code>.${esc(a.action)}</code></td><td class="muted">${esc(a.detail)}</td></tr>`).join('');
+    $('activityLogs').innerHTML = table('<th>Time</th><th>Player</th><th>Command</th><th>Arguments</th>', actRows, 'No activity matches these filters.');
 
-    $('txLogs').innerHTML = d.transactions.length ? `<table><tr><th>Time</th><th>Player</th><th>Type</th><th class="num">Amount</th><th>Note</th></tr>${
-      d.transactions.map(t => `<tr><td>${fmtTime(t.time)}</td><td>${playerCell(t)}</td><td>${esc(t.type)}</td><td class="num" style="color:${t.amount >= 0 ? '#57f287' : '#ff9a9a'}">${fmt(t.amount)}</td><td class="muted">${esc(t.note)}</td></tr>`).join('')
-    }</table>` : '<p class="muted">No transactions match these filters.</p>';
+    const txRows = d.transactions.map(t =>
+      `<tr><td class="muted" style="white-space:nowrap">${fmtTime(t.time)}</td><td>${playerCell(t.name, t.user, 24)}</td><td><span class="tag">${esc(t.type)}</span></td><td class="num ${t.amount >= 0 ? 'pos' : 'neg'}">${fmt(t.amount)}</td><td class="muted">${esc(t.note)}</td></tr>`).join('');
+    $('txLogs').innerHTML = table('<th>Time</th><th>Player</th><th>Type</th><th class="num">Amount</th><th>Note</th>', txRows, 'No transactions match these filters.');
 
-    $('adminLogs').innerHTML = d.admin.length ? `<table><tr><th>Time</th><th>Admin</th><th>Action</th><th>Details</th></tr>${
-      d.admin.map(a => `<tr><td>${fmtTime(a.time)}</td><td>${esc(a.admin)}</td><td>${esc(a.action)}</td><td>${esc(a.details)}</td></tr>`).join('')
-    }</table>` : '<p class="muted">No admin actions yet.</p>';
+    const admRows = d.admin.map(a =>
+      `<tr><td class="muted" style="white-space:nowrap">${fmtTime(a.time)}</td><td><span class="tag gold">${esc(a.admin)}</span></td><td><span class="tag">${esc(a.action)}</span></td><td class="muted">${esc(a.details)}</td></tr>`).join('');
+    $('adminLogs').innerHTML = table('<th>Time</th><th>Admin</th><th>Action</th><th>Details</th>', admRows, 'No admin actions yet.');
+
+    $('logCount').textContent = `${d.activity.length} activity · ${d.transactions.length} transactions · ${d.admin.length} admin`;
   } catch (e) { toast(e.message, 'err'); }
 }
 
@@ -851,10 +1362,9 @@ async function downloadBackup() {
 }
 
 // ---------- Wire up ----------
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
-$('refresh').onclick = () => switchTab(document.querySelector('nav button.active').dataset.tab);
+document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
+$('refresh').onclick = () => switchTab(document.querySelector('#tabs button.active').dataset.tab || 'overview');
 $('backup').onclick = downloadBackup;
-document.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => setEvent(b.dataset.ev, b.dataset.mode));
 $('saveMode').onclick = () => treasuryAction({ action: 'mode', mode: $('bankMode').value }, 'Mode saved');
 $('saveLimit').onclick = () => treasuryAction({ action: 'limit', amount: Number($('bankLimit').value) }, 'Overdraft limit saved');
 $('saveTarget').onclick = () => treasuryAction({ action: 'target', amount: Number($('bankTarget').value) }, 'Target reserve saved');
@@ -889,32 +1399,26 @@ document.addEventListener('click', e => {
   const btn = e.target.closest && e.target.closest('[data-open]');
   if (btn) openPlayer(btn.dataset.open);
 });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeEditor(); });
 $('bankSearch').oninput = renderBanks;
 $('logRefresh').onclick = loadLogs;
 $('logUser').onkeydown = e => { if (e.key === 'Enter') loadLogs(); };
 $('logAction').onchange = loadLogs;
 $('logType').onchange = loadLogs;
 $('logLimit').onchange = loadLogs;
-let anPreviewTimer = null;
-async function refreshAnnouncePreview() {
-  const on = $('anMentionRich').checked;
-  const min = Number($('anBankMin').value) || 0;
-  const metric = $('anMetric').value;
-  if (!on || min <= 0) { $('anPreview').textContent = 'Tagging is off — only the announcement will be sent.'; return; }
-  try {
-    const d = await api(`/api/admin/announce-targets?metric=${encodeURIComponent(metric)}&min=${min}`);
-    $('anPreview').textContent = d.count
-      ? `Will tag ${d.count} player(s) across ${d.messages} message(s).`
-      : 'No players match that threshold.';
-  } catch (e) { $('anPreview').textContent = ''; }
-}
-function scheduleAnnouncePreview() { clearTimeout(anPreviewTimer); anPreviewTimer = setTimeout(refreshAnnouncePreview, 300); }
+document.querySelectorAll('#logTabs button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('#logTabs button').forEach(x => x.classList.toggle('act', x === b));
+    ['activity', 'tx', 'admin'].forEach(k => $('logPane-' + k).classList.toggle('hidden', k !== b.dataset.logtab));
+  };
+});
+['anTitle', 'anMessage', 'anColor'].forEach(id => $(id).oninput = updateAnnouncePreview);
 $('anMentionRich').onchange = scheduleAnnouncePreview;
 $('anBankMin').oninput = scheduleAnnouncePreview;
 $('anMetric').onchange = scheduleAnnouncePreview;
 $('anSend').onclick = async () => {
   try {
-    const color = parseInt($('anColor').value.replace('#', ''), 16);
+    const color = parseInt($('anColor').value.replace(/^#/, '').replace(/[^0-9a-f]/gi, ''), 16);
     const mentionBankOver = $('anMentionRich').checked ? Number($('anBankMin').value) : 0;
     const mentionMetric = $('anMetric').value;
     const r = await api('/api/admin/announce', { method: 'POST', body: JSON.stringify({
@@ -922,6 +1426,8 @@ $('anSend').onclick = async () => {
       color: Number.isFinite(color) ? color : 0xf0b232, mentionBankOver, mentionMetric
     }) });
     $('anMessage').value = '';
+    updateAnnouncePreview();
+    scheduleAnnouncePreview();
     toast(mentionBankOver > 0
       ? `Announcement sent — tagged ${r.mentioned || 0}/${r.total || 0} player(s)` + (r.messages > 1 ? ` in ${r.messages} messages` : '')
       : 'Announcement sent');
@@ -951,16 +1457,19 @@ async function unlock() {
   localStorage.setItem('panelowner', owner);
   try {
     await api('/api/admin/overview');
-    $('loginMsg').textContent = 'Owner only. Enter the panel password and your Discord user ID.';
+    $('loginMsg').textContent = 'Owner-only access. Enter the panel password and your Discord user ID to continue.';
     $('login').style.display = 'none';
-    $('app').style.display = 'block';
+    $('app').style.display = 'flex';
+    $('app').style.flexDirection = 'column';
     loadOverview();
   } catch (e) { alert(e.message); }
 }
 $('unlock').onclick = unlock;
+$('pw').onkeydown = e => { if (e.key === 'Enter') unlock(); };
+$('owner').onkeydown = e => { if (e.key === 'Enter') unlock(); };
 if (pw) { $('pw').value = pw; $('owner').value = owner; if (owner) unlock(); }
 setInterval(() => {
-  if ($('app').style.display === 'block' && document.querySelector('nav button.active')?.dataset.tab === 'overview') loadOverview();
+  if ($('app').style.display === 'flex' && document.querySelector('#tabs button.active')?.dataset.tab === 'overview') loadOverview();
 }, 15000);
 </script>
 </body>
