@@ -34,6 +34,9 @@ src/minigames.js      sweet-spot timing buttons for .fish/.mine
 src/games.js          slots, dice, roulette, rps, flag/treasure quiz, raid, tournaments, pet battles, auctions
 src/commands.js       all commands
 src/utils.js          helpers
+src/profile-card.js   rendered .profile card PNG + .bal banner asset loader (renderProfileBanner / renderProfileBannerPNG)
+tools/make-bal-banner.js  rebuilds assets/bal-banner.gif + assets/bal-banner.png from assets/bal-banner-src.png
+assets/               bal-banner-src.png (reference artwork), bal-banner.gif (animated .bal banner, 1200x420 12 frames), bal-banner.png (static frame-0 fallback)
 ```
 
 ## Environment variables (in `.env`)

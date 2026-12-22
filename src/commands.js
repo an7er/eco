@@ -139,7 +139,8 @@ commands.balance = async (msg, args = []) => {
 
   const payload = { embeds: [embed] };
   try {
-    // Animated pixel-art night island banner (GIF89a); static PNG if GIF encoding ever fails.
+    // Animated night-island pixel-art banner asset (assets/bal-banner.gif);
+    // falls back to the static frame-0 PNG if the GIF asset is missing/unreadable.
     const banner = profileCard.renderProfileBanner();
     embed.setImage('attachment://profile-banner.gif');
     payload.files = [new AttachmentBuilder(banner, { name: 'profile-banner.gif' })];
