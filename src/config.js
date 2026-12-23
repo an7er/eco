@@ -61,6 +61,7 @@ module.exports = {
 
   // Mining
   gameSpamCooldown: 2000,
+  mineCooldown: 5000, // .mine anti-spam: one mine per 5s per player (+ notice on block)
   axeRentMines: 10,
   axePowerMax: 16,
   axeDurability: { copper: 40, iron: 80, gold: 100, diamond: 140, netherite: 220 },

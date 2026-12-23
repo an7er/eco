@@ -168,7 +168,7 @@ OPENAI_API_KEY=optional
 - ChatGPT command, embeds everywhere, admin audit tools
 
 ### Minigames
-- Button-based, sweet-spot timing for `.fish` and `.mine`
+- Button-based, sweet-spot timing for `.fish` and `.mine` (`.mine` 5s per-user cooldown, one open bar per player at a time; `.fish` 2s + one open bar)
 - Miss = smaller reward only, no penalty
 - Dungeon buttons: Attack / Magic / Heal / Item / Flee
 

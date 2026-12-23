@@ -325,27 +325,37 @@ commands.beg = async (msg) => {
   replies.ok(msg, `🥺 Someone took pity on you and gave **${money(amt)}**.`);
 };
 
+// One open timing bar per player per minigame: without this, spamming
+// `.mine`/`.fish` opens several bars at once (different phases = easy sweet-spot hit).
+const openBars = new Set();
+
 commands.fish = async (msg) => {
-  const u = eco.get(msg.author.id);
+  const uid = msg.author.id;
+  const u = eco.get(uid);
   if (!gear.getEquipped(u, 'rod')) return replies.err(msg, 'You need an equipped rod! Use `.shop` to buy one.');
-  if (eco.onCooldown(u, 'spam_fish', config.gameSpamCooldown)) return;
+  if (eco.onCooldown(u, 'spam_fish', config.gameSpamCooldown) || openBars.has(`${uid}:fish`)) return;
+  openBars.add(`${uid}:fish`);
   eco.setCooldown(u, 'spam_fish'); eco.save(u);
-  await minigames.runTiming(adapter(msg), {
-    title: '🎣 Fishing!',
-    description: 'Catch the sweet spot for a big fish!',
-    color: 0x5865f2,
-    onResult: async (perfect) => {
-      const uu = eco.get(msg.author.id);
-      const res = gear.fishingYield(uu, perfect);
-      if (res.error) return msg.reply(`❌ ${res.error}`);
-      eco.save(uu);
-      if (res.broken) return msg.reply('🎣 Your rod broke! No catch this time.');
-      games.trackAction(msg.author.id, 'fish');
-      const text = Object.entries(res.loot).map(([k, v]) => `${k}: ${v}`).join(', ');
-      const haul = res.doubled ? ` ✨ **DOUBLE HAUL ×2!**${res.doubleChance ? ` (${res.doubleChance}% Power chance)` : ''}` : '';
-      msg.reply(`🎣 You caught: **${text}**${perfect ? ' (PERFECT!)' : ''}${haul}`);
-    }
-  });
+  try {
+    await minigames.runTiming(adapter(msg), {
+      title: '🎣 Fishing!',
+      description: 'Catch the sweet spot for a big fish!',
+      color: 0x5865f2,
+      onResult: async (perfect) => {
+        const uu = eco.get(msg.author.id);
+        const res = gear.fishingYield(uu, perfect);
+        if (res.error) return msg.reply(`❌ ${res.error}`);
+        eco.save(uu);
+        if (res.broken) return msg.reply('🎣 Your rod broke! No catch this time.');
+        games.trackAction(msg.author.id, 'fish');
+        const text = Object.entries(res.loot).map(([k, v]) => `${k}: ${v}`).join(', ');
+        const haul = res.doubled ? ` ✨ **DOUBLE HAUL ×2!**${res.doubleChance ? ` (${res.doubleChance}% Power chance)` : ''}` : '';
+        msg.reply(`🎣 You caught: **${text}**${perfect ? ' (PERFECT!)' : ''}${haul}`);
+      }
+    });
+  } finally {
+    openBars.delete(`${uid}:fish`);
+  }
 };
 
 const ORE_ICON = {
@@ -353,40 +363,62 @@ const ORE_ICON = {
   silver: '⚪ ', iron: '⛓️ ', copper: '🟠 ', coal: '⚫ '
 };
 
+// The "on cooldown" notice is sent at most once per cooldown window, so a
+// spammer gets one clear reply ("wait 4s") instead of a wall of bot messages.
+const mineNoticeAt = new Map();
+function mineBlockedReply(msg, left, text) {
+  const now = Date.now();
+  if (now - (mineNoticeAt.get(msg.author.id) || 0) < config.mineCooldown) return;
+  mineNoticeAt.set(msg.author.id, now);
+  if (mineNoticeAt.size > 2000) {
+    for (const [id, t] of mineNoticeAt) if (now - t >= config.mineCooldown) mineNoticeAt.delete(id);
+  }
+  if (text) return replies.err(msg, text);
+  return cooldownReply(msg, left, '.mine');
+}
+
 commands.mine = async (msg) => {
-  const u = eco.get(msg.author.id);
-  if (eco.onCooldown(u, 'spam_mine', config.gameSpamCooldown)) return;
+  const uid = msg.author.id;
+  const u = eco.get(uid);
+  const left = eco.onCooldown(u, 'spam_mine', config.mineCooldown);
+  if (left) return mineBlockedReply(msg, left);
+  if (openBars.has(`${uid}:mine`)) return mineBlockedReply(msg, 0, 'Finish your current ⛏️ mining bar first — press **⏹ HIT!** on it before starting another.');
+  openBars.add(`${uid}:mine`);
   eco.setCooldown(u, 'spam_mine'); eco.save(u);
-  const eventOn = config.isMiningEvent();
-  const eventMult = config.eventMultiplierFor('mine');
-  const rates = gear.miningRates(u);
-  const pct = k => `${((rates[k] || 0) * 100).toFixed(1)}%`;
-  const specialIn = Math.max(1, gear.SPECIAL_PITY - (u.stats.specialPity || 0));
-  const rareOdds = `✨ Rare odds per roll: 💎 Diamond **${pct('diamond')}** · 🟣 Netherite **${pct('netherite')}**` +
-    (eventOn ? ` · ⭐ Special **${pct('special')}** (guaranteed ${specialIn === 1 ? 'this mine' : `within ${specialIn} mines`})` : '') +
-    ` · 🟡 Gold **${pct('gold')}**`;
-  const description = eventOn
-    ? `🎉 ${eventMult > 1 ? `MINING EVENT ×${eventMult}! Everything mined and sold is multiplied by ${eventMult}! ` : 'MINING EVENT! '}Special ore unlocked + rare ore chance boosted!\n${rareOdds}`
-    : `Hit the sweet spot for better ore!\n${rareOdds}`;
-  await minigames.runTiming(adapter(msg), {
-    title: '⛏️ Mining!',
-    description,
-    color: 0xf0b232,
-    onResult: async (perfect) => {
-      const uu = eco.get(msg.author.id);
-      const res = gear.miningYield(uu, perfect);
-      if (res.error) return msg.reply(`❌ ${res.error}`);
-      eco.save(uu);
-      uu.quests.mines = (uu.quests.mines || 0) + 1;
-      eco.save(uu);
-      games.trackAction(msg.author.id, 'mine');
-      const text = Object.entries(res.loot).map(([k, v]) => `${ORE_ICON[k] || ''}${k}: ${v}`).join(', ');
-      const rareNote = res.loot.special ? ' ⭐ SPECIAL ORE!' : ((res.loot.diamond || res.loot.netherite) ? ' ✨ Rare find!' : '');
-      const specialLine = res.loot.special ? `\n⭐ **SPECIAL ORE FOUND!** You mined **${res.loot.special} special**!` : '';
-      const haul = res.doubled ? ` ✨ **DOUBLE HAUL ×2!**${res.doubleChance ? ` (${res.doubleChance}% Power chance)` : ''}` : '';
-      msg.reply(`⛏️ You mined: **${text || 'nothing'}**${rareNote}${haul}${specialLine}${res.broken ? '\n💥 Your axe broke!' : ''}${perfect ? ' (PERFECT!)' : ''}`);
-    }
-  });
+  try {
+    const eventOn = config.isMiningEvent();
+    const eventMult = config.eventMultiplierFor('mine');
+    const rates = gear.miningRates(u);
+    const pct = k => `${((rates[k] || 0) * 100).toFixed(1)}%`;
+    const specialIn = Math.max(1, gear.SPECIAL_PITY - (u.stats.specialPity || 0));
+    const rareOdds = `✨ Rare odds per roll: 💎 Diamond **${pct('diamond')}** · 🟣 Netherite **${pct('netherite')}**` +
+      (eventOn ? ` · ⭐ Special **${pct('special')}** (guaranteed ${specialIn === 1 ? 'this mine' : `within ${specialIn} mines`})` : '') +
+      ` · 🟡 Gold **${pct('gold')}**`;
+    const description = eventOn
+      ? `🎉 ${eventMult > 1 ? `MINING EVENT ×${eventMult}! Everything mined and sold is multiplied by ${eventMult}! ` : 'MINING EVENT! '}Special ore unlocked + rare ore chance boosted!\n${rareOdds}`
+      : `Hit the sweet spot for better ore!\n${rareOdds}`;
+    await minigames.runTiming(adapter(msg), {
+      title: '⛏️ Mining!',
+      description,
+      color: 0xf0b232,
+      onResult: async (perfect) => {
+        const uu = eco.get(msg.author.id);
+        const res = gear.miningYield(uu, perfect);
+        if (res.error) return msg.reply(`❌ ${res.error}`);
+        eco.save(uu);
+        uu.quests.mines = (uu.quests.mines || 0) + 1;
+        eco.save(uu);
+        games.trackAction(msg.author.id, 'mine');
+        const text = Object.entries(res.loot).map(([k, v]) => `${ORE_ICON[k] || ''}${k}: ${v}`).join(', ');
+        const rareNote = res.loot.special ? ' ⭐ SPECIAL ORE!' : ((res.loot.diamond || res.loot.netherite) ? ' ✨ Rare find!' : '');
+        const specialLine = res.loot.special ? `\n⭐ **SPECIAL ORE FOUND!** You mined **${res.loot.special} special**!` : '';
+        const haul = res.doubled ? ` ✨ **DOUBLE HAUL ×2!**${res.doubleChance ? ` (${res.doubleChance}% Power chance)` : ''}` : '';
+        msg.reply(`⛏️ You mined: **${text || 'nothing'}**${rareNote}${haul}${specialLine}${res.broken ? '\n💥 Your axe broke!' : ''}${perfect ? ' (PERFECT!)' : ''}`);
+      }
+    });
+  } finally {
+    openBars.delete(`${uid}:mine`);
+  }
 };
 
 commands.crime = async (msg) => {
