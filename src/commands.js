@@ -34,7 +34,7 @@ function betLimitMsg(maxMult) {
   const max = eco.maxBet(maxMult);
   if (!Number.isFinite(max)) return 'The bank cannot cover that bet right now.';
   if (max < 100) return 'The bank treasury is out of funds right now. Try again later.';
-  return `The bank cannot cover that bet right now. Max bet is **${money(max)}**.`;
+  return `That bet is over the bankroll limit right now. Max bet is **${money(max)}**.`;
 }
 
 const TEMP_MS = 5000;

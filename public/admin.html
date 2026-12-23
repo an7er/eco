@@ -306,7 +306,7 @@
     <label class="lbl" for="owner">Discord user ID</label>
     <input id="owner" type="text" inputmode="numeric" placeholder="e.g. 1210232918841102337">
     <button class="btn gold block" id="unlock" style="padding:11px 16px;font-size:14px">Unlock console</button>
-    <div class="login-foot">🔒 Credentials stay in this browser. The bot token never reaches the page.<br><span title="Admin UI build 3">UI r3</span></div>
+    <div class="login-foot">🔒 Credentials stay in this browser. The bot token never reaches the page.<br><span title="Admin UI build 4 — bankroll risk protection">UI r4</span></div>
   </div>
 </div>
 
@@ -353,7 +353,7 @@
         </button>
       </nav>
       <div class="side-foot">
-        <div class="side-owner"><span class="live-dot"></span> Owner session · live · <span title="Admin UI build 3 — all players table with assets + net worth (.lb)">UI r3</span></div>
+        <div class="side-owner"><span class="live-dot"></span> Owner session · live · <span title="Admin UI build 4 — bankroll risk protection">UI r4</span></div>
         <button class="btn ghost sm" id="refresh">↻ Refresh data</button>
         <button class="btn ghost sm" id="backup">⬇ Download backup</button>
       </div>
@@ -450,7 +450,12 @@
                 <button class="btn primary sm" id="saveLimit">Save limit</button>
                 <button class="btn primary sm" id="saveTarget">Save target</button>
               </div>
-              <div class="note">Sell prices are minted and do not scale with the treasury. Target reserve and overdraft limit affect the payout guard only.</div>
+              <div class="field" style="margin:12px 0 8px;max-width:260px">
+                <label>Max payout per bet (% of treasury)</label>
+                <input id="bankRisk" type="number" min="1" max="50" placeholder="1–50%">
+              </div>
+              <div class="row"><button class="btn primary sm" id="saveRisk">Save risk %</button></div>
+              <div class="note">Sell prices are minted and do not scale with the treasury. Target reserve and overdraft limit affect the payout guard only. <b>Max payout per bet</b> caps how much of the treasury one winning bet can pay out (default 10%) — e.g. at 10%, a whale with a max bet can only win back 10% of the bank, never drain it in one spin. Every game shows the current max bet when a bet is too big.</div>
             </div>
             <div class="card">
               <div class="card-h"><h2>🧾 Tax &amp; lottery</h2></div>
@@ -830,6 +835,7 @@ async function loadTreasury() {
     $('bankMode').value = d.mode;
     $('bankLimit').value = d.overdraftLimit;
     $('bankTarget').value = d.targetReserve;
+    if ($('bankRisk')) $('bankRisk').value = d.riskPercent;
     const ledgerRows = d.ledger.map(t =>
       `<tr><td class="muted" style="white-space:nowrap">${fmtTime(t.time)}</td><td>${esc(t.note)}</td><td class="num ${t.amount >= 0 ? 'pos' : 'neg'}">${fmt(t.amount)}</td></tr>`).join('');
     $('ledgerBox').innerHTML = table('<th>Time</th><th>Note</th><th class="num">Amount</th>', ledgerRows, 'No treasury transactions yet.');
@@ -880,7 +886,7 @@ async function loadEconomy() {
       gambleMinBet: 'Gamble min bet ($)', gambleMaxBet: 'Gamble max bet ($)', weeklyPrize: 'Weekly prize ($)',
       weekendTaxMinBank: 'Weekend tax min bank ($)', weekendTaxMode: 'Weekend tax mode',
       weekendTaxPercent: 'Weekend tax % (percent mode)', weekendTaxFixed: 'Weekend tax exact $ (fixed mode)',
-      bankOverdraftLimit: 'Overdraft limit ($)', bankTargetReserve: 'Target reserve ($)', eventMultiplierDefault: 'Event multiplier default'
+      bankOverdraftLimit: 'Overdraft limit ($)', bankTargetReserve: 'Target reserve ($)', bankrollRiskPercent: 'Bankroll risk % per bet (1–50)', eventMultiplierDefault: 'Event multiplier default'
     };
     $('settingsRow').innerHTML = Object.entries(d.settings).map(([k, v]) => {
       if (k === 'weekendTaxMode') {
@@ -1382,6 +1388,7 @@ $('backup').onclick = downloadBackup;
 $('saveMode').onclick = () => treasuryAction({ action: 'mode', mode: $('bankMode').value }, 'Mode saved');
 $('saveLimit').onclick = () => treasuryAction({ action: 'limit', amount: Number($('bankLimit').value) }, 'Overdraft limit saved');
 $('saveTarget').onclick = () => treasuryAction({ action: 'target', amount: Number($('bankTarget').value) }, 'Target reserve saved');
+$('saveRisk').onclick = () => treasuryAction({ action: 'risk', percent: Number($('bankRisk').value) }, 'Bankroll risk % saved');
 $('trAdd').onclick = () => treasuryAction({ action: 'add', amount: Number($('trAmount').value) }, 'Added to treasury');
 $('trRemove').onclick = () => treasuryAction({ action: 'remove', amount: Number($('trAmount').value) }, 'Removed from treasury');
 $('trPayBtn').onclick = () => treasuryAction({ action: 'pay', userId: $('trUser').value.trim(), amount: Number($('trPay').value) }, 'Paid from treasury');

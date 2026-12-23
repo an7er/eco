@@ -16,6 +16,7 @@ const KEYS = {
   weekendTaxFixed: { min: 1, max: 1000000000 },
   bankOverdraftLimit: { min: 0, max: 1000000000 },
   bankTargetReserve: { min: 0, max: 1000000000 },
+  bankrollRiskPercent: { min: 1, max: 50 },
   eventMultiplierDefault: { min: 1, max: 20 }
 };
 

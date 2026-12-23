@@ -257,19 +257,28 @@ function sellMultiplier() {
   return Math.max(0.5, Math.min(1, 0.5 + 0.5 * (reserve / target)));
 }
 
-// Betting guard: the bank must be able to cover the maximum possible win once the bet is in.
-function canCoverBet(bet, maxMult) {
-  if (getBankMode() === 'overdraft') return true;
-  const gross = Math.floor(bet * maxMult);
-  return getTreasury() + bet >= gross;
+// How much of the treasury one bet's worst-case payout may risk (1–50%, default 10%).
+function getBankrollRiskPct() {
+  const v = Math.round(Number(config.bankrollRiskPercent));
+  return Number.isFinite(v) ? Math.max(1, Math.min(50, v)) : 10;
 }
 
-// Largest bet the treasury can currently cover for a game with maxMult payout.
+// Betting guard: the bank must be able to cover the maximum possible win AND
+// that single payout may cost at most `bankrollRiskPercent` % of the treasury
+// (so one lucky whale bet can never wipe the casino bankroll).
+function canCoverBet(bet, maxMult) {
+  if (getBankMode() === 'overdraft') return true;
+  const risk = Math.floor(getTreasury() * getBankrollRiskPct() / 100);
+  return bet * (maxMult - 1) <= risk + 1e-9;
+}
+
+// Largest bet the treasury can take right now for a game with maxMult payout.
 function maxBet(maxMult) {
   if (getBankMode() === 'overdraft') return Infinity;
   const t = getTreasury();
   if (t <= 0) return 0;
-  return Math.floor(t / Math.max(1, maxMult - 1));
+  const risk = Math.floor(t * getBankrollRiskPct() / 100);
+  return Math.floor(risk / Math.max(0.01, maxMult - 1) + 1e-9);
 }
 
 // Admin "set balance": route the difference through the treasury so the money supply stays honest.
@@ -296,6 +305,6 @@ module.exports = {
   canPay, canCoverBet, maxBet, transfer, deposit, withdraw,
   onCooldown, setCooldown, netWorth, leaderboard, taxAll,
   getTreasury, addToTreasury, takeFromTreasury, moneySupply, sellMultiplier,
-  getBankMode, setBankMode, getOverdraftLimit, getTargetReserve, adminSetCash,
+  getBankMode, setBankMode, getOverdraftLimit, getTargetReserve, getBankrollRiskPct, adminSetCash,
   inJail, jail, hasInsurance, money
 };

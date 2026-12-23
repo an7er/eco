@@ -312,6 +312,7 @@ function startPanel(client) {
       mode: eco.getBankMode(),
       overdraftLimit: eco.getOverdraftLimit(),
       targetReserve: eco.getTargetReserve(),
+      riskPercent: eco.getBankrollRiskPct(),
       sellMultiplier: eco.sellMultiplier(),
       supply: eco.moneySupply(),
       ledger
@@ -348,6 +349,13 @@ function startPanel(client) {
       const result = runtime.set(key, amount);
       if (!result.ok) return res.status(400).json({ error: result.error });
       db.logAdmin('panel', 'bank_' + action, String(amount));
+      return res.json({ ok: true, value: result.value });
+    }
+    if (action === 'risk') {
+      const pct = Math.round(Number(body.percent));
+      const result = runtime.set('bankrollRiskPercent', pct);
+      if (!result.ok) return res.status(400).json({ error: 'Risk percent must be 1–50.' });
+      db.logAdmin('panel', 'bank_risk', String(result.value));
       return res.json({ ok: true, value: result.value });
     }
     if (action === 'tax') {

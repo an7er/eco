@@ -45,7 +45,7 @@ function betLimitMsg(maxMult) {
   const max = eco.maxBet(maxMult);
   if (!Number.isFinite(max)) return 'The bank cannot cover that bet right now.';
   if (max < 100) return 'The bank treasury is out of funds right now. Try again later.';
-  return `The bank cannot cover that bet right now. Max bet is **${money(max)}**.`;
+  return `That bet is over the bankroll limit right now. Max bet is **${money(max)}**.`;
 }
 
 // ---------- Slots ----------
@@ -138,7 +138,7 @@ commands.pray = async (msg, args) => {
   if (!raw) {
     return msg.reply({
       embeds: [baseEmbed('🙏 Pray',
-        `Pray for a casino game to bless your luck: **+${fair.PRAY_BONUS_PCT}% win chance** in that game for **${fair.PRAY_DURATION_MS / 60000} minutes**, then it goes back to normal.\n\n` +
+        `Pray for a casino game to bless your luck: **+${fair.PRAY_BONUS_PCT}% win chance** on your roll in that game for **${fair.PRAY_DURATION_MS / 60000} minutes**, capped at the game's break-even max so the house edge always stays, then it goes back to normal.\n\n` +
         `**Usage:** \`.pray <game>\`\n**Games:** ${games.map(g => `\`.pray ${g}\``).join(' · ')}\n\n` +
         `**Active boosts:**\n${activeText}\n\nOnly one game per pray — pray for each game you want blessed.`,
         0xf5b041)]
@@ -155,7 +155,7 @@ commands.pray = async (msg, args) => {
   fair.setPray(id, game, until);
   return msg.reply({
     embeds: [baseEmbed('🙏 Prayer Answered',
-      `You prayed for **${fair.PRAY_GAMES[game]}**.\n**+${fair.PRAY_BONUS_PCT}% win chance** on \`.${game}\` for the next **${fair.PRAY_DURATION_MS / 60000} minutes**.\n\nEnds <t:${Math.floor(until / 1000)}:R> — after that your odds go back to normal.`,
+      `You prayed for **${fair.PRAY_GAMES[game]}**.\n**+${fair.PRAY_BONUS_PCT}% win chance** on your roll for \`.${game}\` for the next **${fair.PRAY_DURATION_MS / 60000} minutes** (capped at the game's break-even max — pray can never push the odds past the house edge).\n\nEnds <t:${Math.floor(until / 1000)}:R> — after that your odds go back to normal.`,
       0xf5b041)]
   });
 };

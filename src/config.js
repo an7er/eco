@@ -84,6 +84,9 @@ module.exports = {
   treasurySeed: 1000000,
   bankOverdraftLimit: 100000,
   bankTargetReserve: 1000000,
+  // A single bet's worst-case payout may cost at most this % of the treasury,
+  // so no whale can zero the casino bankroll with one or two lucky bets.
+  bankrollRiskPercent: 10,
 
   // Virtual weed farm game
   weed: {

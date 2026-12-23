@@ -28,8 +28,9 @@ function rollPercent() {
 
 // Returns the win chance (%) for this round. base range is [minPct, maxPct],
 // then streak-adjusted and clamped to maxAllowedPct so EV stays below 1.
-// `bonusPct` (from a timed `.pray` boost) is added on top and raises the cap
-// too, so the prayed game really has a higher chance until the boost expires.
+// `bonusPct` (from a timed `.pray` boost) is added on top, but the final chance
+// is still clamped to min(maxPct, maxAllowedPct): pray raises low rolls up to
+// the EV-safe cap, it never pushes the chance (and EV) past break-even.
 function winChance(userId, minPct, maxPct, maxAllowedPct, bonusPct = 0) {
   const s = getStreak(userId);
   const base = crypto.randomInt(minPct, maxPct + 1);
@@ -37,7 +38,7 @@ function winChance(userId, minPct, maxPct, maxAllowedPct, bonusPct = 0) {
   if (s.wins >= 2) adj -= Math.min(12, (s.wins - 1) * 4);
   if (s.losses >= 2) adj += Math.min(6, (s.losses - 1) * 2);
   const bonus = Math.max(0, Number(bonusPct) || 0);
-  const cap = Math.min(100, Math.min(maxPct, Number.isFinite(maxAllowedPct) ? maxAllowedPct : maxPct) + bonus);
+  const cap = Math.min(100, Math.min(maxPct, Number.isFinite(maxAllowedPct) ? maxAllowedPct : maxPct));
   return Math.max(5, Math.min(cap, base + adj + bonus));
 }
 
