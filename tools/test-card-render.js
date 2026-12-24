@@ -151,13 +151,13 @@ ok('every farm name maps to its hand-drawn icon', () => {
 });
 
 ok('renders valid PNGs for a full account', () => {
-  for (const [label, fn] of [['inventory', cards.renderInventoryCard], ['properties', cards.renderPropertiesCard]]) {
+  for (const [label, fn, width] of [['inventory', cards.renderInventoryCard, 1232], ['properties', cards.renderPropertiesCard, 964]]) {
     const buf = fn(fullUser, { now: NOW });
     assert.ok(Buffer.isBuffer(buf) && buf.length > 20000, label + ' too small');
     assert.ok(buf.subarray(0, 8).equals(PNG_SIG), label + ' bad PNG signature');
     const img = decodePNG(buf);
-    assert.strictEqual(img.width, 964, label + ' width');
-    assert.ok(img.height > 500 && img.height < 2000, label + ' height ' + img.height);
+    assert.strictEqual(img.width, width, label + ' width');
+    assert.ok(img.height > 500 && img.height < 2400, label + ' height ' + img.height);
   }
 });
 
@@ -165,8 +165,31 @@ ok('renders side-by-side PNG wider than one card', () => {
   const buf = cards.renderCardsSideBySide(fullUser, { now: NOW });
   assert.ok(buf.subarray(0, 8).equals(PNG_SIG));
   const img = decodePNG(buf);
-  assert.strictEqual(img.width, 964 * 2);
+  assert.strictEqual(img.width, 1232 + 964);
   assert.ok(img.height > 500);
+});
+
+ok('materials hide x0 by default and Show All brings them back', () => {
+  const u = { inventory: baseInv({ stone: 4, copper: 2, goldenfish: 1 }, { axes: [axeDiamond] }), gear: { axe: 'd1' } };
+  const hidden = decodePNG(cards.renderInventoryCard(u, { now: NOW }));
+  const shown = decodePNG(cards.renderInventoryCard(u, { now: NOW, showAll: true }));
+  assert.ok(shown.height > hidden.height, `showAll should add empty rows (${shown.height} vs ${hidden.height})`);
+  assert.strictEqual(shown.width, 1232);
+  const none = decodePNG(cards.renderInventoryCard({ inventory: baseInv() }, { now: NOW }));
+  assert.ok(none.height < hidden.height, 'zero-material inventory should be short');
+});
+
+ok('dropdown metadata: only owned materials, with rarity + live sell price', () => {
+  const owned = cards.ownedMaterials(fullUser);
+  assert.deepStrictEqual(owned.map(x => x.key), ['stone', 'copper', 'silver', 'diamond', 'netherite', 'special', 'fish', 'goldenfish']);
+  assert.strictEqual(owned.every(x => x.count > 0 && x.price > 0 && x.rarity && x.emoji), true);
+  assert.strictEqual(cards.materialInfo('netherite').rarity, 'Legendary');
+  assert.strictEqual(cards.materialInfo('diamond').rarity, 'Epic');
+  assert.strictEqual(cards.materialInfo('gold').rarity, 'Rare');
+  assert.strictEqual(cards.materialInfo('stone').rarity, 'Common');
+  assert.strictEqual(cards.materialInfo('stone').name, 'Stone');
+  assert.strictEqual(cards.materialInfo('special').name, 'Special Ore');
+  assert.strictEqual(cards.materialInfo('does-not-exist'), null);
 });
 
 ok('empty / partial accounts render without throwing and grow with content', () => {
@@ -192,7 +215,7 @@ ok('large inventories are capped and render in bounded time', () => {
   const t = Date.now();
   const img = decodePNG(cards.renderInventoryCard(u, { now: NOW }));
   const ms = Date.now() - t;
-  assert.ok(img.height < 2600, 'height bounded: ' + img.height);
+  assert.ok(img.height < 3600, 'height bounded: ' + img.height);
   assert.ok(ms < 5000, 'render took ' + ms + 'ms');
 });
 

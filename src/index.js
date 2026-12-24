@@ -5,7 +5,10 @@ const config = require('./config');
 const db = require('./db');
 const eco = require('./economy');
 const drops = require('./drops');
-const { commands, replies, handleShopSelect, handleShopButton } = require('./commands');
+const {
+  commands, replies, handleShopSelect, handleShopButton,
+  handleInventoryButton, handleInventorySelect
+} = require('./commands');
 const games = require('./games');
 const weekly = require('./weekly');
 const events = require('./events');
@@ -159,6 +162,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
         console.error('Shop select failed:', err);
         await interaction.reply({ content: 'Shop menu failed — type `.shop` again.', ephemeral: true }).catch(() => {});
       }
+    } else if (String(interaction.customId || '').startsWith('invc_item:')) {
+      try { await handleInventorySelect(interaction); }
+      catch (err) {
+        console.error('Inventory select failed:', err);
+        await interaction.reply({ content: 'Item lookup failed — type `.inventory` again.', ephemeral: true }).catch(() => {});
+      }
     }
     return;
   }
@@ -168,6 +177,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
     catch (err) {
       console.error('Shop button failed:', err);
       await interaction.reply({ content: 'Shop page failed — type `.shop` again.', ephemeral: true }).catch(() => {});
+    }
+  } else if (interaction.customId.startsWith('invc_toggle:')) {
+    try { await handleInventoryButton(interaction); }
+    catch (err) {
+      console.error('Inventory toggle failed:', err);
+      await interaction.reply({ content: 'Inventory toggle failed — type `.inventory` again.', ephemeral: true }).catch(() => {});
     }
   } else if (interaction.customId.startsWith('game_')) {
     try { await games.handleButton(interaction); }

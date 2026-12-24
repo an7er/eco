@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const config = require('./config');
 const db = require('./db');
 const eco = require('./economy');
@@ -1140,27 +1142,121 @@ commands.sellpassive = async (msg, args = []) => {
     0x23a55a));
 };
 
-commands.inventory = async (msg) => {
-  const u = eco.get(msg.author.id);
-  let card = null;
+// ---------- rendered inventory card + components ----------
+const INV_SELECT_PREFIX = 'invc_item:';
+const INV_TOGGLE_PREFIX = 'invc_toggle:';
+
+// Builds the Show All / Hide Empty toggle + the owned-items inspect dropdown.
+function buildInventoryComponents(user, showAll, ownerId) {
+  const owned = cardRender.ownedMaterials(user);
+  const rows = [
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`${INV_TOGGLE_PREFIX}${ownerId}:${showAll ? 0 : 1}`)
+        .setLabel(showAll ? 'Hide Empty' : 'Show All')
+        .setEmoji(showAll ? '🙈' : '👁️')
+        .setStyle(showAll ? ButtonStyle.Secondary : ButtonStyle.Primary)
+    )
+  ];
+  if (owned.length) {
+    rows.push(new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(`${INV_SELECT_PREFIX}${ownerId}`)
+        .setPlaceholder('🔍 Inspect an owned item…')
+        .addOptions(owned.slice(0, 25).map(it => ({
+          label: `${it.name} · x${it.count}`.slice(0, 100),
+          value: it.key,
+          emoji: it.emoji,
+          description: `${it.rarity} · sells for ${money(it.price)} each`.slice(0, 100)
+        })))
+    ));
+  }
+  return rows;
+}
+
+// PNG is sent as a direct attachment (not inside an embed) so Discord renders
+// it at full width; components sit underneath the image.
+function inventoryPayload(user, showAll, ownerId) {
+  const card = cardRender.renderInventoryCard(user, { showAll });
+  const owned = cardRender.ownedMaterials(user);
+  const total = cardRender.MAT_TILES.length;
+  const shown = showAll ? total : owned.length;
+  return {
+    content: `🎒 **Inventory** — ${shown}/${total} materials shown · sell with \`.sell <material> <amount>\` or \`.sellall\``,
+    files: [new AttachmentBuilder(card, { name: 'inventory-card.png' })],
+    components: buildInventoryComponents(user, showAll, ownerId)
+  };
+}
+
+async function handleInvcOwner(interaction, ownerId) {
+  const uid = interaction.user && interaction.user.id;
+  if (ownerId && uid === ownerId) return true;
+  await interaction.reply({
+    content: '🎒 This inventory belongs to someone else — type `.inventory` to open your own.',
+    ephemeral: true
+  }).catch(() => {});
+  return false;
+}
+
+async function handleInventoryButton(interaction) {
+  const cid = String(interaction.customId || '');
+  if (!cid.startsWith(INV_TOGGLE_PREFIX)) return false;
+  const parts = cid.split(':');
+  const ownerId = parts[1];
+  if (!(await handleInvcOwner(interaction, ownerId))) return true;
+  const showAll = parts[2] === '1';
+  const u = eco.get(ownerId);
+  await interaction.update(inventoryPayload(u, showAll, ownerId));
+  return true;
+}
+
+async function handleInventorySelect(interaction) {
+  const cid = String(interaction.customId || '');
+  if (!cid.startsWith(INV_SELECT_PREFIX)) return false;
+  const ownerId = cid.slice(INV_SELECT_PREFIX.length);
+  if (!(await handleInvcOwner(interaction, ownerId))) return true;
+  const key = (interaction.values && interaction.values[0]) || '';
+  const info = cardRender.materialInfo(key);
+  const u = eco.get(ownerId);
+  const qty = Math.max(0, Math.floor(Number(u.inventory.materials[key]) || 0));
+  if (!info || qty <= 0) {
+    await interaction.reply({
+      content: '📦 You no longer own that item — open `.inventory` again for a fresh list.',
+      ephemeral: true
+    }).catch(() => {});
+    return true;
+  }
+  const total = info.price * qty;
+  const embed = new EmbedBuilder()
+    .setColor(info.rarityColor)
+    .setTitle(`${info.emoji} ${info.name}`)
+    .setDescription(
+      `**Quantity:** x${qty}\n` +
+      `**Rarity:** ${info.rarity}\n` +
+      `**Sell price:** ${money(info.price)} each · ${money(total)} for all ${qty}\n\n` +
+      `Sell with \`.sell ${key} <amount>\` — e.g. \`.sell ${key} ${qty}\``
+    )
+    .setThumbnail(`attachment://${info.icon}-icon.png`)
+    .setFooter({ text: 'Item inspected from your inventory' });
+  let files = [];
   try {
-    card = cardRender.renderInventoryCard(u);
+    const iconPath = path.join(cardRender.ICONS_DIR, info.icon + '.png');
+    files = [new AttachmentBuilder(fs.readFileSync(iconPath), { name: `${info.icon}-icon.png` })];
+  } catch (_) { /* emoji still shows if the icon file is missing */ }
+  await interaction.reply({ embeds: [embed], files, ephemeral: true });
+  return true;
+}
+
+commands.inventory = async (msg) => {
+  const ownerId = msg.author.id;
+  const u = eco.get(ownerId);
+  let payload = null;
+  try {
+    payload = inventoryPayload(u, false, ownerId);
   } catch (e) {
     console.error('inventory card render failed:', e.message);
   }
-  if (card) {
-    const eqLabel = (kind, list) => {
-      const hit = (list || []).find(x => x.id === u.gear[kind]);
-      return hit ? `${hit.tier} ${kind}${hit.rented ? ' (rent)' : hit.power ? ` +${hit.power}` : ''}` : 'none';
-    };
-    const embed = new EmbedBuilder()
-      .setTitle('🎒 Inventory')
-      .setColor(0x5865f2)
-      .setImage('attachment://inventory-card.png')
-      .setFooter({ text: `Equipped: ${eqLabel('axe', u.inventory.axes)} · ${eqLabel('rod', u.inventory.rods)} · sell with .sell <material> or .sellall` })
-      .setTimestamp();
-    return msg.reply({ embeds: [embed], files: [new AttachmentBuilder(card, { name: 'inventory-card.png' })] });
-  }
+  if (payload) return msg.reply(payload);
   // Text fallback if rendering ever fails.
   const m = Object.entries(u.inventory.materials).filter(([, v]) => v > 0)
     .map(([k, v]) => `${k}: ${v}`).join(', ') || 'none';
@@ -1544,4 +1640,7 @@ commands.ask = async (msg, args) => {
   } catch (e) { replies.err(msg, 'ChatGPT request failed: ' + e.message); }
 };
 
-module.exports = { commands, replies, SHOP_CATEGORIES, handleShopSelect, handleShopButton };
+module.exports = {
+  commands, replies, SHOP_CATEGORIES, handleShopSelect, handleShopButton,
+  handleInventoryButton, handleInventorySelect, buildInventoryComponents, inventoryPayload
+};
