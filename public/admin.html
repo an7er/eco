@@ -420,11 +420,11 @@
             <div id="minefishStatus" class="muted">Loading…</div>
           </div>
           <div class="card">
-            <div class="card-h"><h2>⏱️ Set a cooldown</h2><span class="hint">Applies to any cooldown key (mine, fish, rob:123, …). "Clear all" wipes every cooldown of the chosen user.</span></div>
+            <div class="card-h"><h2>⏱️ Set a cooldown</h2><span class="hint">Applies to any cooldown key (mine, fish, rob:123, …). Duration accepts minutes (5) or seconds (30s). "Clear all" wipes every cooldown of the chosen user.</span></div>
             <div class="row" style="align-items:end">
               <div class="field" style="width:220px"><label>Discord user ID</label><input id="cdUser" type="text" placeholder="user ID"></div>
               <div class="field" style="width:200px"><label>Cooldown key (e.g. mine, fish, rob:123)</label><input id="cdKey" type="text" placeholder="mine"></div>
-              <div class="field" style="width:110px"><label>Minutes</label><input id="cdMin" type="number" min="1" value="5"></div>
+              <div class="field" style="width:110px"><label>Duration (5 or 30s)</label><input id="cdMin" type="text" placeholder="5 or 30s" value="5"></div>
               <button class="btn primary sm" id="cdApply">Set cooldown</button>
               <button class="btn grey sm" id="cdClear">Clear all cooldowns</button>
             </div>
@@ -887,7 +887,13 @@ async function setCdApply() {
   try {
     const userId = $('cdUser').value.trim();
     if (!userId) return toast('Enter a user ID.', 'err');
-    await api('/api/admin/player', { method: 'POST', body: JSON.stringify({ action: 'setcooldown', userId, key: $('cdKey').value.trim(), minutes: Number($('cdMin').value) || 1 }) });
+    const raw = String($('cdMin').value || '').trim();
+    let minutes;
+    if (/^\d+$/.test(raw)) minutes = Number(raw);
+    else if (/^(\d+(?:\.\d+)?)s$/.test(raw)) minutes = Number(RegExp.$1) / 60;
+    else return toast('Enter minutes (e.g. 5) or seconds (e.g. 30s).', 'err');
+    if (!Number.isFinite(minutes) || minutes < 1 / 60) return toast('Enter a duration of at least 1 second.', 'err');
+    await api('/api/admin/player', { method: 'POST', body: JSON.stringify({ action: 'setcooldown', userId, key: $('cdKey').value.trim(), minutes }) });
     toast('Cooldown set');
     loadPlayers(); loadOverview();
   } catch (e) { toast(e.message, 'err'); }

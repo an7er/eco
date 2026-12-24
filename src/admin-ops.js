@@ -454,12 +454,18 @@ function applyPlayerAction(userId, action, body = {}, admin = 'panel') {
     case 'setcooldown': {
       const key = String(body.key || '').trim();
       if (!key) return { ok: false, error: 'Cooldown key is required.' };
-      const mins = Math.floor(Number(body.minutes || 0));
-      if (!Number.isFinite(mins) || mins < 1) return { ok: false, error: 'Minutes must be at least 1.' };
+      // Accepts minutes (5) or seconds (0.5 for 30s).
+      let mins = Number(body.minutes);
+      if (!Number.isFinite(mins) || mins < 1 / 60) return { ok: false, error: 'Enter a duration of at least 1 second.' };
+      const totalMs = Math.round(mins * 60000);
+      if (totalMs < 1000) return { ok: false, error: 'Enter a duration of at least 1 second.' };
       const u = eco.get(id);
-      u.cooldowns[key] = Date.now() + mins * 60000;
+      u.cooldowns[key] = Date.now() + totalMs;
       eco.save(u);
-      result = { ok: true, message: `Cooldown "${key}" set for ${mins} minute(s).` }; logDetail(`key=${key} mins=${mins}`);
+      const msg = totalMs >= 60000
+        ? `Cooldown "${key}" set for ${Math.round(totalMs / 60000)} minute(s).`
+        : `Cooldown "${key}" set for ${totalMs / 1000} second(s).`;
+      result = { ok: true, message: msg }; logDetail(`key=${key} mins=${mins}`);
       break;
     }
     case 'resetstats': {
