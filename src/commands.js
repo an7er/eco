@@ -13,7 +13,7 @@ const fair = require('./fair');
 const income = require('./income');
 const profileCard = require('./profile-card');
 const cardRender = require('./card-render');
-const cardStore = require('./card-store');
+const itemEmojis = require('./item-emojis');
 const {
   randInt, money, mentionedId, isAdmin, baseEmbed, bar, fmtDuration, clamp
 } = require('./utils');
@@ -1143,9 +1143,161 @@ commands.sellpassive = async (msg, args = []) => {
     0x23a55a));
 };
 
-// ---------- rendered inventory card + components ----------
+// ---------- native Discord inventory (embed + buttons + select menu) ----------
+// No canvas, no PNG, no attachments, no files: the whole inventory is an embed
+// built from custom application emojis (<:coal:ID> etc.), so hovering any icon
+// shows its name natively and a button click can never leave a broken image.
 const INV_SELECT_PREFIX = 'invc_item:';
 const INV_TOGGLE_PREFIX = 'invc_toggle:';
+const INV_COLOR = 0x5865f2;
+
+const INV_BOOK_ICON = { luck: 'book-luck', durability: 'book-durability', power: 'book-power', critical: 'book-critical' };
+const INV_BOOK_NAME = { luck: 'Luck', durability: 'Durability', power: 'Power', critical: 'Critical' };
+
+// Short flavour text shown in the ephemeral inspect embed.
+const INV_MAT_DESC = {
+  stone: 'The most common ore. Always in demand for basic tools.',
+  dirt: 'Soft earth dug up while mining. Sells for almost nothing, but it adds up.',
+  sand: 'Fine grains gathered from the mine floor.',
+  gravel: 'Loose crushed rock. Cheap, plentiful and useful for filling gaps.',
+  coal: 'A dark fuel ore. A steady low-tier earner.',
+  copper: 'A soft reddish metal, the first real step up from stone.',
+  iron: 'Strong, reliable metal used in tools and rods.',
+  silver: 'A bright precious metal that sells well.',
+  gold: 'A soft but valuable metal that shines in the vault.',
+  diamond: 'A brilliant gemstone. Craft a Diamond Axe with 40 of these.',
+  netherite: 'The rarest ore in the mine. Craft a Netherite Axe with 80 of these.',
+  special: 'A glowing event ore that only appears during special drops.',
+  fish: 'An ordinary catch from the fishing rod.',
+  salmon: 'A lively pink fish worth a bit more than the common catch.',
+  tuna: 'A big, heavy fish that pays a solid price.',
+  pufferfish: 'A spiky catch that is worth handling carefully.',
+  rarefish: 'A rare, shimmering fish that fetches a high price.',
+  shark: 'A fierce deep-water catch. One of the best fishing hauls.',
+  goldenfish: 'A legendary golden catch. The most valuable fish in the sea.'
+};
+
+function invCutColumn(lines, budget = 980) {
+  const out = [];
+  let used = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = String(lines[i]);
+    if (used + line.length + 1 > budget - 26) {
+      out.push(`-# …and ${lines.length - i} more`);
+      break;
+    }
+    out.push(line);
+    used += line.length + 1;
+  }
+  return out.length ? out.join('\n') : '\u200b';
+}
+
+// Splits items into two inline embed fields so each section reads as a clean
+// two-column block (a non-inline header before each section starts a new row).
+function invSectionFields(header, lines) {
+  const list = lines.filter(Boolean).map(String);
+  const cols = 2;
+  const per = Math.ceil(list.length / cols);
+  const fields = [{ name: header, value: '\u200b', inline: false }];
+  for (let c = 0; c < cols; c++) {
+    const slice = list.slice(c * per, (c + 1) * per);
+    fields.push({ name: '\u200b', value: slice.length ? invCutColumn(slice) : '\u200b', inline: true });
+  }
+  return fields;
+}
+
+function invMaterialLines(model, showAll) {
+  const owned = model.materials.filter(m => m.count > 0);
+  const hidden = model.materials.filter(m => m.count <= 0);
+  const lines = [];
+  if (showAll) {
+    for (const m of model.materials) lines.push(`${itemEmojis.itemEmoji(m.icon)} **${m.name}** \`x${m.count}\``);
+    return lines;
+  }
+  if (owned.length) {
+    for (const m of owned) lines.push(`${itemEmojis.itemEmoji(m.icon)} **${m.name}** \`x${m.count}\``);
+    lines.push(`-# ${hidden.length} empty material${hidden.length === 1 ? '' : 's'} hidden — press **Show All** to view.`);
+  } else {
+    lines.push('-# No materials yet — mine with `.mine` or fish with `.fish`.');
+    lines.push(`-# ${hidden.length} empty materials hidden — press **Show All** to view.`);
+  }
+  return lines;
+}
+
+function invGearLines(model, kind) {
+  const list = kind === 'axe' ? model.axes : model.rods;
+  if (!list.length) {
+    return [kind === 'axe'
+      ? '-# No axes yet — craft one with `.craft diamond` / `.craft netherite` or buy from `.shop`.'
+      : '-# No rods yet — buy one from `.shop`.'];
+  }
+  const lines = [];
+  const MAX = 14;
+  for (const g of list.slice(0, MAX)) {
+    lines.push(`${itemEmojis.itemEmoji(g.icon)} **${g.title}**`);
+    if (g.rented) lines.push(`-# ${g.sub}`);
+    else {
+      const pills = (g.pills || []).join(' · ');
+      lines.push(`-# ${g.sub}${pills ? ' · ' + pills : ''}`);
+    }
+  }
+  if (list.length > MAX) lines.push(`-# …and ${list.length - MAX} more`);
+  return lines;
+}
+
+function invBookLines(model) {
+  if (!model.books.length) return ['-# No enchanted books yet — open a loot box with `.open` or buy one from `.shop`.'];
+  const MAX = 30;
+  const lines = model.books.slice(0, MAX).map(b =>
+    `${itemEmojis.itemEmoji(INV_BOOK_ICON[b.type] || 'book-luck')} **${INV_BOOK_NAME[b.type] || 'Luck'} Book +${b.level}**`);
+  if (model.books.length > MAX) lines.push(`-# …and ${model.books.length - MAX} more`);
+  return lines;
+}
+
+function invPerkLines(model) {
+  return model.perks.map(p => {
+    const icon = itemEmojis.itemEmoji(p.icon);
+    if (p.count != null) return `${icon} **${p.label}** \`x${p.count}\``;
+    const status = p.status || (p.active ? 'Active' : 'Inactive');
+    return `${icon} **${p.label}**\n-# ${status}`;
+  });
+}
+
+function invEquippedLine(label, card) {
+  if (!card) return `**Equipped ${label}:** *none*`;
+  const icon = itemEmojis.itemEmoji(card.icon);
+  if (card.rented) return `**Equipped ${label}:** ${icon} **${card.short}** \`${card.sub}\``;
+  const pills = (card.pills || []).join(' · ');
+  return `**Equipped ${label}:** ${icon} **${card.short}** \`${card.sub}\`${pills ? ' · ' + pills : ''}`;
+}
+
+// Builds the whole inventory as ONE native Discord embed:
+//   title  🎒 {username}'s Inventory
+//   top    Equipped Axe + Equipped Rod summary line(s)
+//   fields MATERIALS, AXES & RODS, ENCHANTED BOOKS, ITEMS & PERKS
+// Every item is prefixed with its custom application emoji (<:name:id>) so the
+// icon renders crisply and hovering it shows the item name natively.
+function inventoryEmbed(user, showAll, username) {
+  const model = cardRender.buildInventoryModel(user);
+  const name = String(username || 'Player').replace(/[*_`~|\\]/g, '').slice(0, 60) || 'Player';
+  const summary = [
+    invEquippedLine('Axe', model.equipped.axe),
+    invEquippedLine('Rod', model.equipped.rod)
+  ].join('\n');
+  const fields = [
+    ...invSectionFields('⛏️ MATERIALS', invMaterialLines(model, showAll)),
+    ...invSectionFields('⚔️ AXES & RODS', [...invGearLines(model, 'axe'), ...invGearLines(model, 'rod')]),
+    ...invSectionFields('📚 ENCHANTED BOOKS', invBookLines(model)),
+    ...invSectionFields('🎁 ITEMS & PERKS', invPerkLines(model))
+  ];
+  return new EmbedBuilder()
+    .setColor(INV_COLOR)
+    .setTitle(`🎒 ${name}'s Inventory`)
+    .setDescription(summary)
+    .addFields(fields)
+    .setFooter({ text: 'Sell with .sell <material> <amount> or .sellall · pick a material below to inspect it' })
+    .setTimestamp();
+}
 
 // Builds the Show All / Hide Empty toggle + the owned-items inspect dropdown.
 function buildInventoryComponents(user, showAll, ownerId) {
@@ -1167,7 +1319,7 @@ function buildInventoryComponents(user, showAll, ownerId) {
         .addOptions(owned.slice(0, 25).map(it => ({
           label: `${it.name} · x${it.count}`.slice(0, 100),
           value: it.key,
-          emoji: it.emoji,
+          emoji: itemEmojis.itemEmojiOption(it.icon),
           description: `${it.rarity} · sells for ${money(it.price)} each`.slice(0, 100)
         })))
     ));
@@ -1175,45 +1327,14 @@ function buildInventoryComponents(user, showAll, ownerId) {
   return rows;
 }
 
-// Monotonic timestamp so two renders in the same millisecond still get
-// different attachment names (Discord caches/merges attachments by filename).
-let lastInventoryFileStamp = 0;
-function nextInventoryFileStamp() {
-  const now = Date.now();
-  lastInventoryFileStamp = now > lastInventoryFileStamp ? now : lastInventoryFileStamp + 1;
-  return lastInventoryFileStamp;
-}
-
-// Single, clean header line. It is deliberately identical for both views
-// (owned-only and Show All) so a button edit does not even change the message
-// text — Discord then has nothing to append, duplicate or ghost in the content.
-function inventoryHeader() {
-  return '🎒 **Inventory** — sell with `.sell <material> <amount>` or sell everything with `.sellall`';
-}
-
-// The rendered PNG is stored under a random token and embedded by URL
-// (`<public-url>/cards/<token>.png`). Toggling Show All / Hide Empty then only
-// swaps the embed image URL on the same message: no attachments are replaced,
-// so Discord cannot leave old images or broken "Image failed to load" boxes
-// behind, and the new token busts any image cache.
-// If no public URL / storage is available (local dev), it falls back to a
-// direct PNG attachment with a unique filename.
-function inventoryPayload(user, showAll, ownerId) {
-  const card = cardRender.renderInventoryCard(user, { showAll });
-  const base = {
-    content: inventoryHeader(),
+// Returns the embed + components for the inventory message. No content line,
+// no files, no attachments — the title lives inside the embed so edits can
+// never duplicate a header.
+function inventoryPayload(user, showAll, ownerId, username) {
+  return {
+    embeds: [inventoryEmbed(user, showAll, username)],
     components: buildInventoryComponents(user, showAll, ownerId)
   };
-  const token = cardStore.putCard(card);
-  const url = token ? cardStore.cardUrl(token) : '';
-  if (url) {
-    const embed = new EmbedBuilder()
-      .setColor(0x2b2d31) // same dark tone as the card, so the strip blends in
-      .setImage(url);
-    return { ...base, embeds: [embed], files: [] };
-  }
-  const file = new AttachmentBuilder(card, { name: `inventory-${nextInventoryFileStamp()}.png` });
-  return { ...base, files: [file] };
 }
 
 async function handleInvcOwner(interaction, ownerId) {
@@ -1226,6 +1347,9 @@ async function handleInvcOwner(interaction, ownerId) {
   return false;
 }
 
+// Show All / Hide Empty: ONE in-place component update on the same message.
+// Only the embed + components are replaced (no files, no attachments to swap),
+// so nothing can stack, duplicate or fail to load.
 async function handleInventoryButton(interaction) {
   const cid = String(interaction.customId || '');
   if (!cid.startsWith(INV_TOGGLE_PREFIX)) return false;
@@ -1234,35 +1358,29 @@ async function handleInventoryButton(interaction) {
   if (!(await handleInvcOwner(interaction, ownerId))) return true;
   const showAll = parts[2] === '1';
   const u = eco.get(ownerId);
+  const username = (interaction.user && (interaction.user.username || interaction.user.displayName)) || 'Player';
   let payload;
   try {
-    payload = inventoryPayload(u, showAll, ownerId);
+    payload = inventoryPayload(u, showAll, ownerId, username);
   } catch (err) {
-    console.error('inventory toggle render failed:', err.message);
+    console.error('inventory toggle failed:', err.message);
     await interaction.reply({
-      content: '🎒 Could not redraw your inventory — type `.inventory` to try again.',
+      content: '🎒 Could not refresh your inventory — type `.inventory` to try again.',
       ephemeral: true
     }).catch(() => {});
     return true;
   }
-  // Single clean in-place edit:
-  //  1. deferUpdate() acknowledges the click instantly (rendering on the host
-  //     can take a moment; without this Discord shows "This interaction failed").
-  //  2. editReply() replaces the SAME message: one header line, one embed whose
-  //     image points at the freshly stored PNG (new token = cache-busted), and
-  //     attachments: [] / embeds replaced wholesale so nothing from the old
-  //     render can survive next to the new image.
-  await interaction.deferUpdate();
-  await interaction.editReply({
-    content: payload.content,
-    embeds: payload.embeds || [],
-    files: payload.files || [],
-    attachments: [],
-    components: payload.components
+  await interaction.update({
+    embeds: payload.embeds,
+    components: payload.components,
+    attachments: []
   });
   return true;
 }
 
+// Ephemeral item breakdown from the `Inspect an owned item…` dropdown.
+// Uses the custom emoji as the thumbnail URL (no attachment) and never
+// touches the inventory message itself.
 async function handleInventorySelect(interaction) {
   const cid = String(interaction.customId || '');
   if (!cid.startsWith(INV_SELECT_PREFIX)) return false;
@@ -1282,53 +1400,27 @@ async function handleInventorySelect(interaction) {
   const total = info.price * qty;
   const embed = new EmbedBuilder()
     .setColor(info.rarityColor)
-    .setTitle(`${info.emoji} ${info.name}`)
+    .setTitle(`${itemEmojis.itemEmoji(info.icon)} ${info.name}`)
     .setDescription(
+      `*${INV_MAT_DESC[key] || 'A material from your inventory.'}*\n\n` +
       `**Quantity:** x${qty}\n` +
       `**Rarity:** ${info.rarity}\n` +
-      `**Sell price:** ${money(info.price)} each · ${money(total)} for all ${qty}\n\n` +
+      `**Sell value:** ${money(info.price)} each · ${money(total)} for all ${qty}\n\n` +
       `Sell with \`.sell ${key} <amount>\` — e.g. \`.sell ${key} ${qty}\``
     )
-    .setThumbnail(`attachment://${info.icon}-icon.png`)
-    .setFooter({ text: 'Item inspected from your inventory' });
-  let files = [];
-  try {
-    const iconPath = path.join(cardRender.ICONS_DIR, info.icon + '.png');
-    files = [new AttachmentBuilder(fs.readFileSync(iconPath), { name: `${info.icon}-icon.png` })];
-  } catch (_) { /* emoji still shows if the icon file is missing */ }
-  await interaction.reply({ embeds: [embed], files, ephemeral: true });
+    .setFooter({ text: 'Item inspected from your inventory' })
+    .setTimestamp();
+  const thumb = itemEmojis.itemEmojiUrl(info.icon);
+  if (thumb) embed.setThumbnail(thumb);
+  await interaction.reply({ embeds: [embed], ephemeral: true });
   return true;
 }
 
 commands.inventory = async (msg) => {
   const ownerId = msg.author.id;
   const u = eco.get(ownerId);
-  let payload = null;
-  try {
-    payload = inventoryPayload(u, false, ownerId);
-  } catch (e) {
-    console.error('inventory card render failed:', e.message);
-  }
-  if (payload) return msg.reply(payload);
-  // Text fallback if rendering ever fails.
-  const m = Object.entries(u.inventory.materials).filter(([, v]) => v > 0)
-    .map(([k, v]) => `${k}: ${v}`).join(', ') || 'none';
-  const enchNote = it => {
-    const e = it.enchants || {};
-    const parts = [];
-    if (e.luck) parts.push(`luck ${e.luck}`);
-    if (e.power) parts.push(`power ${e.power} (${gear.powerDoubleChance(it)}% ×2 Double Haul)`);
-    if (e.critical) parts.push(`critical ${e.critical}`);
-    return parts.length ? ` · ench: ${parts.join(', ')}` : '';
-  };
-  const axes = u.inventory.axes.map((a, i) => `[${i}] ${a.tier} axe ${a.rented ? `(rented ${a.uses})` : `+${a.power} (${a.durability}/${a.maxDurability})`}${a.rented ? '' : enchNote(a)}`).join('\n') || 'none';
-  const rods = u.inventory.rods.map((r, i) => `[${i}] ${r.tier} rod +${r.power}${typeof r.maxDurability === 'number' ? ` (${r.durability}/${r.maxDurability})` : ''}${enchNote(r)}`).join('\n') || 'none';
-  const books = u.inventory.books.map((b, i) => `[${i}] ${b.type} book +${b.level}`).join(', ') || 'none';
-  const items = [...new Set(u.inventory.items)].map(i => `${i}: ${u.inventory.items.filter(x => x === i).length}`).join(', ') || 'none';
-  replies.embed(msg, baseEmbed('🎒 Inventory',
-    `**Materials:** ${m}\n\n**Axes:**\n${axes}\n\n**Rods:**\n${rods}\n\n**Books:** ${books}\n\n**Items:** ${items}` +
-    `\n\nEquipped: axe=${u.gear.axe || 'none'} rod=${u.gear.rod || 'none'}`,
-    0x5865f2));
+  const username = (msg.author && (msg.author.username || msg.author.displayName)) || 'Player';
+  return msg.reply(inventoryPayload(u, false, ownerId, username));
 };
 commands.inv = commands.inventory;
 
@@ -1695,5 +1787,5 @@ commands.ask = async (msg, args) => {
 
 module.exports = {
   commands, replies, SHOP_CATEGORIES, handleShopSelect, handleShopButton,
-  handleInventoryButton, handleInventorySelect, buildInventoryComponents, inventoryPayload, inventoryHeader
+  handleInventoryButton, handleInventorySelect, buildInventoryComponents, inventoryPayload, inventoryEmbed
 };

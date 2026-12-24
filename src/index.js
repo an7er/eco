@@ -15,6 +15,7 @@ const events = require('./events');
 const runtime = require('./runtime');
 const grow = require('./grow-commands');
 const { startPanel } = require('./panel');
+const itemEmojis = require('./item-emojis');
 const { trackReplies, rememberShopMessage, clearShopMessages } = require('./cleanup');
 
 Object.assign(commands, games.commands, weekly.commands, grow.commands);
@@ -208,6 +209,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 client.once(Events.ClientReady, (c) => {
   console.log(`Logged in as ${c.user.tag}`);
+  // Make sure every inventory icon exists as a custom application emoji and
+  // refresh the cached ids in assets/cards/emoji-ids.json (used by <:name:id>).
+  itemEmojis.syncItemEmojis(c).catch(err => console.error('[emojis] sync error:', err.message));
   // The bot uses dot-prefix commands only — clear any leftover slash commands
   // registered on the Discord application (global and per-guild).
   (async () => {
