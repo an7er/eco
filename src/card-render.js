@@ -38,10 +38,12 @@ const PAD = 30;         // inner horizontal padding
 const CW = W - PAD * 2; // content width (876)
 const RADIUS = 26;
 
-// Inventory card: 1040px card + 16px margins (1072px total) so Discord keeps
-// it crisp without hitting its oversized-image recompression.
-const INV_W = 1040, INV_M = 16, INV_PAD = 36, INV_RADIUS = 28;
-const INV_CW = INV_W - INV_PAD * 2; // content width (968)
+// Inventory card: 704px card + 16px margins (736px total). Discord shows
+// images at roughly 550px wide in chat, so the card is authored close to that
+// preview size: everything is drawn in the same pixels the reader sees, with
+// 4-column material tiles, 2-column gear cards and 3-column perk tiles.
+const INV_W = 704, INV_M = 16, INV_PAD = 28, INV_RADIUS = 24;
+const INV_CW = INV_W - INV_PAD * 2; // content width (648)
 const INV_DIMS = { w: INV_W, m: INV_M, radius: INV_RADIUS };
 const PROPS_DIMS = { w: W, m: M, radius: RADIUS };
 
@@ -391,33 +393,34 @@ function buildInventoryModel(user, now = Date.now()) {
 }
 
 function gearCardHeight(card) {
-  return card.pills.length ? 96 + card.pills.length * 27 + (card.pills.length - 1) * 6 + 16 : 130;
+  // header (icon + title + durability bar) = 84px, then one pill per enchant
+  return card.pills.length ? 100 + card.pills.length * 28 + (card.pills.length - 1) * 6 + 14 : 130;
 }
 
 function drawGearCard(cv, x, y, w, h, card) {
   drawTile(cv, x, y, w, h, 16);
-  drawIcon(cv, card.icon, x + 12, y + 14, 72, card.rented ? 0.85 : 1);
-  const textX = x + 94, maxW = w - 94 - 12;
-  drawText(cv, card.title, textX, y + 14, 19, C.white, { weight: 0.19, maxWidth: maxW });
-  drawText(cv, card.sub, textX, y + 42, 16.5, C.muted, { weight: 0.17 });
+  drawIcon(cv, card.icon, x + 10, y + 12, 66, card.rented ? 0.85 : 1);
+  const textX = x + 84, maxW = w - 84 - 10;
+  drawText(cv, card.title, textX, y + 11, 23, C.white, { weight: 0.19, maxWidth: maxW });
+  drawText(cv, card.sub, textX, y + 41, 18.5, C.muted, { weight: 0.17 });
   const pct = card.maxDurability > 0 ? card.durability / card.maxDurability : 0;
   const netherite = card.kind === 'axe' && card.tier === 'netherite';
   const durCol = card.rented ? [124, 156, 232]
     : pct >= 0.995 ? C.green
     : netherite ? [154, 112, 240]
     : pct >= 0.5 ? C.green : pct >= 0.25 ? C.amber : C.red;
-  const barX = textX, barW = w - 94 - 14;
-  drawBar(cv, barX, y + 72, barW, 10, pct, durCol);
-  let py = y + 96;
+  const barX = textX, barW = w - 84 - 12;
+  drawBar(cv, barX, y + 68, barW, 10, pct, durCol);
+  let py = y + 92;
   for (const text of card.pills) {
-    const padX = 10, ph = 27, ph2 = 9;
+    const padX = 11, ph = 28, ph2 = 9;
     const avail = w - 24 - padX * 2;
-    const tw = measureText(text, 15.5, { weight: 0.17 });
+    const tw = measureText(text, 19, { weight: 0.17 });
     const scale = tw > avail ? avail / tw : 1;
     const pw = Math.min(w - 24, tw * scale + padX * 2);
     cv.roundRect(x + 12, py, pw, ph, ph2, C.pillBg);
     cv.strokeRoundRect(x + 12, py, pw, ph, ph2, 1.3, C.pillBorder, 1);
-    drawText(cv, text, x + 12 + padX, py + 5.5, 15.5, [224, 227, 232], { weight: 0.17, maxWidth: avail });
+    drawText(cv, text, x + 12 + padX, py + 5, 19, [224, 227, 232], { weight: 0.17, maxWidth: avail });
     py += ph + 6;
   }
 }
@@ -425,11 +428,11 @@ function drawGearCard(cv, x, y, w, h, card) {
 function drawInventoryContent(cv, ox, oy, user, now, opts = {}) {
   const model = buildInventoryModel(user, now);
   const L = ox + INV_PAD, R = ox + INV_W - INV_PAD;
-  const headerTop = oy + 30;
+  const headerTop = oy + 24;
 
   // ===== Header =====
-  drawIcon(cv, 'ui-inventory', L - 5, headerTop - 2, 80);
-  drawText(cv, 'INVENTORY', L + 80, headerTop + 10, 42, C.white, { weight: 0.2, tracking: 1.5, condense: 0.66 });
+  drawIcon(cv, 'ui-inventory', L - 4, headerTop - 2, 70);
+  drawText(cv, 'INVENTORY', L + 72, headerTop + 8, 42, C.white, { weight: 0.2, tracking: 1.4, condense: 0.64 });
 
   // EQUIPPED pill (right)
   {
@@ -441,19 +444,19 @@ function drawInventoryContent(cv, ox, oy, user, now, opts = {}) {
         ? { icon: model.equipped.rod.icon, text: model.equipped.rod.short, dim: false }
         : { icon: 'rod-wood', text: 'No rod', dim: true }
     ];
-    const labelSize = 15, labelOpts = { weight: 0.2, tracking: 1.5, condense: 0.7 };
+    const labelSize = 14, labelOpts = { weight: 0.2, tracking: 1.3, condense: 0.66 };
     const labelW = measureText('EQUIPPED', labelSize, labelOpts);
-    const entSize = 18, entIcon = 26, entGap = 14, padX = 14;
+    const entSize = 20, entIcon = 28, entGap = 12, padX = 14;
     const measured = entries.map(en => ({ ...en, tw: measureText(en.text, entSize, { weight: 0.19 }) }));
     const rowW = measured.reduce((s, en) => s + entIcon + 6 + en.tw, 0) + entGap * (measured.length - 1);
     const pillW = Math.max(labelW, rowW) + padX * 2;
-    const pillH = 80;
+    const pillH = 70;
     const px = R - pillW, py = headerTop;
     cv.roundRect(px, py, pillW, pillH, 14, C.eqBg);
     cv.strokeRoundRect(px, py, pillW, pillH, 14, 1.5, C.eqBorder, 1);
-    drawText(cv, 'EQUIPPED', px + padX, py + 11, labelSize, C.muted, labelOpts);
+    drawText(cv, 'EQUIPPED', px + padX, py + 9, labelSize, C.muted, labelOpts);
     let ex = px + padX;
-    const ey = py + 40;
+    const ey = py + 34;
     for (const en of measured) {
       drawIcon(cv, en.icon, ex, ey, entIcon, en.dim ? 0.3 : 1);
       drawText(cv, en.text, ex + entIcon + 6, ey + (entIcon - entSize) / 2 + 1, entSize, en.dim ? C.muted : C.white, { weight: 0.19 });
@@ -461,56 +464,57 @@ function drawInventoryContent(cv, ox, oy, user, now, opts = {}) {
     }
   }
 
-  const divY = headerTop + 80 + 14;
+  const divY = headerTop + 70 + 10;
   divider(cv, L, R, divY);
-  let y = divY + 24;
+  let y = divY + 18;
 
   // ===== MATERIALS =====
-  sectionTitle(cv, 'MATERIALS', L, y, 28);
-  y += 28 + 16;
+  sectionTitle(cv, 'MATERIALS', L, y, 29);
+  y += 29 + 16;
   {
-    const cols = 5, gapX = 12, gapY = 12, mW = Math.floor((INV_CW - gapX * (cols - 1)) / cols), mH = 156;
+    // Default view: only owned materials as big tiles; the rest are listed in a
+    // compact "Not owned" line so all 19 are still accounted for on one page.
+    const cols = 4, gapX = 10, gapY = 10, mW = Math.floor((INV_CW - gapX * (cols - 1)) / cols), mH = 168;
     const showAll = !!opts.showAll;
     const visible = showAll ? model.materials : model.materials.filter(m => m.count > 0);
-    const hiddenCount = model.materials.length - visible.length;
+    const missing = showAll ? [] : model.materials.filter(m => m.count <= 0);
     if (!visible.length) {
-      drawTile(cv, L, y, INV_CW, 86, 16);
-      drawText(cv, 'No materials yet - mine with .mine or fish with .fish.', L + INV_CW / 2, y + 31, 19, C.muted, { weight: 0.17, align: 'center', maxWidth: INV_CW - 36 });
-      y += 86 + 12;
-      drawText(cv, `${hiddenCount} empty materials hidden - press Show All to view them.`, L + INV_CW / 2, y, 16, C.dim, { weight: 0.16, align: 'center', maxWidth: INV_CW - 36 });
-      y += 16 + 30;
+      drawTile(cv, L, y, INV_CW, 88, 16);
+      drawText(cv, 'No materials yet - mine with .mine or fish with .fish.', L + INV_CW / 2, y + 32, 22, C.muted, { weight: 0.17, align: 'center', maxWidth: INV_CW - 32 });
+      y += 88 + 12;
     } else {
       visible.forEach((m, i) => {
         const col = i % cols, row = Math.floor(i / cols);
         const x = L + col * (mW + gapX), ty = y + row * (mH + gapY);
         const active = m.count > 0;
-        drawTile(cv, x, ty, mW, mH, 16);
-        drawIcon(cv, m.icon, x + (mW - 88) / 2, ty + 10, 88, active ? 1 : 0.42);
-        drawText(cv, 'x' + m.count, x + mW - 12, ty + 12, 19, active ? C.white : C.dim, { weight: 0.2, align: 'right', maxWidth: mW - 66 });
-        drawText(cv, m.name, x + mW / 2, ty + mH - 36, 19, active ? C.label : C.muted, { weight: 0.18, align: 'center', maxWidth: mW - 14 });
+        drawTile(cv, x, ty, mW, mH, 18);
+        drawIcon(cv, m.icon, x + (mW - 102) / 2, ty + 8, 102, active ? 1 : 0.42);
+        drawText(cv, 'x' + m.count, x + mW - 10, ty + 10, 26, active ? C.white : C.dim, { weight: 0.2, align: 'right', maxWidth: mW - 56 });
+        drawText(cv, m.name, x + mW / 2, ty + mH - 45, 29, active ? C.label : C.muted, { weight: 0.18, align: 'center', maxWidth: mW - 10 });
       });
       const rows = Math.ceil(visible.length / cols);
       y += rows * mH + (rows - 1) * gapY;
-      if (hiddenCount > 0) {
-        y += 14;
-        drawText(cv, `${hiddenCount} empty material${hiddenCount === 1 ? '' : 's'} hidden - press Show All to view.`, L, y, 16, C.dim, { weight: 0.16 });
-        y += 16;
-      }
-      y += 30;
     }
+    if (missing.length) {
+      y += 14;
+      const lines = wrapWords(`Not owned: ${missing.map(m => m.name).join(', ')}`, 21, INV_CW, { weight: 0.16 });
+      lines.forEach((ln, li) => drawText(cv, ln, L, y + li * 27, 21, C.dim, { weight: 0.16 }));
+      y += lines.length * 27;
+    }
+    y += 28;
   }
 
   // ===== AXES & RODS =====
-  sectionTitle(cv, 'AXES & RODS', L, y, 28);
-  y += 28 + 16;
+  sectionTitle(cv, 'AXES & RODS', L, y, 29);
+  y += 29 + 16;
   {
     const allGear = [...model.axes, ...model.rods];
     const cards = allGear.slice(0, MAX_GEAR_CARDS);
     const hidden = allGear.length - cards.length;
-    const cols = 3, gap = 14, cardW = Math.floor((INV_CW - gap * (cols - 1)) / cols);
+    const cols = 2, gap = 12, cardW = Math.floor((INV_CW - gap * (cols - 1)) / cols);
     if (!cards.length) {
       drawTile(cv, L, y, INV_CW, 88, 16);
-      drawText(cv, 'No axes or rods yet - buy one from .shop and equip it.', L + INV_CW / 2, y + 34, 19, C.muted, { weight: 0.17, align: 'center', maxWidth: INV_CW - 36 });
+      drawText(cv, 'No axes or rods yet - buy one from .shop and equip it.', L + INV_CW / 2, y + 32, 22, C.muted, { weight: 0.17, align: 'center', maxWidth: INV_CW - 32 });
       y += 88;
     } else {
       for (let r0 = 0; r0 < cards.length; r0 += cols) {
@@ -521,64 +525,67 @@ function drawInventoryContent(cv, ox, oy, user, now, opts = {}) {
       }
       y -= gap;
     }
-    if (hidden > 0) { y += 14; drawText(cv, `+${hidden} more gear not shown`, L, y, 17, C.dim, { weight: 0.16 }); y += 17; }
-    y += 30;
+    if (hidden > 0) { y += 14; drawText(cv, `+${hidden} more gear not shown`, L, y, 20, C.dim, { weight: 0.16 }); y += 20; }
+    y += 28;
   }
 
   // ===== ENCHANTED BOOKS =====
-  sectionTitle(cv, 'ENCHANTED BOOKS', L, y, 28);
-  y += 28 + 16;
+  sectionTitle(cv, 'ENCHANTED BOOKS', L, y, 29);
+  y += 29 + 16;
   {
-    const cols = 5, gap = 10, gapY = 10, tileW = Math.floor((INV_CW - gap * (cols - 1)) / cols), tileH = 78;
+    const cols = 3, gap = 10, gapY = 10, tileW = Math.floor((INV_CW - gap * (cols - 1)) / cols), tileH = 86;
     const shown = model.books.slice(0, MAX_BOOK_TILES);
     if (!shown.length) {
-      drawText(cv, 'No enchanted books yet.', L, y + 2, 19, C.muted, { weight: 0.17 });
-      y += 26;
+      drawText(cv, 'No enchanted books yet.', L, y + 4, 22, C.muted, { weight: 0.17 });
+      y += 32;
     } else {
       shown.forEach((b, i) => {
         const col = i % cols, row = Math.floor(i / cols);
         const x = L + col * (tileW + gap), ty = y + row * (tileH + gapY);
-        drawTile(cv, x, ty, tileW, tileH, 14);
-        drawIcon(cv, 'book-' + b.type, x + 8, ty + 15, 48);
-        drawText(cv, `[${b.index}] ${cap(b.type)}`, x + 62, ty + 13, 18, C.white, { weight: 0.19, maxWidth: tileW - 62 - 8 });
-        drawText(cv, '+' + b.level, x + 62, ty + 42, 16, C.muted, { weight: 0.17 });
+        drawTile(cv, x, ty, tileW, tileH, 16);
+        drawIcon(cv, 'book-' + b.type, x + 8, ty + 15, 56);
+        drawText(cv, `[${b.index}] ${cap(b.type)}`, x + 70, ty + 14, 22, C.white, { weight: 0.19, maxWidth: tileW - 70 - 8 });
+        drawText(cv, '+' + b.level, x + 70, ty + 44, 20, C.muted, { weight: 0.17 });
       });
       const rows = Math.ceil(shown.length / cols);
       y += rows * (tileH + gapY) - gapY;
       if (model.books.length > shown.length) {
         y += 14;
-        drawText(cv, `+${model.books.length - shown.length} more books not shown`, L, y, 17, C.dim, { weight: 0.16 });
-        y += 17;
+        drawText(cv, `+${model.books.length - shown.length} more books not shown`, L, y, 20, C.dim, { weight: 0.16 });
+        y += 20;
       }
     }
-    y += 30;
+    y += 28;
   }
 
   // ===== ITEMS & PERKS =====
-  sectionTitle(cv, 'ITEMS & PERKS', L, y, 28);
-  y += 28 + 16;
+  sectionTitle(cv, 'ITEMS & PERKS', L, y, 29);
+  y += 29 + 16;
   {
-    const cols = 5, gap = 12, tileW = Math.floor((INV_CW - gap * (cols - 1)) / cols), tileH = 196;
+    const cols = 3, gap = 10, gapY = 10, tileW = Math.floor((INV_CW - gap * (cols - 1)) / cols), tileH = 176;
     model.perks.forEach((p, i) => {
-      const x = L + i * (tileW + gap), ty = y;
+      const col = i % cols, row = Math.floor(i / cols);
+      const x = L + col * (tileW + gap), ty = y + row * (tileH + gapY);
       const active = p.active;
       drawTile(cv, x, ty, tileW, tileH, 16);
-      drawIcon(cv, p.icon, x + (tileW - 96) / 2, ty + 10, 96, active ? 1 : 0.4);
-      if (p.count != null) drawText(cv, 'x' + p.count, x + tileW - 12, ty + 12, 19, p.count > 0 ? C.white : C.dim, { weight: 0.2, align: 'right' });
-      const lines = wrapWords(p.label, 19, tileW - 18, { weight: 0.19 });
-      const lineH = 23, blockTop = ty + 112 + (48 - lines.length * lineH) / 2;
-      lines.forEach((ln, li) => drawText(cv, ln, x + tileW / 2, blockTop + li * lineH, 19, active ? C.label : C.muted, { weight: 0.19, align: 'center', maxWidth: tileW - 16 }));
+      drawIcon(cv, p.icon, x + (tileW - 90) / 2, ty + 8, 90, active ? 1 : 0.4);
+      if (p.count != null) drawText(cv, 'x' + p.count, x + tileW - 12, ty + 12, 23, p.count > 0 ? C.white : C.dim, { weight: 0.2, align: 'right' });
+      const lines = wrapWords(p.label, 24, tileW - 16, { weight: 0.19 });
+      const lineH = 28, blockTop = ty + 102 + Math.max(0, (32 - lines.length * lineH) / 2);
+      lines.forEach((ln, li) => drawText(cv, ln, x + tileW / 2, blockTop + li * lineH, 24, active ? C.label : C.muted, { weight: 0.19, align: 'center', maxWidth: tileW - 14 }));
       if (p.status) {
-        drawText(cv, p.status, x + tileW / 2, ty + tileH - 29, 15.5, active ? (p.statusColor || C.green) : C.dim, { weight: 0.17, align: 'center', maxWidth: tileW - 16, condense: 0.62 });
+        const statusY = Math.max(ty + tileH - 27, blockTop + lines.length * lineH + 7);
+        drawText(cv, p.status, x + tileW / 2, statusY, 18, active ? (p.statusColor || C.green) : C.dim, { weight: 0.17, align: 'center', maxWidth: tileW - 14, condense: 0.6 });
       }
     });
-    y += tileH + 28;
+    const rows = Math.ceil(model.perks.length / cols);
+    y += rows * tileH + (rows - 1) * gapY + 26;
   }
 
   // ===== Footer =====
   const d = new Date(now);
-  drawText(cv, `Today at ${pad2(d.getHours())}:${pad2(d.getMinutes())}`, L, y, 17, C.footer, { weight: 0.16 });
-  y += 17 + 24;
+  drawText(cv, `Today at ${pad2(d.getHours())}:${pad2(d.getMinutes())}`, L, y, 19, C.footer, { weight: 0.16 });
+  y += 19 + 22;
   return y - oy;
 }
 

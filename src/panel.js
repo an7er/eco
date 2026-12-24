@@ -9,6 +9,7 @@ const runtime = require('./runtime');
 const gear = require('./gear');
 const income = require('./income');
 const adminOps = require('./admin-ops');
+const cardStore = require('./card-store');
 
 // Announcement pings are chunked: Discord caps message content at 2000 chars
 // (~85 mentions) and allowed_mentions.users at 100 entries, so large groups
@@ -53,6 +54,20 @@ function startPanel(client) {
       }
     }
   }));
+  // Public, unguessable card images referenced by Discord messages. Tokens are
+  // 96-bit random values; no listing endpoint exists.
+  app.get('/cards/:file', (req, res) => {
+    const m = /^([a-f0-9]{24})\.png$/.exec(String(req.params.file || ''));
+    if (!m) return res.status(404).type('text/plain').send('Not found');
+    const buf = cardStore.getCard(m[1]);
+    if (!buf) return res.status(404).type('text/plain').send('Card image expired');
+    res.set('Content-Type', 'image/png');
+    res.set('Content-Length', String(buf.length));
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.set('X-Content-Type-Options', 'nosniff');
+    return res.status(200).end(buf);
+  });
+
   app.get('/admin', (req, res) => {
     // Never let a browser or proxy keep an old admin UI after a deploy.
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -615,6 +630,7 @@ function startPanel(client) {
 
   // Pre-warm the player-name cache in the background.
   loadGuildNames().catch(() => {});
+  cardStore.startCardMaintenance();
 
   const port = process.env.PORT || 3000;
   const server = app.listen(port, () => console.log(`[panel] chat control open on port ${port}`));

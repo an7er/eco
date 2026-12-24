@@ -13,6 +13,7 @@ const fair = require('./fair');
 const income = require('./income');
 const profileCard = require('./profile-card');
 const cardRender = require('./card-render');
+const cardStore = require('./card-store');
 const {
   randInt, money, mentionedId, isAdmin, baseEmbed, bar, fmtDuration, clamp
 } = require('./utils');
@@ -1183,25 +1184,36 @@ function nextInventoryFileStamp() {
   return lastInventoryFileStamp;
 }
 
-// Single, clean header line — never appended to or duplicated on edits.
-function inventoryHeader(shown, total) {
-  return `🎒 **Inventory** — ${shown}/${total} materials shown · sell with \`.sell <material> <amount>\` or \`.sellall\``;
+// Single, clean header line. It is deliberately identical for both views
+// (owned-only and Show All) so a button edit does not even change the message
+// text — Discord then has nothing to append, duplicate or ghost in the content.
+function inventoryHeader() {
+  return '🎒 **Inventory** — sell with `.sell <material> <amount>` or sell everything with `.sellall`';
 }
 
-// PNG is sent as a direct attachment (not inside an embed) so Discord renders
-// it at full width; components sit underneath the image. Each render gets a
-// fresh filename so an edited message never reuses a cached attachment.
+// The rendered PNG is stored under a random token and embedded by URL
+// (`<public-url>/cards/<token>.png`). Toggling Show All / Hide Empty then only
+// swaps the embed image URL on the same message: no attachments are replaced,
+// so Discord cannot leave old images or broken "Image failed to load" boxes
+// behind, and the new token busts any image cache.
+// If no public URL / storage is available (local dev), it falls back to a
+// direct PNG attachment with a unique filename.
 function inventoryPayload(user, showAll, ownerId) {
   const card = cardRender.renderInventoryCard(user, { showAll });
-  const owned = cardRender.ownedMaterials(user);
-  const total = cardRender.MAT_TILES.length;
-  const shown = showAll ? total : owned.length;
-  const file = new AttachmentBuilder(card, { name: `inventory-${nextInventoryFileStamp()}.png` });
-  return {
-    content: inventoryHeader(shown, total),
-    files: [file],
+  const base = {
+    content: inventoryHeader(),
     components: buildInventoryComponents(user, showAll, ownerId)
   };
+  const token = cardStore.putCard(card);
+  const url = token ? cardStore.cardUrl(token) : '';
+  if (url) {
+    const embed = new EmbedBuilder()
+      .setColor(0x2b2d31) // same dark tone as the card, so the strip blends in
+      .setImage(url);
+    return { ...base, embeds: [embed], files: [] };
+  }
+  const file = new AttachmentBuilder(card, { name: `inventory-${nextInventoryFileStamp()}.png` });
+  return { ...base, files: [file] };
 }
 
 async function handleInvcOwner(interaction, ownerId) {
@@ -1222,13 +1234,29 @@ async function handleInventoryButton(interaction) {
   if (!(await handleInvcOwner(interaction, ownerId))) return true;
   const showAll = parts[2] === '1';
   const u = eco.get(ownerId);
-  const payload = inventoryPayload(u, showAll, ownerId);
-  // Single clean edit: the old attachment(s) are explicitly cleared with
-  // attachments: [], and the fresh unique-named PNG replaces the image in place.
-  await interaction.update({
+  let payload;
+  try {
+    payload = inventoryPayload(u, showAll, ownerId);
+  } catch (err) {
+    console.error('inventory toggle render failed:', err.message);
+    await interaction.reply({
+      content: '🎒 Could not redraw your inventory — type `.inventory` to try again.',
+      ephemeral: true
+    }).catch(() => {});
+    return true;
+  }
+  // Single clean in-place edit:
+  //  1. deferUpdate() acknowledges the click instantly (rendering on the host
+  //     can take a moment; without this Discord shows "This interaction failed").
+  //  2. editReply() replaces the SAME message: one header line, one embed whose
+  //     image points at the freshly stored PNG (new token = cache-busted), and
+  //     attachments: [] / embeds replaced wholesale so nothing from the old
+  //     render can survive next to the new image.
+  await interaction.deferUpdate();
+  await interaction.editReply({
     content: payload.content,
-    embeds: [],
-    files: payload.files,
+    embeds: payload.embeds || [],
+    files: payload.files || [],
     attachments: [],
     components: payload.components
   });
