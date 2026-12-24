@@ -1174,16 +1174,32 @@ function buildInventoryComponents(user, showAll, ownerId) {
   return rows;
 }
 
+// Monotonic timestamp so two renders in the same millisecond still get
+// different attachment names (Discord caches/merges attachments by filename).
+let lastInventoryFileStamp = 0;
+function nextInventoryFileStamp() {
+  const now = Date.now();
+  lastInventoryFileStamp = now > lastInventoryFileStamp ? now : lastInventoryFileStamp + 1;
+  return lastInventoryFileStamp;
+}
+
+// Single, clean header line — never appended to or duplicated on edits.
+function inventoryHeader(shown, total) {
+  return `🎒 **Inventory** — ${shown}/${total} materials shown · sell with \`.sell <material> <amount>\` or \`.sellall\``;
+}
+
 // PNG is sent as a direct attachment (not inside an embed) so Discord renders
-// it at full width; components sit underneath the image.
+// it at full width; components sit underneath the image. Each render gets a
+// fresh filename so an edited message never reuses a cached attachment.
 function inventoryPayload(user, showAll, ownerId) {
   const card = cardRender.renderInventoryCard(user, { showAll });
   const owned = cardRender.ownedMaterials(user);
   const total = cardRender.MAT_TILES.length;
   const shown = showAll ? total : owned.length;
+  const file = new AttachmentBuilder(card, { name: `inventory-${nextInventoryFileStamp()}.png` });
   return {
-    content: `🎒 **Inventory** — ${shown}/${total} materials shown · sell with \`.sell <material> <amount>\` or \`.sellall\``,
-    files: [new AttachmentBuilder(card, { name: 'inventory-card.png' })],
+    content: inventoryHeader(shown, total),
+    files: [file],
     components: buildInventoryComponents(user, showAll, ownerId)
   };
 }
@@ -1206,7 +1222,16 @@ async function handleInventoryButton(interaction) {
   if (!(await handleInvcOwner(interaction, ownerId))) return true;
   const showAll = parts[2] === '1';
   const u = eco.get(ownerId);
-  await interaction.update(inventoryPayload(u, showAll, ownerId));
+  const payload = inventoryPayload(u, showAll, ownerId);
+  // Single clean edit: the old attachment(s) are explicitly cleared with
+  // attachments: [], and the fresh unique-named PNG replaces the image in place.
+  await interaction.update({
+    content: payload.content,
+    embeds: [],
+    files: payload.files,
+    attachments: [],
+    components: payload.components
+  });
   return true;
 }
 
@@ -1642,5 +1667,5 @@ commands.ask = async (msg, args) => {
 
 module.exports = {
   commands, replies, SHOP_CATEGORIES, handleShopSelect, handleShopButton,
-  handleInventoryButton, handleInventorySelect, buildInventoryComponents, inventoryPayload
+  handleInventoryButton, handleInventorySelect, buildInventoryComponents, inventoryPayload, inventoryHeader
 };

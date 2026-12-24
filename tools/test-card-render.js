@@ -151,12 +151,13 @@ ok('every farm name maps to its hand-drawn icon', () => {
 });
 
 ok('renders valid PNGs for a full account', () => {
-  for (const [label, fn, width] of [['inventory', cards.renderInventoryCard, 1232], ['properties', cards.renderPropertiesCard, 964]]) {
+  for (const [label, fn, width] of [['inventory', cards.renderInventoryCard, 1072], ['properties', cards.renderPropertiesCard, 964]]) {
     const buf = fn(fullUser, { now: NOW });
     assert.ok(Buffer.isBuffer(buf) && buf.length > 20000, label + ' too small');
     assert.ok(buf.subarray(0, 8).equals(PNG_SIG), label + ' bad PNG signature');
     const img = decodePNG(buf);
     assert.strictEqual(img.width, width, label + ' width');
+    if (label === 'inventory') assert.ok(img.width >= 1000 && img.width <= 1100, 'inventory card stays in the safe 1000-1100px range');
     assert.ok(img.height > 500 && img.height < 2400, label + ' height ' + img.height);
   }
 });
@@ -165,7 +166,7 @@ ok('renders side-by-side PNG wider than one card', () => {
   const buf = cards.renderCardsSideBySide(fullUser, { now: NOW });
   assert.ok(buf.subarray(0, 8).equals(PNG_SIG));
   const img = decodePNG(buf);
-  assert.strictEqual(img.width, 1232 + 964);
+  assert.strictEqual(img.width, 1072 + 964);
   assert.ok(img.height > 500);
 });
 
@@ -174,7 +175,7 @@ ok('materials hide x0 by default and Show All brings them back', () => {
   const hidden = decodePNG(cards.renderInventoryCard(u, { now: NOW }));
   const shown = decodePNG(cards.renderInventoryCard(u, { now: NOW, showAll: true }));
   assert.ok(shown.height > hidden.height, `showAll should add empty rows (${shown.height} vs ${hidden.height})`);
-  assert.strictEqual(shown.width, 1232);
+  assert.strictEqual(shown.width, 1072);
   const none = decodePNG(cards.renderInventoryCard({ inventory: baseInv() }, { now: NOW }));
   assert.ok(none.height < hidden.height, 'zero-material inventory should be short');
 });
