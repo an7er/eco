@@ -420,11 +420,11 @@
             <div id="minefishStatus" class="muted">Loading…</div>
           </div>
           <div class="card">
-            <div class="card-h"><h2>⏱️ Set a cooldown</h2><span class="hint">Applies to any cooldown key (mine, fish, rob:123, …). Duration accepts minutes (5) or seconds (30s). "Clear all" wipes every cooldown of the chosen user.</span></div>
+            <div class="card-h"><h2>⏱️ Set a cooldown</h2><span class="hint">Applies to any cooldown key (mine, fish, rob:123, …). Duration is 2s–1m (e.g. 30s or 1m). "Clear all" wipes every cooldown of the chosen user.</span></div>
             <div class="row" style="align-items:end">
               <div class="field" style="width:220px"><label>Discord user ID</label><input id="cdUser" type="text" placeholder="user ID"></div>
               <div class="field" style="width:200px"><label>Cooldown key (e.g. mine, fish, rob:123)</label><input id="cdKey" type="text" placeholder="mine"></div>
-              <div class="field" style="width:110px"><label>Duration (5 or 30s)</label><input id="cdMin" type="text" placeholder="5 or 30s" value="5"></div>
+              <div class="field" style="width:110px"><label>Duration (2s–1m)</label><input id="cdMin" type="text" placeholder="5 or 30s" value="5"></div>
               <button class="btn primary sm" id="cdApply">Set cooldown</button>
               <button class="btn grey sm" id="cdClear">Clear all cooldowns</button>
             </div>
@@ -892,7 +892,8 @@ async function setCdApply() {
     if (/^\d+$/.test(raw)) minutes = Number(raw);
     else if (/^(\d+(?:\.\d+)?)s$/.test(raw)) minutes = Number(RegExp.$1) / 60;
     else return toast('Enter minutes (e.g. 5) or seconds (e.g. 30s).', 'err');
-    if (!Number.isFinite(minutes) || minutes < 1 / 60) return toast('Enter a duration of at least 1 second.', 'err');
+    if (!Number.isFinite(minutes) || minutes < 2 / 60) return toast('Enter a duration of at least 2 seconds.', 'err');
+    if (Math.round(minutes * 60000) < 2000 || Math.round(minutes * 60000) > 60000) return toast('Duration must be between 2 seconds and 1 minute.', 'err');
     await api('/api/admin/player', { method: 'POST', body: JSON.stringify({ action: 'setcooldown', userId, key: $('cdKey').value.trim(), minutes }) });
     toast('Cooldown set');
     loadPlayers(); loadOverview();

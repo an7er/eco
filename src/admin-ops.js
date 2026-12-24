@@ -454,11 +454,11 @@ function applyPlayerAction(userId, action, body = {}, admin = 'panel') {
     case 'setcooldown': {
       const key = String(body.key || '').trim();
       if (!key) return { ok: false, error: 'Cooldown key is required.' };
-      // Accepts minutes (5) or seconds (0.5 for 30s).
+      // Accepts minutes (5) or seconds (0.5 for 30s); clamped to 2s..1min.
       let mins = Number(body.minutes);
-      if (!Number.isFinite(mins) || mins < 1 / 60) return { ok: false, error: 'Enter a duration of at least 1 second.' };
+      if (!Number.isFinite(mins) || mins < 1 / 60) return { ok: false, error: 'Enter a duration of at least 2 seconds.' };
       const totalMs = Math.round(mins * 60000);
-      if (totalMs < 1000) return { ok: false, error: 'Enter a duration of at least 1 second.' };
+      if (totalMs < 2000 || totalMs > 60000) return { ok: false, error: 'Duration must be between 2 seconds and 1 minute.' };
       const u = eco.get(id);
       u.cooldowns[key] = Date.now() + totalMs;
       eco.save(u);
