@@ -331,6 +331,10 @@
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4.2 13.6h6.3L9.8 22l9-11.8h-6.4L13 2z"/></svg>
           <span>Events</span>
         </button>
+        <button data-tab="minefish" title="Mine & Fish">
+          <svg viewBox="0 0 24 24" width="18" height="18" style="fill:currentColor"><circle cx="12" cy="12" r="9" stroke-width="1.8"/><path d="M12 2v20M2 12h20" stroke-width="1.8"/></svg>
+          <span>Mine & Fish</span>
+        </button>
         <button data-tab="treasury" title="Treasury">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg>
           <span>Treasury</span>
@@ -406,6 +410,24 @@
           <div class="card">
             <div class="card-h"><h2>🎛️ Event controls</h2><span class="hint">On forces it on · Off forces it off · Auto follows the weekly schedule</span></div>
             <div id="eventsStatus" class="muted">Loading…</div>
+          </div>
+        </section>
+
+        <!-- ============ Mine & Fish ============ -->
+        <section id="tab-minefish">
+          <div class="card">
+            <div class="card-h"><h2>⛏️🎣 Mine &amp; Fish events</h2><span class="hint">On forces it on · Off forces it off · Auto follows the weekly schedule (Thu &amp; Sat)</span></div>
+            <div id="minefishStatus" class="muted">Loading…</div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>⏱️ Set a cooldown</h2><span class="hint">Applies to any cooldown key (mine, fish, rob:123, …). "Clear all" wipes every cooldown of the chosen user.</span></div>
+            <div class="row" style="align-items:end">
+              <div class="field" style="width:220px"><label>Discord user ID</label><input id="cdUser" type="text" placeholder="user ID"></div>
+              <div class="field" style="width:200px"><label>Cooldown key (e.g. mine, fish, rob:123)</label><input id="cdKey" type="text" placeholder="mine"></div>
+              <div class="field" style="width:110px"><label>Minutes</label><input id="cdMin" type="number" min="1" value="5"></div>
+              <button class="btn primary sm" id="cdApply">Set cooldown</button>
+              <button class="btn grey sm" id="cdClear">Clear all cooldowns</button>
+            </div>
           </div>
         </section>
 
@@ -706,6 +728,7 @@ function playerCell(name, id, size = 28) {
 const TITLES = {
   overview: ['Overview', 'Server economy at a glance'],
   events: ['Events', 'Start, stop or schedule boosts'],
+  minefish: ['Mine & Fish', 'Mining & fishing event controls + cooldowns'],
   treasury: ['Treasury', 'Casino bankroll, player banks and money controls'],
   economy: ['Economy', 'Reward settings, sell prices and shop prices'],
   players: ['Players', 'Look up and fully edit any player account'],
@@ -722,6 +745,7 @@ function switchTab(name) {
   $('pageSub').textContent = t[1];
   if (name === 'overview') loadOverview();
   if (name === 'events') loadEvents();
+  if (name === 'minefish') loadMineFish();
   if (name === 'treasury') loadTreasury();
   if (name === 'economy') loadEconomy();
   if (name === 'players') loadPlayers();
@@ -823,6 +847,63 @@ async function setEvent(kind, mode) {
     loadOverview();
   } catch (e) { toast(e.message, 'err'); }
 }
+// ---------- Mine & Fish page ----------
+async function loadMineFish() {
+  try {
+    const s = await api('/api/admin/events');
+    const box = $('minefishStatus');
+    box.classList.remove('muted');
+    const cards = ['mining', 'fishing'].map(k => {
+      const info = s[k];
+      if (!info) return '';
+      const sel = info.mode === 'forced-on' ? 'on' : info.mode === 'forced-off' ? 'off' : 'auto';
+      const btn = (mode, label, cls) => `<button class="${cls}${sel === mode ? ' sel' : ''}" data-mfk="${k}" data-mode="${mode}">${label}</button>`;
+      return `<div class="evcard ${info.active ? 'on' : ''}">
+        <div class="evhead">
+          <span class="evicon">${info.emoji || '🎉'}</span>
+          <div class="evtitle"><div class="evname">${esc(info.label)}</div><div class="evstate">${esc(modeLabel(info))}</div></div>
+          <span class="badge ${info.active ? 'on' : 'off'}">${info.active ? 'ON' : 'OFF'}</span>
+        </div>
+        <p class="evdesc">${esc((EVENT_META[k] || {}).desc || '')}</p>
+        <div class="seg">${btn('on', 'On', 'b-on')}${btn('off', 'Off', 'b-off')}${btn('auto', 'Auto', 'b-auto')}</div>
+      </div>`;
+    }).join('');
+    box.innerHTML = cards;
+    box.querySelectorAll('[data-mfk]').forEach(b => { b.onclick = () => setMineFishEvent(b.dataset.mfk, b.dataset.mode); });
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function setMineFishEvent(kind, mode) {
+  try {
+    const res = await api('/api/admin/events', {
+      method: 'POST',
+      body: JSON.stringify({ kind, mode, minutes: Number($('evMinutes').value) || 0, multiplier: Number($('evMult').value) || 2 })
+    });
+    loadMineFish();
+    toast(`${kind} event → ${mode}`);
+    loadOverview();
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function setCdApply() {
+  try {
+    const userId = $('cdUser').value.trim();
+    if (!userId) return toast('Enter a user ID.', 'err');
+    await api('/api/admin/player', { method: 'POST', body: JSON.stringify({ action: 'setcooldown', userId, key: $('cdKey').value.trim(), minutes: Number($('cdMin').value) || 1 }) });
+    toast('Cooldown set');
+    loadPlayers(); loadOverview();
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function clearCdAll() {
+  try {
+    const userId = $('cdUser').value.trim();
+    if (!userId) return toast('Enter a user ID.', 'err');
+    await api('/api/admin/player', { method: 'POST', body: JSON.stringify({ action: 'resetcooldowns', userId }) });
+    toast('All cooldowns cleared for ' + userId);
+    loadPlayers(); loadOverview();
+  } catch (e) { toast(e.message, 'err'); }
+}
+$('cdApply').onclick = setCdApply;
+$('cdClear').onclick = clearCdAll;
+
 // ---------- Treasury ----------
 async function loadTreasury() {
   try {

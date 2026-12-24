@@ -451,6 +451,17 @@ function applyPlayerAction(userId, action, body = {}, admin = 'panel') {
       const u = eco.get(id); u.cooldowns = {}; eco.save(u);
       result = { ok: true, message: 'Cooldowns cleared.' }; logDetail(''); break;
     }
+    case 'setcooldown': {
+      const key = String(body.key || '').trim();
+      if (!key) return { ok: false, error: 'Cooldown key is required.' };
+      const mins = Math.floor(Number(body.minutes || 0));
+      if (!Number.isFinite(mins) || mins < 1) return { ok: false, error: 'Minutes must be at least 1.' };
+      const u = eco.get(id);
+      u.cooldowns[key] = Date.now() + mins * 60000;
+      eco.save(u);
+      result = { ok: true, message: `Cooldown "${key}" set for ${mins} minute(s).` }; logDetail(`key=${key} mins=${mins}`);
+      break;
+    }
     case 'resetstats': {
       const u = eco.get(id); u.stats = FRESH_STATS(); eco.save(u);
       result = { ok: true, message: 'Stats reset.' }; logDetail(''); break;
