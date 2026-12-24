@@ -513,6 +513,9 @@ function startPanel(client) {
     if (action === 'give') action = 'givecash';
     if (action === 'take') action = 'takecash';
     if (action === 'resetcooldown') action = 'resetcooldowns';
+    // Tolerate "cashgive" / "banktake" style names (part-first ordering).
+    const moneyAlias = /^(cash|bank)(give|take|set)$/.exec(action);
+    if (moneyAlias) action = moneyAlias[2] + moneyAlias[1];
     const result = adminOps.applyPlayerAction(userId, action, { ...body, amount: body.amount ?? body.value }, 'panel');
     if (!result.ok) return res.status(400).json({ error: result.error || 'Action failed.' });
     res.json(result);

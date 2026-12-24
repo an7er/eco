@@ -1234,8 +1234,13 @@ function bindEditor(p) {
   ed.querySelectorAll('[data-money]').forEach(btn => {
     btn.onclick = () => {
       const [part, mode] = btn.dataset.money.split(':');
-      if ($('peAmount').value === '') return toast('Enter an amount first.', 'err');
-      post(part + mode, { amount: Number($('peAmount').value) });
+      const raw = $('peAmount').value;
+      if (raw === '') return toast('Enter an amount first.', 'err');
+      const amount = Number(raw);
+      if (!Number.isFinite(amount) || amount < 0) return toast('Enter a valid amount (0 or more).', 'err');
+      if (mode !== 'set' && amount <= 0) return toast('Amount must be positive.', 'err');
+      // Server actions are givecash / takecash / setcash / givebank / takebank / setbank.
+      post(mode + part, { amount });
     };
   });
   $('peRefresh').onclick = () => openPlayer(p.id, true);

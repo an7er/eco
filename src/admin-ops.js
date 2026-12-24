@@ -127,7 +127,10 @@ function walletOp(userId, part, mode, amountRaw) {
   if (mode !== 'set' && part === 'bank' && delta < 0 && u.bank < -delta) {
     return { ok: false, error: `Player only has ${u.bank}$ in the bank.` };
   }
-  if (delta === 0) return { ok: true, cash: u.cash, bank: u.bank, changed: 0 };
+  const label = part === 'bank' ? 'Bank' : 'Cash';
+  if (delta === 0) {
+    return { ok: true, cash: u.cash, bank: u.bank, changed: 0, message: `${label} is already ${current}$ — nothing to change.` };
+  }
   if (delta > 0) {
     if (part === 'cash') {
       eco.mint(userId, delta, 'admin', `panel ${mode} cash`);
@@ -153,7 +156,13 @@ function walletOp(userId, part, mode, amountRaw) {
   }
   syncGrowMirror(userId);
   const fresh = eco.get(userId);
-  return { ok: true, cash: fresh.cash, bank: fresh.bank, changed: delta };
+  const moved = Math.abs(delta);
+  const message = mode === 'set'
+    ? `${label} set to ${amount}$ (was ${current}$).`
+    : mode === 'give'
+      ? `Gave ${moved}$ to ${label.toLowerCase()} (${part === 'bank' ? fresh.bank : fresh.cash}$ now).`
+      : `Took ${moved}$ from ${label.toLowerCase()} (${part === 'bank' ? fresh.bank : fresh.cash}$ left).`;
+  return { ok: true, cash: fresh.cash, bank: fresh.bank, changed: delta, message };
 }
 
 function parseItemToken(token) {
