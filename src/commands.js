@@ -10,6 +10,7 @@ const runtime = require('./runtime');
 const fair = require('./fair');
 const income = require('./income');
 const profileCard = require('./profile-card');
+const cardRender = require('./card-render');
 const {
   randInt, money, mentionedId, isAdmin, baseEmbed, bar, fmtDuration, clamp
 } = require('./utils');
@@ -76,7 +77,7 @@ const commands = {};
 
 commands.help = async (msg) => {
   const e = baseEmbed('📖 Economy Bot Commands',
-    `**Core:** \`.balance\`/\`.bal\` [@user] (text + banner) \`.profile\` [@user] (rendered card) \`.daily\` \`.work\` \`.donate @user amt\` \`.leaderboard\`/\`.lb\` \`.stats\` \`.history\`\n` +
+    `**Core:** \`.balance\`/\`.bal\` [@user] (text + banner) \`.profile\` [@user] (rendered card) \`.inventory\` \`.properties\` (rendered cards) \`.daily\` \`.work\` \`.donate @user amt\` \`.leaderboard\`/\`.lb\` \`.stats\` \`.history\`\n` +
     `**Earn:** \`.beg\` \`.fish\` \`.mine\` \`.crime\` \`.rob @user\` \`.bankrob @user\` \`.quest\` \`.streak flag|box\` \`.voice\`\n` +
     `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` (100$+) \`.dice amt\` \`.slots amt\` \`.roulette red|black|num amt\` \`.pray gamble|dice|slots|coinflip\` (+15% win chance 15 min) \`.duel @user amt\` \`.lottery buy\`\n` +
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.treasury\`\n` +
@@ -1019,6 +1020,22 @@ commands.buyprop = commands.buyproperty;
 commands.properties = async (msg) => {
   const u = eco.get(msg.author.id);
   const ov = income.overview(u);
+  let card = null;
+  try {
+    card = cardRender.renderPropertiesCard(u);
+  } catch (e) {
+    console.error('properties card render failed:', e.message);
+  }
+  if (card) {
+    const embed = new EmbedBuilder()
+      .setTitle('🏠 Your Properties & Assets')
+      .setColor(0x5865f2)
+      .setImage('attachment://properties-card.png')
+      .setFooter({ text: `Hourly: ${money(ov.hourly)} · Ready to collect: ${money(ov.ready)} · upgrade/sell costs in .income` })
+      .setTimestamp();
+    return msg.reply({ embeds: [embed], files: [new AttachmentBuilder(card, { name: 'properties-card.png' })] });
+  }
+  // Text fallback if rendering ever fails.
   const list = ov.items.filter(i => i.key === 'property');
   if (!list.length) {
     return replies.embed(msg, baseEmbed('🏠 Your Properties',
@@ -1125,6 +1142,26 @@ commands.sellpassive = async (msg, args = []) => {
 
 commands.inventory = async (msg) => {
   const u = eco.get(msg.author.id);
+  let card = null;
+  try {
+    card = cardRender.renderInventoryCard(u);
+  } catch (e) {
+    console.error('inventory card render failed:', e.message);
+  }
+  if (card) {
+    const eqLabel = (kind, list) => {
+      const hit = (list || []).find(x => x.id === u.gear[kind]);
+      return hit ? `${hit.tier} ${kind}${hit.rented ? ' (rent)' : hit.power ? ` +${hit.power}` : ''}` : 'none';
+    };
+    const embed = new EmbedBuilder()
+      .setTitle('🎒 Inventory')
+      .setColor(0x5865f2)
+      .setImage('attachment://inventory-card.png')
+      .setFooter({ text: `Equipped: ${eqLabel('axe', u.inventory.axes)} · ${eqLabel('rod', u.inventory.rods)} · sell with .sell <material> or .sellall` })
+      .setTimestamp();
+    return msg.reply({ embeds: [embed], files: [new AttachmentBuilder(card, { name: 'inventory-card.png' })] });
+  }
+  // Text fallback if rendering ever fails.
   const m = Object.entries(u.inventory.materials).filter(([, v]) => v > 0)
     .map(([k, v]) => `${k}: ${v}`).join(', ') || 'none';
   const enchNote = it => {

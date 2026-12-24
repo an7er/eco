@@ -569,5 +569,5 @@ function renderProfileBannerPNG() {
 
 module.exports = {
   renderProfileCard, renderProfileBanner, renderProfileBannerPNG,
-  encodePNG, decodePNG, CardCanvas
+  encodePNG, decodePNG, CardCanvas, GLYPHS: G
 };

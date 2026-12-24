@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="ground" cx="0.5" cy="0.35" r="0.7"><stop offset="0" stop-color="#8ed45f"/><stop offset="0.55" stop-color="#57a642"/><stop offset="1" stop-color="#2e6f2c"/></radialGradient>
+    <linearGradient id="barn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d95a4a"/><stop offset="0.5" stop-color="#b33a30"/><stop offset="1" stop-color="#7e241f"/></linearGradient>
+    <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a4636"/><stop offset="1" stop-color="#442018"/></linearGradient>
+    <linearGradient id="door" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdf3e0"/><stop offset="1" stop-color="#d7c3a0"/></linearGradient>
+    <linearGradient id="silo" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f4f7f9"/><stop offset="0.45" stop-color="#c3cdd4"/><stop offset="1" stop-color="#7f8c95"/></linearGradient>
+    <linearGradient id="siloDome" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9fb0bd"/><stop offset="0.5" stop-color="#5e7283"/><stop offset="1" stop-color="#3e4f5e"/></linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3e6d2"/><stop offset="1" stop-color="#c9b18f"/></linearGradient>
+  </defs>
+  <ellipse cx="128" cy="206" rx="106" ry="20" fill="#000" opacity="0.3"/>
+  <path d="M18 188 Q30 142 128 140 Q226 142 238 188 Q222 208 128 208 Q34 208 18 188 Z" fill="url(#ground)" stroke="#234f22" stroke-width="3"/>
+  <path d="M32 184 Q64 172 104 172 M152 174 Q192 170 224 184" stroke="#a5e778" stroke-width="4" fill="none" opacity="0.45" stroke-linecap="round"/>
+  <g>
+    <rect x="198" y="66" width="36" height="124" rx="4" fill="url(#silo)" stroke="#33414c" stroke-width="2.6"/>
+    <path d="M198 66 Q216 38 234 66 Z" fill="url(#siloDome)" stroke="#33414c" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M198 86 H234 M198 108 H234 M198 130 H234 M198 152 H234" stroke="#6b7a85" stroke-width="3" opacity="0.7"/>
+    <rect x="212" y="52" width="7" height="10" rx="3" fill="#8f9da8" stroke="#33414c" stroke-width="2"/>
+    <path d="M204 70 V182" stroke="#fff" stroke-width="4" opacity="0.5" stroke-linecap="round"/>
+  </g>
+  <rect x="82" y="108" width="118" height="84" fill="url(#barn)" stroke="#401410" stroke-width="3"/>
+  <path d="M96 112 V190 M110 112 V190 M138 112 V190 M158 112 V190 M172 112 V190 M186 112 V190" stroke="#7a211c" stroke-width="2" opacity="0.55"/>
+  <path d="M70 112 L92 78 L128 58 L164 78 L186 112 Z" fill="url(#roof)" stroke="#2c120c" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M78 108 L128 64 L178 108" fill="none" stroke="#b9795c" stroke-width="4" opacity="0.55" stroke-linejoin="round"/>
+  <path d="M92 78 L128 58 L164 78" fill="none" stroke="#f0c9a8" stroke-width="5" opacity="0.8" stroke-linejoin="round"/>
+  <rect x="114" y="86" width="28" height="26" rx="3" fill="#3a1a12" stroke="#f0e2cc" stroke-width="3.5"/>
+  <path d="M118 106 q4 -10 8 -14 M128 108 q0 -10 2 -16 M136 106 q-3 -9 -6 -13" stroke="#f4c552" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M82 112 H200" stroke="#f0e2cc" stroke-width="4" opacity="0.9"/>
+  <g fill="#2b1712" stroke="#f0e2cc" stroke-width="3">
+    <rect x="92" y="128" width="20" height="22" rx="2"/>
+    <rect x="170" y="128" width="20" height="22" rx="2"/>
+  </g>
+  <path d="M102 129 V149 M92 139 H112 M180 129 V149 M170 139 H190" stroke="#f0e2cc" stroke-width="2.2"/>
+  <rect x="112" y="128" width="58" height="64" rx="2" fill="url(#door)" stroke="#f7ecd8" stroke-width="5"/>
+  <path d="M141 130 V190 M114 130 L168 190 M168 130 L114 190" stroke="#b89a6c" stroke-width="4"/>
+  <path d="M112 130 V190 M170 130 V190 M112 130 L170 130" stroke="#f7ecd8" stroke-width="5" stroke-linecap="round"/>
+  <g stroke="#4a2c12" stroke-width="2.2">
+    <g fill="url(#wood)">
+      <rect x="26" y="164" width="11" height="36" rx="3"/><rect x="60" y="168" width="11" height="36" rx="3"/>
+    </g>
+    <rect x="26" y="172" width="52" height="8" rx="4" transform="rotate(4 26 172)" fill="url(#wood)"/>
+    <rect x="26" y="186" width="52" height="8" rx="4" transform="rotate(4 26 186)" fill="url(#wood)"/>
+  </g>
+  <g transform="translate(54,172)">
+    <ellipse cx="4" cy="20" rx="26" ry="6" fill="#000" opacity="0.28"/>
+    <g stroke="#3c3a36" stroke-width="4.5" stroke-linecap="round"><path d="M-12 8 V18 M-2 10 V19 M10 10 V19 M20 8 V18"/></g>
+    <g fill="#f7f4ee" stroke="#6d6a63" stroke-width="2.2">
+      <circle cx="-14" cy="0" r="11"/><circle cx="0" cy="-5" r="13"/><circle cx="14" cy="-2" r="12"/><circle cx="4" cy="5" r="12"/><circle cx="-8" cy="6" r="10"/><circle cx="16" cy="5" r="9"/>
+    </g>
+    <g><ellipse cx="26" cy="-2" rx="9" ry="8" fill="#4a4640" stroke="#26231f" stroke-width="2"/><ellipse cx="32" cy="-7" rx="4" ry="3.6" fill="#4a4640" stroke="#26231f" stroke-width="1.8"/><circle cx="30" cy="-2" r="2.4" fill="#1c1a17"/><path d="M37 -3 q3 2 1 5" stroke="#26231f" stroke-width="1.8" fill="none" stroke-linecap="round"/></g>
+    <g fill="#fff" opacity="0.75"><circle cx="-10" cy="-5" r="3.4"/><circle cx="3" cy="-11" r="3.8"/><circle cx="11" cy="-7" r="3"/></g>
+  </g>
+  <g fill="#3f8f3a"><path d="M204 198 q4 -11 9 -2 q3 -8 7 1 q-8 5 -16 1z"/><path d="M92 200 q4 -10 8 -2 q3 -7 6 1 q-7 4 -14 1z"/></g>
+</svg>
