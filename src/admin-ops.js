@@ -165,6 +165,38 @@ function walletOp(userId, part, mode, amountRaw) {
   return { ok: true, cash: fresh.cash, bank: fresh.bank, changed: delta, message };
 }
 
+// Set the player's net worth (cash + bank + asset resale) via the wallet.
+// The asset part (property/passive resale) is fixed, so only cash + bank are
+// moved: the target wallet is `target - assetWorth`.
+function setNetWorthOp(userId, amountRaw, mode = 'set') {
+  const amount = Math.floor(Number(amountRaw));
+  if (!Number.isFinite(amount) || amount < 0) return { ok: false, error: 'Amount must be 0 or more.' };
+  if (mode !== 'set' && amount <= 0) return { ok: false, error: 'Amount must be positive.' };
+  const u = eco.get(userId);
+  const current = eco.netWorth(u);
+  let target;
+  if (mode === 'set') target = amount;
+  else if (mode === 'give') target = current + amount;
+  else target = current - amount;
+  if (target < 0) return { ok: false, error: 'Net worth cannot go below the asset value.' };
+  const base = current - u.cash - u.bank;
+  const walletTarget = target - base;
+  if (walletTarget < 0) return { ok: false, error: `Net worth cannot go below the asset value (${target} < ${base}).` };
+  if (walletTarget === u.cash + u.bank) {
+    return { ok: true, cash: u.cash, bank: u.bank, changed: 0, message: `Net worth unchanged (${target}$).` };
+  }
+  let result;
+  if (walletTarget >= u.bank) {
+    result = walletOp(userId, 'cash', 'set', walletTarget - u.bank);
+  } else {
+    result = walletOp(userId, 'bank', 'set', walletTarget);
+    if (result.ok) result = walletOp(userId, 'cash', 'set', 0);
+  }
+  if (!result.ok) return result;
+  result.message = `Net worth set to ${target}$ (cash ${result.cash}$, bank ${result.bank}$).`;
+  return result;
+}
+
 function parseItemToken(token) {
   const raw = String(token || '');
   const idx = raw.indexOf(':');
@@ -411,6 +443,9 @@ function applyPlayerAction(userId, action, body = {}, admin = 'panel') {
     case 'givebank': result = walletOp(id, 'bank', 'give', body.amount); logDetail(`amount=${Math.floor(Number(body.amount) || 0)}`); break;
     case 'takebank': result = walletOp(id, 'bank', 'take', body.amount); logDetail(`amount=${Math.floor(Number(body.amount) || 0)}`); break;
     case 'setbank': result = walletOp(id, 'bank', 'set', body.amount); logDetail(`amount=${Math.floor(Number(body.amount) || 0)}`); break;
+    case 'setworth': result = setNetWorthOp(id, body.amount, 'set'); logDetail(`amount=${Math.floor(Number(body.amount) || 0)}`); break;
+    case 'giveworth': result = setNetWorthOp(id, body.amount, 'give'); logDetail(`amount=${Math.floor(Number(body.amount) || 0)}`); break;
+    case 'takeworth': result = setNetWorthOp(id, body.amount, 'take'); logDetail(`amount=${Math.floor(Number(body.amount) || 0)}`); break;
     case 'reset': db.resetUser(id); result = { ok: true, message: 'Player fully reset to a fresh account.' }; logDetail('full reset'); break;
     case 'resetcooldowns': {
       const u = eco.get(id); u.cooldowns = {}; eco.save(u);
