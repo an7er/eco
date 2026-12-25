@@ -159,10 +159,13 @@ commands.hideout = async (msg) => {
 };
 commands.card = commands.hideout;
 
-// ---------- Basement view (`.hood`) ----------
-// Posts the basement card + a snapshot dashboard. Nothing refreshes on its own:
-// the message carries a 🔄 Refresh button — pressing it rebuilds the snapshot
-// from the game database (plant timers, heat, fronts, routes, orders, wallet).
+// ---------- Basement live dashboard (`.hood`) ----------
+// The basement message auto-refreshes every few seconds so progress bars and
+// countdowns visibly move on their own. Buttons/selects still work as before.
+const HOOD_TICK_MS = 5000;
+const HOOD_TICK_TTL_MS = 30 * 60 * 1000;
+const hoodTickers = new Map();
+
 function fmtTick(ms) {
   const s = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
@@ -180,17 +183,61 @@ function liveProfile(userId) {
   return p;
 }
 
-function hoodPayload(p, name, ownerId, now) {
-  const ticks = plotTicks(p, now);
+// Filled cells grow with elapsed time; a clock-driven runner marker shifts on
+// every tick so the bar visibly moves even while the percentage ticks slowly.
+function liveBar(frac, now, width = 12) {
+  const w = clamp(Math.round(width), 6, 20);
+  const f = clamp(Number(frac) || 0, 0, 1);
+  if (f >= 1) return '▰'.repeat(w);
+  const filled = Math.round(f * w);
+  const runner = Math.floor(((now / 850) % 1) * w);
+  let out = '';
+  for (let i = 0; i < w; i++) out += i === runner ? '◆' : (i < filled ? '▰' : '░');
+  return out;
+}
+
+function hoodCounts(p, now) {
+  const states = plotTicks(p, now).plotStates;
   const counts = { growing: 0, ready: 0, empty: 0 };
-  for (const s of ticks.plotStates) counts[s] = (counts[s] || 0) + 1;
+  for (const s of states) counts[s] = (counts[s] || 0) + 1;
+  return counts;
+}
+
+function hoodComponents(ownerId, counts) {
+  const hb = (id, label, emoji, style, disabled) => new ButtonBuilder()
+    .setCustomId(id)
+    .setLabel(label)
+    .setEmoji(emoji)
+    .setStyle(style || ButtonStyle.Secondary)
+    .setDisabled(!!disabled);
+  const row = new ActionRowBuilder().addComponents([
+    hb(`hood_refresh:${ownerId}`, 'Refresh', '🔄', ButtonStyle.Secondary),
+    hb(`hood_btn:${ownerId}:plant`, 'Plant', '🌱', ButtonStyle.Primary, counts.empty === 0),
+    hb(`hood_btn:${ownerId}:harvest`, 'Harvest', '🌾', ButtonStyle.Primary, counts.ready === 0),
+    hb(`hood_btn:${ownerId}:serveorders`, 'Serve Orders', '🧾'),
+    hb(`hood_btn:${ownerId}:quicksell`, 'Quick Sell', '💰')
+  ]);
+  const row2 = new ActionRowBuilder().addComponents([
+    hb(`hood_btn:${ownerId}:couriers`, 'Couriers', '🚚'),
+    hb(`hood_btn:${ownerId}:fronts`, 'Fronts', '🏪'),
+    hb(`hood_btn:${ownerId}:crew`, 'Crew', '👥'),
+    hb(`hood_btn:${ownerId}:cosmetics`, 'Cosmetics & Pass', '✨'),
+    hb(`hood_btn:${ownerId}:guide`, 'Guide', '📖')
+  ]);
+  return [row, row2];
+}
+
+function hoodEmbed(p, name, ownerId, now) {
+  const counts = hoodCounts(p, now);
+  const plots = G.getPlots(p.id);
+  const maxPlots = G.maxPlots(p);
   const stock = S.getStock(p.id);
   const stockEntries = Object.entries(stock).filter(([, q]) => q > 0);
   const stockQty = stockEntries.reduce((a, [, q]) => a + q, 0);
   const stockValue = G.stockValue(p.id);
   const stockLine = stockEntries.length
     ? stockEntries.slice(0, 6).map(([pid, q]) => { const pr = G.productById(pid); return `${pr ? pr.emoji + ' ' + pr.name : pid} ×${q}`; }).join(' · ') + (stockEntries.length > 6 ? ` · +${stockEntries.length - 6} more` : '')
-    : 'empty — `.harvest` ready plants, then `.sellstock`';
+    : 'empty — click **🌱 Plant**, then harvest & sell';
 
   const ownedFronts = C.FRONTS.map(f => ({ f, entry: G.frontEntry(p, f) })).filter(x => x.entry);
   let frontIncome = 0;
@@ -206,12 +253,14 @@ function hoodPayload(p, name, ownerId, now) {
   const routeLines = routes.length ? routes.map(d => {
     const r = G.routeById(d.routeId);
     const left = d.endsAt - now;
+    const total = Math.max(1, d.endsAt - (d.startedAt || (d.endsAt - (r ? r.minutes * 60000 : 600000))));
+    const frac = clamp((total - Math.max(0, left)) / total, 0, 1);
     const label = r ? r.name : d.routeId;
     const pay = r ? `${money(r.coins)} + ${r.xp} XP` : '';
     return left <= 0
-      ? `✅ **${label}** — READY · ${pay} · \`.deliveries\``
-      : `⏳ **${label}** — **${fmtTick(left)}** left · ${pay}`;
-  }) : ['none running — `.dispatch riverside` (free, 10m, 350$ + 40 XP)'];
+      ? `✅ **${label}** — \`${'▰'.repeat(12)}\` **ARRIVED** · ${pay} · claim below`
+      : `🚚 **${label}** · \`${liveBar(frac, now)}\` **${Math.floor(frac * 100)}%** · ⏳ **${fmtTick(left)}** · ${pay}`;
+  }) : ['⬜ No couriers on the road — click **🚚 Couriers** to dispatch'];
 
   let orderRows = [];
   try { orderRows = S.db.prepare('SELECT * FROM grow_orders WHERE profile_id = ? ORDER BY id').all(p.id); } catch (e) { orderRows = []; }
@@ -219,7 +268,7 @@ function hoodPayload(p, name, ownerId, now) {
     const pr = G.productById(o.product_id);
     const have = stock[o.product_id] || 0;
     const left = o.expires_at - now;
-    return `**${i + 1}.** ${o.customer} wants ${pr ? pr.emoji + ' ' + pr.name : o.product_id} ×${o.qty} at **×${o.mult}** — **${left > 0 ? fmtTick(left) + ' left' : 'expired'}** · you have ${have}${have >= o.qty && left > 0 ? ` · \`.serve ${i + 1}\`` : ''}`;
+    return `**${i + 1}.** ${o.customer} wants ${pr ? pr.emoji + ' ' + pr.name : o.product_id} ×${o.qty} at **×${o.mult}** — **${left > 0 ? fmtTick(left) + ' left' : 'expired'}** · have ${have}${have >= o.qty && left > 0 ? ` · \`.serve ${i + 1}\`` : ''}`;
   });
   if (!orderLines.length) orderLines.push('no buyers yet — `.orders`');
 
@@ -229,94 +278,116 @@ function hoodPayload(p, name, ownerId, now) {
       const ab = C.CREW_ABILITIES[c.ability] || { emoji: '✨' };
       return `${r.emoji} ${c.name} Lv${c.level} ${ab.emoji}`;
     }).join(' · ') + ((p.crew || []).length > 6 ? ` · +${p.crew.length - 6} more` : '')
-    : 'none — `.recruit`';
+    : 'none yet — click **👥 Crew** to recruit';
 
   const heat = p.heat;
   const raid = G.raidChance(p);
+  const status = heat >= 55
+    ? { color: 0xe74c3c, badge: '🔴 RAID RISK', hint: 'cool down before selling/serving!' }
+    : heat >= 35
+      ? { color: 0xf39c12, badge: '🟡 WARM', hint: 'watch the heat' }
+      : { color: 0x2ecc71, badge: '🟢 SAFE', hint: 'raid immunity' };
   const sec = Math.floor(now / 1000);
-  const desc = [
-    `**${name}** · Level ${p.level} (${p.xp}/${G.xpForLevel(p.level)} XP) · Wallet **${money(p.coins)}** (cash + bank) · ${p.coop ? '🤝 CO-OP' : 'SOLO'}`,
-    `🔥 Heat **${heat.toFixed(1)}/100** · raid chance ${raid > 0 ? pct(raid) : '0% (safe under 55)'} · decays 0.65/min · Net worth ${money(G.netWorth(p))}`,
-    '',
-    `🪴 **PLANTS** — ${counts.growing} growing · ${counts.ready} ready · ${counts.empty} empty (${G.getPlots(p.id).length}/${G.maxPlots(p)} plots)`,
-    ...plotTimerLines(p, now),
-    '',
-    `📦 **STOCK** — ${stockQty} items · value ${money(stockValue)}`,
-    stockLine,
-    '',
-    `🏪 **FRONTS** — ${ownedFronts.length}/${C.FRONTS.length} owned · income ${money(frontIncome)}/h`,
-    ...(frontLines.length ? frontLines : ['none yet — `.fronts` (Laundromat unlocks at Lv 5)']),
-    '',
-    `🚚 **COURIERS** — ${routes.length}/${G.maxDeliveries(p)} busy`,
-    ...routeLines,
-    '',
-    '🧾 **ORDERS**',
-    ...orderLines,
-    '',
-    `👥 **CREW** — ${(p.crew || []).length}/${C.MAX_CREW}`,
-    crewLine,
-    '',
-    `🔄 **Snapshot** taken <t:${sec}:t> (<t:${sec}:R>) — press **Refresh** below to update the timers, heat, fronts, routes and orders.`
-  ].join('\n');
 
-  const vm = cardView(p, name, 'SNAPSHOT - PRESS REFRESH TO UPDATE');
-  const e = baseEmbed('🕳️ The Basement', desc, 0xd98a4a);
-  e.setImage('attachment://basement.png');
-  e.setFooter({ text: 'Not auto-refreshing — press 🔄 Refresh to update · .hood opens a new view' });
-  const hb = (id, label, emoji, style, disabled) => new ButtonBuilder()
-    .setCustomId(id)
-    .setLabel(label)
-    .setEmoji(emoji)
-    .setStyle(style || ButtonStyle.Secondary)
-    .setDisabled(!!disabled);
-  const row = new ActionRowBuilder().addComponents([
-    hb(`hood_refresh:${ownerId}`, 'Refresh', '🔄', ButtonStyle.Secondary),
-    hb(`hood_btn:${ownerId}:plant`, 'Plant', '🌱', ButtonStyle.Primary, counts.empty === 0),
-    hb(`hood_btn:${ownerId}:harvest`, 'Harvest', '🌾', ButtonStyle.Primary, counts.ready === 0),
-    hb(`hood_btn:${ownerId}:serveorders`, 'Serve Orders', '🧾'),
-    hb(`hood_btn:${ownerId}:quicksell`, 'Quick Sell', '💰')
-  ]);
-  const row2 = new ActionRowBuilder().addComponents([
-    new ButtonBuilder()
-      .setCustomId(`hood_btn:${ownerId}:couriers`)
-      .setLabel('Couriers')
-      .setEmoji('🚚')
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`hood_btn:${ownerId}:fronts`)
-      .setLabel('Fronts')
-      .setEmoji('🏪')
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`hood_btn:${ownerId}:crew`)
-      .setLabel('Crew')
-      .setEmoji('👥')
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`hood_btn:${ownerId}:cosmetics`)
-      .setLabel('Cosmetics & Pass')
-      .setEmoji('✨')
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId(`hood_btn:${ownerId}:guide`)
-      .setLabel('Guide')
-      .setEmoji('📖')
-      .setStyle(ButtonStyle.Secondary)
-  ]);
-  return { embeds: [e], files: [{ attachment: card.renderBasement(vm), name: 'basement.png' }], components: [row, row2] };
+  const plantLines = [];
+  for (let s = 0; s < maxPlots; s++) {
+    const pl = plots.find(x => x.slot === s);
+    if (!pl) { plantLines.push(`\`${s + 1}\` ⬜ empty`); continue; }
+    const prod = G.productById(pl.product_id);
+    const emoji = prod ? prod.emoji : '🌱';
+    const pname = prod ? prod.name : pl.product_id;
+    const total = Math.max(1, pl.ready_at - pl.planted_at);
+    const elapsed = Math.max(0, Math.min(total, now - pl.planted_at));
+    const left = Math.max(0, pl.ready_at - now);
+    if (left <= 0) plantLines.push(`\`${s + 1}\` ✅ **READY** · ${emoji} ${pname} · ran ${fmtTick(total)} — click **🌾 Harvest**`);
+    else {
+      const frac = clamp(elapsed / total, 0, 1);
+      plantLines.push(`\`${s + 1}\` ${emoji} **${pname}** · \`${liveBar(frac, now)}\` **${Math.floor(frac * 100)}%** · ⏳ **${fmtTick(left)}** left`);
+    }
+  }
+
+  const e = baseEmbed('🕳️ THE BASEMENT · LIVE', 'Live dashboard', status.color);
+  e.setTimestamp(new Date(now));
+  e.setAuthor({ name: `${name} · Lv ${p.level} (${p.xp}/${G.xpForLevel(p.level)} XP) · ${p.coop ? '🤝 CO-OP' : 'SOLO'}` });
+  e.setDescription([
+    `💳 **Wallet** ${money(p.coins)} (cash + bank) · 💎 **Net worth** ${money(G.netWorth(p))}`,
+    `🔥 **Heat** ${heat.toFixed(1)}/100 \`${liveBar(heat / 100, now, 10)}\` ${status.badge} · raid ${raid > 0 ? pct(raid) : '0%'} · -0.65/min · ${status.hint}`,
+    `⚡ Auto-updates every 5s · <t:${sec}:t> (<t:${sec}:R>) · \`.hood stop\` to pause`
+  ].join('\n'));
+  e.addFields(
+    { name: `🪴 PLANTS  ·  ${counts.growing} growing · ${counts.ready} ready · ${counts.empty}/${maxPlots} empty`, value: plantLines.join('\n'), inline: false },
+    { name: `🚚 COURIERS  ·  ${routes.length}/${G.maxDeliveries(p)} busy`, value: routeLines.join('\n'), inline: false },
+    { name: `📦 STOCK  ·  ${stockQty} items · ${money(stockValue)}`, value: stockLine, inline: false },
+    { name: `🏪 FRONTS  ·  ${ownedFronts.length}/${C.FRONTS.length} owned · ${money(frontIncome)}/h`, value: frontLines.length ? frontLines.join('\n') : 'none yet — `.fronts` (Laundromat unlocks at Lv 5)', inline: false },
+    { name: '🧾 ORDERS', value: orderLines.join('\n'), inline: true },
+    { name: `👥 CREW  ·  ${(p.crew || []).length}/${C.MAX_CREW}`, value: crewLine, inline: true }
+  );
+  e.setFooter({ text: '🔄 Live monitor · use the buttons below to play · .hood opens a fresh view' });
+  return e;
+}
+
+function hoodPayload(p, name, ownerId, now) {
+  const e = hoodEmbed(p, name, ownerId, now);
+  const vm = cardView(p, name, 'LIVE BASEMENT - AUTO UPDATING');
+  return { embeds: [e], files: [{ attachment: card.renderBasement(vm), name: 'basement.png' }], components: hoodComponents(ownerId, hoodCounts(p, now)) };
+}
+
+// ---------- Live auto-refresh ticker for the basement message ----------
+function stopHoodTicker(ownerId) {
+  const t = hoodTickers.get(ownerId);
+  if (!t) return;
+  clearInterval(t.timer);
+  hoodTickers.delete(ownerId);
+}
+
+function startHoodTicker(ownerId, channel, message) {
+  if (!channel || !message || !message.id) return;
+  stopHoodTicker(ownerId);
+  const started = Date.now();
+  const timer = setInterval(async () => {
+    const cur = hoodTickers.get(ownerId);
+    if (!cur || cur.message.id !== message.id || Date.now() - started > HOOD_TICK_TTL_MS) { stopHoodTicker(ownerId); return; }
+    if (cur.busy) return;
+    cur.busy = true;
+    try {
+      const p = hoodProfile(ownerId);
+      if (!p) { stopHoodTicker(ownerId); return; }
+      G.syncHeat(p);
+      try { G.ensureOrders(p); } catch (e) { /* refreshed by .orders */ }
+      S.saveProfile(p);
+      const row = S.playerOf(ownerId);
+      const name = (row && row.name) || (message.author && message.author.username) || 'player';
+      const now = Date.now();
+      await message.edit({ embeds: [hoodEmbed(p, name, ownerId, now)], components: hoodComponents(ownerId, hoodCounts(p, now)) });
+      cur.fails = 0;
+    } catch (err) {
+      const code = err && (err.code || (err.rawError && err.rawError.code));
+      if (code === 10008 || code === 50013 || code === 40005 || code === 50035) { stopHoodTicker(ownerId); return; }
+      cur.fails = (cur.fails || 0) + 1;
+      if (cur.fails >= 3) { stopHoodTicker(ownerId); return; }
+      console.error('[hood tick]', err && err.message ? err.message : err);
+    } finally {
+      cur.busy = false;
+    }
+  }, HOOD_TICK_MS);
+  timer.unref();
+  hoodTickers.set(ownerId, { timer, message, channel, started, busy: false, fails: 0 });
 }
 
 commands.hood = async (msg, args) => {
   const { p, name } = resolveProfile(msg);
   const sub = String((args && args[0]) || '').toLowerCase();
   if (sub === 'stop' || sub === 'close' || sub === 'off' || sub === 'end') {
-    return replies.ok(msg, 'The basement no longer refreshes on its own — use the 🔄 **Refresh** button under the basement message, or type `.hood` for a new view.');
+    stopHoodTicker(msg.author.id);
+    mainMsgIds.delete(msg.author.id);
+    return replies.ok(msg, 'Live updates paused — the basement no longer moves on its own. Press **🔄 Refresh** to update manually, or type `.hood` to restart the live monitor.');
   }
   G.syncHeat(p);
   try { G.ensureOrders(p); } catch (e) { /* refreshed by .orders */ }
   S.saveProfile(p);
   const sent = await msg.reply(hoodPayload(p, name, msg.author.id, Date.now()));
   if (sent && sent.id) mainMsgIds.set(msg.author.id, sent.id);
+  startHoodTicker(msg.author.id, msg.channel, sent);
   return sent;
 };
 commands.basement = commands.hood;
@@ -345,6 +416,7 @@ async function handleHoodButton(interaction) {
   const payload = hoodPayload(p, name, ownerId, Date.now());
   try {
     await interaction.update(payload);
+    startHoodTicker(ownerId, interaction.channel, interaction.message);
   } catch (err) {
     try { await interaction.editReply(payload); } catch (e2) { console.error('[hood] refresh failed:', err && err.message ? err.message : err); }
   }
@@ -921,6 +993,7 @@ async function refreshHoodMain(interaction, ownerId) {
     const msg = await channel.messages.fetch(mid).catch(() => null);
     if (!msg) return;
     await msg.edit({ embeds: payload.embeds, files: payload.files, components: payload.components });
+    startHoodTicker(ownerId, channel, msg);
   } catch (e) {
     console.error('[hood] refresh failed:', e && e.message);
   }
