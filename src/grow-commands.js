@@ -1,7 +1,7 @@
 // Grow House — HazeHouse tycoon commands integrated into the economy bot.
 // Coins are the player's economy wallet (`.balance`); all names/values are
 // fictional and everything is abstract game math (timers, coins, XP, DB rows).
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } = require('discord.js');
 const eco = require('./economy');
 const S = require('./grow-store');
 const C = require('./grow-content');
@@ -263,14 +263,47 @@ function hoodPayload(p, name, ownerId, now) {
   const e = baseEmbed('🕳️ The Basement', desc, 0xd98a4a);
   e.setImage('attachment://basement.png');
   e.setFooter({ text: 'Not auto-refreshing — press 🔄 Refresh to update · .hood opens a new view' });
-  const row = new ActionRowBuilder().addComponents(
+  const hb = (id, label, emoji, style, disabled) => new ButtonBuilder()
+    .setCustomId(id)
+    .setLabel(label)
+    .setEmoji(emoji)
+    .setStyle(style || ButtonStyle.Secondary)
+    .setDisabled(!!disabled);
+  const row = new ActionRowBuilder().addComponents([
+    hb(`hood_refresh:${ownerId}`, 'Refresh', '🔄', ButtonStyle.Secondary),
+    hb(`hood_btn:${ownerId}:plant`, 'Plant', '🌱', ButtonStyle.Primary, counts.empty === 0),
+    hb(`hood_btn:${ownerId}:harvest`, 'Harvest', '🌾', ButtonStyle.Primary, counts.ready === 0),
+    hb(`hood_btn:${ownerId}:serveorders`, 'Serve Orders', '🧾'),
+    hb(`hood_btn:${ownerId}:quicksell`, 'Quick Sell', '💰')
+  ]);
+  const row2 = new ActionRowBuilder().addComponents([
     new ButtonBuilder()
-      .setCustomId(`hood_refresh:${ownerId}`)
-      .setLabel('Refresh')
-      .setEmoji('🔄')
+      .setCustomId(`hood_btn:${ownerId}:couriers`)
+      .setLabel('Couriers')
+      .setEmoji('🚚')
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`hood_btn:${ownerId}:fronts`)
+      .setLabel('Fronts')
+      .setEmoji('🏪')
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`hood_btn:${ownerId}:crew`)
+      .setLabel('Crew')
+      .setEmoji('👥')
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`hood_btn:${ownerId}:cosmetics`)
+      .setLabel('Cosmetics & Pass')
+      .setEmoji('✨')
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`hood_btn:${ownerId}:guide`)
+      .setLabel('Guide')
+      .setEmoji('📖')
       .setStyle(ButtonStyle.Secondary)
-  );
-  return { embeds: [e], files: [{ attachment: card.renderBasement(vm), name: 'basement.png' }], components: [row] };
+  ]);
+  return { embeds: [e], files: [{ attachment: card.renderBasement(vm), name: 'basement.png' }], components: [row, row2] };
 }
 
 commands.hood = async (msg, args) => {
@@ -282,15 +315,19 @@ commands.hood = async (msg, args) => {
   G.syncHeat(p);
   try { G.ensureOrders(p); } catch (e) { /* refreshed by .orders */ }
   S.saveProfile(p);
-  return msg.reply(hoodPayload(p, name, msg.author.id, Date.now()));
+  const sent = await msg.reply(hoodPayload(p, name, msg.author.id, Date.now()));
+  if (sent && sent.id) mainMsgIds.set(msg.author.id, sent.id);
+  return sent;
 };
 commands.basement = commands.hood;
 
 // 🔄 Refresh button handler (wired in index.js InteractionCreate).
 async function handleHoodButton(interaction) {
   const cid = String(interaction.customId || '');
+  if (cid.startsWith('hood_btn:')) return handleHoodViewButton(interaction);
   if (!cid.startsWith('hood_refresh:')) return false;
   const ownerId = cid.slice('hood_refresh:'.length);
+  if (interaction.message && interaction.message.id) mainMsgIds.set(ownerId, interaction.message.id);
   if (String(interaction.user && interaction.user.id) !== String(ownerId)) {
     await interaction.reply({ content: 'This basement belongs to someone else — type `.hood` to open your own.', ephemeral: true }).catch(() => {});
     return true;
@@ -849,4 +886,578 @@ commands.guide = async (msg, args) => {
 commands.tutorial = commands.guide;
 commands.howto = commands.guide;
 
-module.exports = { commands, handleHoodButton };
+// ---------- Interactive .hood sub-menus: helpers + plant / serve orders / quick sell / couriers ----------
+
+const plantPick = new Map();
+const guidePage = new Map();
+const mainMsgIds = new Map();
+const HOOD_MAIN_RESTS = new Set(['plant', 'harvest', 'serveorders', 'quicksell', 'couriers', 'fronts', 'crew', 'cosmetics', 'guide']);
+
+function parseHoodCid(cid) {
+  const m = /^hood_btn:([^:]+):(.*)$/.exec(String(cid || ''));
+  return m ? { ownerId: m[1], rest: m[2] } : null;
+}
+
+function hoodProfile(ownerId) {
+  const row = S.playerOf(ownerId);
+  if (!row) return null;
+  return S.getProfile(row.profile_id);
+}
+
+async function refreshHoodMain(interaction, ownerId) {
+  const p = hoodProfile(ownerId);
+  if (!p) return;
+  G.syncHeat(p);
+  try { G.ensureOrders(p); } catch (e) { /* refreshed by .orders */ }
+  S.saveProfile(p);
+  const row = S.playerOf(ownerId);
+  const name = (row && row.name) || (interaction && interaction.user && interaction.user.username) || 'player';
+  const payload = hoodPayload(p, name, ownerId, Date.now());
+  const mid = mainMsgIds.get(ownerId);
+  if (!mid) return;
+  try {
+    const channel = interaction && interaction.channel;
+    if (!channel) return;
+    const msg = await channel.messages.fetch(mid).catch(() => null);
+    if (!msg) return;
+    await msg.edit({ embeds: payload.embeds, files: payload.files, components: payload.components });
+  } catch (e) {
+    console.error('[hood] refresh failed:', e && e.message);
+  }
+}
+
+async function updateEphemeral(interaction, embed, components) {
+  const payload = { embeds: [embed] };
+  if (components && components.length) payload.components = components;
+  try { await interaction.update(payload); } catch (e) {
+    try { await interaction.reply(payload); } catch (_) {}
+  }
+}
+
+function hoodSelectRow(ownerId, rest, placeholder, options) {
+  if (!options || !options.length) return null;
+  return new ActionRowBuilder().addComponents([
+    new StringSelectMenuBuilder().setCustomId(`hood_btn:${ownerId}:${rest}`).setPlaceholder(placeholder).addOptions(options)
+  ]);
+}
+
+async function ensureHoodOwner(interaction) {
+  const parsed = parseHoodCid(String(interaction.customId || ''));
+  if (!parsed) return null;
+  if (String((interaction.user && interaction.user.id) || '') !== String(parsed.ownerId)) {
+    await interaction.reply({ content: 'Run .hood to open your own basement!', ephemeral: true }).catch(() => {});
+    return null;
+  }
+  if (interaction.isButton() && HOOD_MAIN_RESTS.has(parsed.rest) && interaction.message && interaction.message.id) {
+    mainMsgIds.set(parsed.ownerId, interaction.message.id);
+  }
+  return { ownerId: parsed.ownerId, rest: parsed.rest };
+}
+
+// ---------- Plant menu ----------
+function plantMenuPayload(ownerId, p, note) {
+  const max = G.maxPlots(p);
+  const empty = G.freeSlots(p).length;
+  const unlocked = G.unlockedProducts(p);
+  const lines = [
+    `🪴 **Plots:** ${empty} empty / ${max} total`,
+    `💰 **Cash:** ${money(p.coins)}`,
+    `🌱 **Unlocked products:** ${unlocked.length}`
+  ];
+  for (const pr of unlocked) {
+    const m = S.getMastery(p.id, pr.id);
+    lines.push(`${pr.emoji} **${pr.name}** — ${money(pr.cost)}$ · grow ${fmtDuration(pr.growMin * 60000)} · yield ${pr.yieldMin}-${pr.yieldMax} · mastery ${m.level}/${C.MASTERY_MAX}`);
+  }
+  if (!unlocked.length) lines.push('No unlocked products yet.');
+  const e = baseEmbed('🌱 Plant', lines.join('\n') + '\n\n' + (note || 'Select a product, then use **Fill All Empty Plots** or **Plant 1 Plot**.'), 0x2ecc71);
+  const options = unlocked.map(pr => ({ label: `${pr.emoji} ${pr.name}`, value: pr.id }));
+  const select = hoodSelectRow(ownerId, 'plant', 'Pick a product…', options);
+  const buttons = new ActionRowBuilder().addComponents([
+    new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:plant_fill`).setLabel('Fill All Empty Plots').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:plant_one`).setLabel('Plant 1 Plot').setStyle(ButtonStyle.Secondary)
+  ]);
+  return { embed: e, components: [select, buttons].filter(Boolean) };
+}
+
+async function openPlantMenu(interaction, ownerId, p) {
+  const payload = plantMenuPayload(ownerId, p);
+  await interaction.reply({ embeds: [payload.embed], components: payload.components, ephemeral: true });
+}
+
+async function doPlant(interaction, ownerId, p, howMany) {
+  const prodId = plantPick.get(ownerId);
+  if (!prodId) {
+    await interaction.reply({ content: 'Please select a product first.', ephemeral: true }).catch(() => {});
+    return;
+  }
+  const prod = G.productById(prodId);
+  if (!prod) { await interaction.reply({ content: 'Unknown product.', ephemeral: true }); return; }
+  const res = G.plant(p, prod.id, howMany);
+  if (res.error) { await interaction.reply({ content: res.error, ephemeral: true }); return; }
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  await interaction.reply({ content: `🌱 Planted **${res.product.emoji} ${res.product.name}** ×${res.planted.length} for **${money(res.cost)}** — ready in **${fmtDuration(res.growMs)}**.`, ephemeral: true });
+}
+
+// ---------- Serve Orders menu ----------
+async function openServeMenu(interaction, ownerId, p) {
+  let rows = [];
+  try { rows = G.ensureOrders(p); } catch (e) { rows = []; }
+  const stock = S.getStock(p.id);
+  const lines = [];
+  if (!rows.length) lines.push('No active orders.');
+  rows.forEach((o, i) => {
+    const pr = G.productById(o.product_id);
+    const have = stock[o.product_id] || 0;
+    const left = o.expires_at - Date.now();
+    lines.push(`**${i + 1}.** ${o.customer} wants ${pr ? pr.emoji + ' ' + pr.name : o.product_id} ×${o.qty} at **×${o.mult}** — ${left > 0 ? fmtDuration(left) + ' left' : 'expired'} · have ${have}/${o.qty}`);
+  });
+  const e = baseEmbed('🧾 Serve Orders', lines.join('\n') || 'No orders.', 0xf39c12);
+  const options = rows.map((o, i) => {
+    const pr = G.productById(o.product_id);
+    const have = stock[o.product_id] || 0;
+    const ok = have >= o.qty;
+    return { label: `${ok ? '✅' : '❌'} ${o.customer} wants ${o.qty} ${pr ? pr.name : o.product_id} at ×${o.mult}`, value: String(i), emoji: ok ? '✅' : '❌', description: `${have}/${o.qty} in stock` };
+  });
+  const select = hoodSelectRow(ownerId, 'serve', 'Pick an order…', options);
+  await interaction.reply({ embeds: [e], components: [select].filter(Boolean), ephemeral: true });
+}
+
+async function handleServeSelect(interaction, ownerId, p) {
+  const idx = parseInt(interaction.values[0]);
+  if (!Number.isFinite(idx)) { await updateEphemeral(interaction, baseEmbed('🧾 Orders', 'Invalid order.')); return; }
+  let orders = [];
+  try { orders = G.ensureOrders(p); } catch (e) { orders = []; }
+  const order = orders[idx];
+  if (!order) { await updateEphemeral(interaction, baseEmbed('🧾 Orders', 'No such order.')); return; }
+  const pr = G.productById(order.product_id);
+  const have = (S.getStock(p.id)[order.product_id] || 0);
+  if (have < order.qty) {
+    await updateEphemeral(interaction, baseEmbed('🧾 Orders', `❌ Not enough stock — customer wants ${order.qty} ${pr ? pr.name : ''}, you have ${have}.`));
+    return;
+  }
+  const res = G.serveOrder(p, idx);
+  if (res.error) { await updateEphemeral(interaction, baseEmbed('🧾 Order', res.error)); return; }
+  const text = `🤝 Served **${res.order.customer}**: ${res.product.emoji} ${res.product.name} ×${res.order.qty} at ×${res.order.mult}\n**+${money(res.coins)}** · +${res.xp} XP · Heat **${Math.round(p.heat)}**/100`;
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  await updateEphemeral(interaction, baseEmbed('🤝 Order Served', text, 0xf39c12));
+}
+
+// ---------- Quick Sell menu ----------
+async function openQuickSellMenu(interaction, ownerId, p) {
+  const stock = S.getStock(p.id);
+  const entries = Object.entries(stock).filter(([, q]) => q > 0);
+  const total = G.stockValue(p.id);
+  const lines = entries.map(([pid, q]) => {
+    const pr = G.productById(pid);
+    return `${pr ? pr.emoji + ' ' + pr.name : pid} ×${q} — ${money(pr ? pr.price : 0)} base · total ${money((pr ? pr.price : 0) * q)}`;
+  });
+  if (!lines.length) lines.push('No stock.');
+  lines.push('', `📦 **Total value:** ${money(total)}`);
+  lines.push(`🔥 **Heat:** ${p.heat.toFixed(1)}/100 — ${p.heat < 55 ? 'safe under 55' : 'raid risk above 55!'}`);
+  const e = baseEmbed('💰 Quick Sell', lines.join('\n'), 0x2ecc71);
+  const options = entries.map(([pid]) => ({ label: (G.productById(pid) || { name: pid }).name, value: pid }));
+  const select = hoodSelectRow(ownerId, 'quicksell', 'Pick a stack…', options);
+  const buttons = new ActionRowBuilder().addComponents([
+    new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:sell_all`).setLabel('Sell All Stock').setStyle(ButtonStyle.Primary)
+  ]);
+  await interaction.reply({ embeds: [e], components: [select, buttons].filter(Boolean), ephemeral: true });
+}
+
+async function handleQuickSellSelect(interaction, ownerId, p) {
+  const pid = interaction.values[0];
+  const res = G.sell(p, pid, null);
+  if (res.error) { await updateEphemeral(interaction, baseEmbed('💰 Sale', res.error, 0x2ecc71)); return; }
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  const lines = res.sold.map(s => `${s.product.emoji} ${s.product.name} ×${s.qty} → **${money(s.coins)}**`);
+  const text = `💰 Sold:\n${lines.join('\n')}\n\n**+${money(res.coins)}**`;
+  await updateEphemeral(interaction, baseEmbed('💰 Sale', text, 0x2ecc71));
+}
+
+async function doSellAll(interaction, ownerId, p) {
+  const res = G.sell(p, 'all', null);
+  if (res.error) { await interaction.reply({ content: res.error, ephemeral: true }); return; }
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  const lines = res.sold.map(s => `${s.product.emoji} ${s.product.name} ×${s.qty} → **${money(s.coins)}**`);
+  const text = `💰 Sold:\n${lines.join('\n')}\n\n**+${money(res.coins)}**`;
+  await interaction.reply({ embeds: [baseEmbed('💰 Sale', text, 0x2ecc71)], ephemeral: true });
+}
+
+// ---------- Couriers menu ----------
+async function openCouriersMenu(interaction, ownerId, p) {
+  const runs = G.activeDeliveries(p);
+  const now = Date.now();
+  const lines = [];
+  lines.push(`🚚 **Courier slots:** ${G.maxDeliveries(p)} (busy ${runs.length})`);
+  for (const d of runs) {
+    const r = G.routeById(d.routeId);
+    if (!r) continue;
+    const left = d.endsAt - now;
+    lines.push(left <= 0 ? `✅ **${r.name}** — READY · ${money(r.coins)} + ${r.xp} XP` : `⏳ **${r.name}** — ${fmtDuration(left)} left · ${money(r.coins)} + ${r.xp} XP`);
+  }
+  if (!runs.length) lines.push('No couriers running.');
+  const e = baseEmbed('🚚 Couriers', lines.join('\n'), 0x1abc9c);
+  const options = C.ROUTES.filter(r => p.level >= r.unlock).map(r => ({ label: `${r.name} — ${fmtDuration(r.minutes * 60000)} · ${money(r.coins)} + ${r.xp} XP`, value: r.id }));
+  const buttons = new ActionRowBuilder().addComponents([
+    new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:claim_deliveries`).setLabel('🎁 Claim Deliveries').setStyle(ButtonStyle.Primary).setDisabled(!runs.some(d => d.endsAt <= now))
+  ]);
+  const select = hoodSelectRow(ownerId, 'couriers', 'Pick a route…', options);
+  await interaction.reply({ embeds: [e], components: [buttons, select].filter(Boolean), ephemeral: true });
+}
+
+async function handleCouriersSelect(interaction, ownerId, p) {
+  const routeId = interaction.values[0];
+  const route = G.routeById(routeId);
+  if (!route) { await updateEphemeral(interaction, baseEmbed('🚚 Couriers', 'Unknown route.')); return; }
+  const res = G.dispatchRoute(p, route.id);
+  if (res.error) { await updateEphemeral(interaction, baseEmbed('🚚 Couriers', res.error)); return; }
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  await updateEphemeral(interaction, baseEmbed('🚚 Courier', `🚚 Courier dispatched to **${res.route.name}** — back in **${fmtDuration(res.route.minutes * 60000)}** with ${money(res.route.coins)} + ${res.route.xp} XP.`, 0x1abc9c));
+}
+
+async function doClaimDeliveries(interaction, ownerId, p) {
+  const claimed = G.claimDeliveries(p);
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  const lines = claimed.map(c => `✅ **${c.route.name}** → ${money(c.coins)} + ${c.xp} XP`);
+  const e = baseEmbed('🚚 Deliveries', lines.join('\n') || 'No finished deliveries.', 0x1abc9c);
+  await interaction.reply({ embeds: [e], ephemeral: true });
+}
+
+// ---------- Fronts menu ----------
+async function openFrontsMenu(interaction, ownerId, p) {
+  const now = Date.now();
+  const lines = [];
+  let income = 0;
+  for (const f of C.FRONTS) {
+    const entry = G.frontEntry(p, f);
+    if (!entry) { lines.push(`${f.emoji} **${f.name}** — locked (Lv ${f.unlock})`); continue; }
+    const info = G.frontStats(entry, f);
+    income += info.rate;
+    const up = G.frontUpgradeCost(entry, f);
+    const pend = G.frontPending(entry, f, now);
+    lines.push(`${f.emoji} **${f.name}** — Lv ${info.level} · ${money(info.rate)}/h · cap ${info.capHours}h · ready ${money(pend.ready)} · ${up === null ? 'MAX' : `upgrade ${money(up)}`}`);
+  }
+  lines.push('', `🏪 **Front income:** ${money(income)}/h · collect with the button below.`);
+  const e = baseEmbed('🏪 Fronts', lines.join('\n'), 0x2c3e50);
+  const options = C.FRONTS.map(f => ({ label: `${f.emoji} ${f.name}`, value: f.id }));
+  const buttons = new ActionRowBuilder().addComponents([
+    new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:collect_fronts_all`).setLabel('💵 Collect All Fronts').setStyle(ButtonStyle.Primary)
+  ]);
+  const select = hoodSelectRow(ownerId, 'fronts', 'Pick a front…', options);
+  await interaction.reply({ embeds: [e], components: [buttons, select].filter(Boolean), ephemeral: true });
+}
+
+async function handleFrontsSelect(interaction, ownerId, p) {
+  const fid = interaction.values[0];
+  const def = findFront(fid);
+  if (!def) { await updateEphemeral(interaction, baseEmbed('🏪 Fronts', 'Unknown front.')); return; }
+  const entry = G.frontEntry(p, def);
+  const lines = [];
+  if (!entry) {
+    lines.push(`${def.emoji} **${def.name}** — locked (Lv ${def.unlock})`);
+  } else {
+    const info = G.frontStats(entry, def);
+    const pend = G.frontPending(entry, def, Date.now());
+    lines.push(`${def.emoji} **${def.name}** — owned · Lv ${info.level} · ${money(info.rate)}/h · cap ${info.capHours}h · ready ${money(pend.ready)}`);
+    const up = G.frontUpgradeCost(entry, def);
+    if (up === null) lines.push('MAX level.');
+    else lines.push(`Upgrade cost: ${money(up)}`);
+  }
+  const comps = [];
+  if (!entry) {
+    lines.push(`Buy cost: ${money(def.cost)} · unlocks at Lv ${def.unlock}`);
+    comps.push(new ActionRowBuilder().addComponents([
+      new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:buy_front:${def.id}`).setLabel(`🛍️ Buy ${def.name}`).setStyle(ButtonStyle.Primary)
+    ]));
+  } else if (G.frontUpgradeCost(entry, def) !== null) {
+    comps.push(new ActionRowBuilder().addComponents([
+      new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:upgradefront:${def.id}`).setLabel('⬆️ Upgrade Front').setStyle(ButtonStyle.Primary)
+    ]));
+  }
+  await updateEphemeral(interaction, baseEmbed(`${def.emoji} ${def.name}`, lines.join('\n'), 0x2c3e50), comps);
+}
+
+async function doBuyFront(interaction, ownerId, p, fid) {
+  const def = findFront(fid);
+  if (!def) { await interaction.reply({ content: 'Unknown front.', ephemeral: true }); return; }
+  const res = G.buyFront(p, def.id);
+  if (res.error) { await interaction.reply({ content: res.error, ephemeral: true }); return; }
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  await interaction.reply({ content: `🏪 Bought **${def.emoji} ${def.name}** for ${money(def.cost)}.`, ephemeral: true });
+}
+
+async function doUpgradeFront(interaction, ownerId, p, fid) {
+  const def = findFront(fid);
+  if (!def) { await interaction.reply({ content: 'Unknown front.', ephemeral: true }); return; }
+  const res = G.upgradeFront(p, def.id);
+  if (res.error) { await interaction.reply({ content: res.error, ephemeral: true }); return; }
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  await interaction.reply({ content: `⬆️ Upgraded **${def.emoji} ${def.name}** to Lv ${res.level} for ${money(res.cost)}.`, ephemeral: true });
+}
+
+async function doCollectFronts(interaction, ownerId, p) {
+  const res = G.collectFronts(p);
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  const lines = res.items.map(i => `${i.def.emoji} ${i.def.name}: ${money(i.amount)} (${i.hours.toFixed(1)}h)`);
+  if (lines.length) lines.push('');
+  lines.push(`**Collected: ${money(res.total)}**`);
+  const e = baseEmbed('🏪 Front Income Collected', lines.join('\n'), 0x2c3e50);
+  await interaction.reply({ embeds: [e], ephemeral: true });
+}
+
+// ---------- Crew menu ----------
+async function openCrewMenu(interaction, ownerId, p) {
+  const crew = p.crew || [];
+  const lines = [`👥 **Crew:** ${crew.length}/${C.MAX_CREW}`];
+  crew.forEach((m, i) => {
+    const r = C.CREW_RARITIES[m.rarity] || C.CREW_RARITIES.common;
+    const ab = C.CREW_ABILITIES[m.ability] || { label: m.ability, emoji: '✨' };
+    lines.push(`**${i + 1}.** ${r.emoji} ${m.name} — ${r.name} · Lv ${m.level}/${C.CREW_LEVEL_CAP} · ${ab.emoji} ${ab.label} +${pct(G.crewBonusValue(m))}`);
+  });
+  if (!crew.length) lines.push('No crew yet.');
+  const e = baseEmbed('👥 Crew', lines.join('\n'), 0x34495e);
+  const options = crew.map(m => ({ label: `${m.name} — Lv${m.level}`, value: m.id }));
+  const buttons = new ActionRowBuilder().addComponents([
+    new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:recruit`).setLabel('➕ Recruit New Member').setStyle(ButtonStyle.Primary)
+  ]);
+  const select = hoodSelectRow(ownerId, 'crew', 'Pick a member…', options);
+  await interaction.reply({ embeds: [e], components: [buttons, select].filter(Boolean), ephemeral: true });
+}
+
+async function handleCrewSelect(interaction, ownerId, p) {
+  const mid = interaction.values[0];
+  const member = (p.crew || []).find(m => m.id === mid);
+  if (!member) { await updateEphemeral(interaction, baseEmbed('👥 Crew', 'Unknown member.')); return; }
+  const r = C.CREW_RARITIES[member.rarity] || C.CREW_RARITIES.common;
+  const ab = C.CREW_ABILITIES[member.ability] || { label: member.ability, emoji: '✨' };
+  const lines = [`${r.emoji} **${member.name}** — ${r.name} · Lv ${member.level}/${C.CREW_LEVEL_CAP} · ${ab.emoji} ${ab.label} +${pct(G.crewBonusValue(member))}`];
+  const comps = [];
+  if (member.level < C.CREW_LEVEL_CAP) {
+    comps.push(new ActionRowBuilder().addComponents([
+      new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:train:${member.id}`).setLabel(`⬆️ Train ${member.name} (${money(G.crewLevelCost(member))})`).setStyle(ButtonStyle.Primary)
+    ]));
+  }
+  await updateEphemeral(interaction, baseEmbed(`👥 ${member.name}`, lines.join('\n'), 0x34495e), comps);
+}
+
+async function doTrain(interaction, ownerId, p, mid) {
+  const idx = (p.crew || []).findIndex(m => m.id === mid);
+  if (idx < 0) { await interaction.reply({ content: 'Unknown crew member.', ephemeral: true }); return; }
+  const res = G.levelCrew(p, idx);
+  if (res.error) { await interaction.reply({ content: res.error, ephemeral: true }); return; }
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  await interaction.reply({ content: `📈 Trained **${res.member.name}** to Lv ${res.member.level} for ${money(res.cost)}.`, ephemeral: true });
+}
+
+async function doRecruit(interaction, ownerId, p) {
+  const res = G.recruit(p);
+  if (res.error) { await interaction.reply({ content: res.error, ephemeral: true }); return; }
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  await interaction.reply({ content: `🎉 Recruited **${res.member.name}** for ${money(res.cost)}.`, ephemeral: true });
+}
+
+// ---------- Cosmetics & Season Pass menu ----------
+async function openCosmeticsMenu(interaction, ownerId, p) {
+  const owned = new Set((p.hideout && p.hideout.owned) || []);
+  const equipped = (p.hideout && p.hideout.equipped) || {};
+  const tier = G.passTier(p);
+  const lines = [
+    `🎟️ **Season Pass:** tier ${tier}/${C.PASS_TIERS} · pass XP ${p.passXp}`,
+    p.passPremium ? '⭐ **Premium:** active' : `⭐ **Premium:** locked — ${money(C.PASS_PREMIUM_COST)} with \`.pass premium\``,
+    `🛋️ **Owned cosmetics:** ${owned.size}/${C.COSMETICS.length}`
+  ];
+  for (const cid of owned) {
+    const c = C.COSMETICS.find(x => x.id === cid);
+    if (c) lines.push(`${c.emoji} ${c.name} — ${equipped[c.slot] === cid ? '⭐ equipped' : '✅ owned'}`);
+  }
+  if (!owned.size) lines.push('None owned.');
+  const b = G.bonuses(p);
+  const bonusParts = Object.entries(b).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${pct(v)}`);
+  lines.push('', 'Passive bonuses:', bonusParts.join(' · ') || 'none');
+  const e = baseEmbed('🛋️ Cosmetics & Pass', lines.join('\n'), 0x9b59b6);
+  const options = C.COSMETICS.map(c => ({ label: `${c.emoji} ${c.name}`, value: c.id }));
+  const buttons = new ActionRowBuilder().addComponents([
+    new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:claim_pass`).setLabel('🏆 Claim Season Pass').setStyle(ButtonStyle.Primary)
+  ]);
+  const select = hoodSelectRow(ownerId, 'cosmetics', 'Pick a cosmetic…', options);
+  await interaction.reply({ embeds: [e], components: [buttons, select].filter(Boolean), ephemeral: true });
+}
+
+async function handleCosmeticsSelect(interaction, ownerId, p) {
+  const cid = interaction.values[0];
+  const item = C.COSMETICS.find(c => c.id === cid);
+  if (!item) { await updateEphemeral(interaction, baseEmbed('🛋️ Cosmetics', 'Unknown cosmetic.')); return; }
+  const owned = (p.hideout && p.hideout.owned) || [];
+  const equipped = (p.hideout && p.hideout.equipped) || {};
+  const isOwned = owned.includes(cid);
+  const isEquipped = equipped[item.slot] === cid;
+  const lines = [`${item.emoji} **${item.name}** — ${item.slot}`, `Price: ${money(item.price)}`];
+  if (item.bonus) lines.push(`Bonus: ${item.bonus.type} +${pct(item.bonus.value)}`);
+  lines.push(isOwned ? (isEquipped ? '⭐ Equipped' : '✅ Owned') : 'Not owned.');
+  const comps = [];
+  if (!isOwned) {
+    comps.push(new ActionRowBuilder().addComponents([
+      new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:buy_cosmetic:${cid}`).setLabel(`🛍️ Buy ${item.name}`).setStyle(ButtonStyle.Primary)
+    ]));
+  } else if (!isEquipped) {
+    comps.push(new ActionRowBuilder().addComponents([
+      new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:equip_cosmetic:${cid}`).setLabel(`⚙️ Equip ${item.name}`).setStyle(ButtonStyle.Primary)
+    ]));
+  }
+  await updateEphemeral(interaction, baseEmbed(`${item.emoji} ${item.name}`, lines.join('\n'), 0x9b59b6), comps);
+}
+
+async function doBuyCosmetic(interaction, ownerId, p, cid) {
+  const item = C.COSMETICS.find(c => c.id === cid);
+  if (!item) { await interaction.reply({ content: 'Unknown cosmetic.', ephemeral: true }); return; }
+  const res = G.buyCosmetic(p, item.id);
+  if (res.error) { await interaction.reply({ content: res.error, ephemeral: true }); return; }
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  await interaction.reply({ content: `🛋️ Bought **${item.emoji} ${item.name}** for ${money(item.price)}.`, ephemeral: true });
+}
+
+async function doEquipCosmetic(interaction, ownerId, p, cid) {
+  const item = C.COSMETICS.find(c => c.id === cid);
+  if (!item) { await interaction.reply({ content: 'Unknown cosmetic.', ephemeral: true }); return; }
+  const res = G.equipCosmetic(p, item.id);
+  if (res.error) { await interaction.reply({ content: res.error, ephemeral: true }); return; }
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  await interaction.reply({ content: `✅ Equipped **${item.emoji} ${item.name}** (${item.slot}).`, ephemeral: true });
+}
+
+async function doClaimPass(interaction, ownerId, p) {
+  const res = G.claimPass(p);
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  const bits = [];
+  if (res.freeCount) bits.push(`${res.freeCount} free tier(s)`);
+  if (res.premiumCount) bits.push(`${res.premiumCount} premium tier(s)`);
+  if (res.titles.length) bits.push(`titles: ${res.titles.join(', ')}`);
+  const text = res.coins ? `🎟️ Claimed ${bits.join(' + ')}: **${money(res.coins)}**` : 'Nothing to claim yet — reach the next pass tier.';
+  await interaction.reply({ content: text, ephemeral: true });
+}
+
+// ---------- Guide menu ----------
+function guideEmbed(page) {
+  const pg = GUIDE_PAGES[page - 1];
+  const e = baseEmbed(pg.title, pg.body, pg.color);
+  e.setFooter({ text: `Page ${page}/${GUIDE_PAGES.length} · .guide <n> also works` });
+  return e;
+}
+
+function guidePayload(ownerId, page) {
+  const row = new ActionRowBuilder().addComponents([
+    new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:guide_prev`).setLabel('⬅️ Previous').setStyle(ButtonStyle.Secondary).setDisabled(page <= 1),
+    new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:guide_next`).setLabel('➡️ Next').setStyle(ButtonStyle.Secondary).setDisabled(page >= GUIDE_PAGES.length)
+  ]);
+  const opts = GUIDE_PAGES.map((_, i) => ({ label: `Page ${i + 1}`, value: String(i + 1) }));
+  const row2 = hoodSelectRow(ownerId, 'guide_jump', 'Jump to page…', opts);
+  return { embed: guideEmbed(page), components: [row, row2].filter(Boolean) };
+}
+
+async function openGuideMenu(interaction, ownerId, p) {
+  let page = guidePage.get(ownerId) || 1;
+  const payload = guidePayload(ownerId, page);
+  await interaction.reply({ embeds: [payload.embed], components: payload.components, ephemeral: true });
+}
+
+async function doGuidePage(interaction, ownerId, delta) {
+  let page = (guidePage.get(ownerId) || 1) + delta;
+  page = Math.max(1, Math.min(GUIDE_PAGES.length, page));
+  guidePage.set(ownerId, page);
+  const payload = guidePayload(ownerId, page);
+  await updateEphemeral(interaction, payload.embed, payload.components);
+}
+
+async function handleGuideJumpSelect(interaction, ownerId, page) {
+  const p = parseInt(page);
+  if (!Number.isFinite(p) || p < 1 || p > GUIDE_PAGES.length) { await updateEphemeral(interaction, baseEmbed('📖 Guide', 'Invalid page.')); return; }
+  guidePage.set(ownerId, p);
+  const payload = guidePayload(ownerId, p);
+  await updateEphemeral(interaction, payload.embed, payload.components);
+}
+
+// ---------- Harvest button action ----------
+async function doHarvest(interaction, ownerId, p) {
+  const res = G.harvest(p);
+  if (res.error) { await interaction.reply({ content: res.error, ephemeral: true }); return; }
+  const lines = res.items.map(i => `${i.product.emoji} **${i.product.name}** ×${i.qty}${i.leveled ? ' 🎉 Mastery Lv ' + i.masteryLevel : ''}`);
+  const text = `📦 Harvested:\n${lines.join('\n')}\n\nHeat is now **${Math.round(p.heat)}**/100.`;
+  S.saveProfile(p);
+  await refreshHoodMain(interaction, ownerId);
+  await interaction.reply({ embeds: [baseEmbed('📦 Harvest', text, 0x2ecc71)], ephemeral: true });
+}
+
+// ---------- Dispatcher for the interactive .hood sub-menus ----------
+async function handleHoodViewButton(interaction) {
+  if (!interaction.isButton() && !interaction.isStringSelectMenu()) return false;
+  const ctx = await ensureHoodOwner(interaction);
+  if (!ctx) return true;
+  const { ownerId, rest } = ctx;
+  const p = hoodProfile(ownerId);
+  if (!p) {
+    await interaction.reply({ content: 'No operation found — type `.hood` to open your basement.', ephemeral: true }).catch(() => {});
+    return true;
+  }
+  if (interaction.isStringSelectMenu()) {
+    switch (rest) {
+      case 'plant': {
+        const prodId = interaction.values[0];
+        plantPick.set(ownerId, prodId);
+        const pr = G.productById(prodId);
+        const payload = plantMenuPayload(ownerId, p, `Product selected: **${pr ? pr.name : prodId}** — now click **Fill All Empty Plots** or **Plant 1 Plot**.`);
+        await updateEphemeral(interaction, payload.embed, payload.components);
+        return true;
+      }
+      case 'serve': return handleServeSelect(interaction, ownerId, p);
+      case 'quicksell': return handleQuickSellSelect(interaction, ownerId, p);
+      case 'couriers': return handleCouriersSelect(interaction, ownerId, p);
+      case 'fronts': return handleFrontsSelect(interaction, ownerId, p);
+      case 'crew': return handleCrewSelect(interaction, ownerId, p);
+      case 'cosmetics': return handleCosmeticsSelect(interaction, ownerId, p);
+      case 'guide_jump': return handleGuideJumpSelect(interaction, ownerId, interaction.values[0]);
+      default: return true;
+    }
+  }
+  const [action, arg] = rest.split(':');
+  switch (action) {
+    case 'plant': return openPlantMenu(interaction, ownerId, p);
+    case 'harvest': return doHarvest(interaction, ownerId, p);
+    case 'serveorders': return openServeMenu(interaction, ownerId, p);
+    case 'quicksell': return openQuickSellMenu(interaction, ownerId, p);
+    case 'couriers': return openCouriersMenu(interaction, ownerId, p);
+    case 'fronts': return openFrontsMenu(interaction, ownerId, p);
+    case 'crew': return openCrewMenu(interaction, ownerId, p);
+    case 'cosmetics': return openCosmeticsMenu(interaction, ownerId, p);
+    case 'guide': return openGuideMenu(interaction, ownerId, p);
+    case 'plant_fill': return doPlant(interaction, ownerId, p, null);
+    case 'plant_one': return doPlant(interaction, ownerId, p, 1);
+    case 'sell_all': return doSellAll(interaction, ownerId, p);
+    case 'claim_deliveries': return doClaimDeliveries(interaction, ownerId, p);
+    case 'collect_fronts_all': return doCollectFronts(interaction, ownerId, p);
+    case 'buy_front': return doBuyFront(interaction, ownerId, p, arg);
+    case 'upgradefront': return doUpgradeFront(interaction, ownerId, p, arg);
+    case 'recruit': return doRecruit(interaction, ownerId, p);
+    case 'train': return doTrain(interaction, ownerId, p, arg);
+    case 'buy_cosmetic': return doBuyCosmetic(interaction, ownerId, p, arg);
+    case 'equip_cosmetic': return doEquipCosmetic(interaction, ownerId, p, arg);
+    case 'guide_prev': return doGuidePage(interaction, ownerId, -1);
+    case 'guide_next': return doGuidePage(interaction, ownerId, 1);
+    default: return false;
+  }
+}
+
+module.exports = { commands, handleHoodButton, handleHoodViewButton,
+  S, G, C, baseEmbed, money, fmtDuration, fmtTick, pct, findProduct, findFront, clamp, replies };

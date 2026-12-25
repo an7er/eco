@@ -169,6 +169,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
         console.error('Inventory select failed:', err);
         await interaction.reply({ content: 'Item lookup failed — type `.inventory` again.', ephemeral: true }).catch(() => {});
       }
+    } else if (String(interaction.customId || '').startsWith('hood_btn:')) {
+      // Interactive .hood sub-menu (select menus for plant/orders/stock/couriers/fronts/crew/cosmetics/guide).
+      try { await grow.handleHoodButton(interaction); }
+      catch (err) {
+        console.error('Hood select failed:', err);
+        await interaction.reply({ content: 'Hood menu failed — type `.hood` for a new basement view.', ephemeral: true }).catch(() => {});
+      }
     }
     return;
   }
@@ -191,13 +198,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
       console.error('Game button failed:', err);
       await interaction.reply({ content: 'Game action failed.', ephemeral: true }).catch(() => {});
     }
-  } else if (interaction.customId.startsWith('hood_refresh:')) {
-    // 🔄 Refresh button under the `.hood` basement snapshot.
+  } else if (interaction.customId.startsWith('hood_refresh:') || interaction.customId.startsWith('hood_btn:')) {
+    // 🔄 Refresh button / interactive .hood sub-menu buttons under the basement.
     try {
       await grow.handleHoodButton(interaction);
     } catch (err) {
-      console.error('Hood refresh button failed:', err);
-      await interaction.reply({ content: 'Refresh failed — type `.hood` for a new basement view.', ephemeral: true }).catch(() => {});
+      console.error('Hood button failed:', err && err.message ? err.message : err);
+      await interaction.reply({ content: 'Hood action failed — type `.hood` for a new basement view.', ephemeral: true }).catch(() => {});
     }
   } else if (interaction.customId.startsWith('timing_')) {
     // Stale/old minigame buttons (or another player's click): acknowledge silently
