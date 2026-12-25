@@ -200,7 +200,7 @@ All 7 at Lv 5 = **128,160$/h**, and a full 14h collection = **1,794,240$**.
   - 🏪 fronts: level, ready amount vs cap, $/h and time until the cap
   - 🧾 orders: time left and whether you have enough stock to `.serve`
   - 👥 crew, wallet and net worth in the header
-- **Live auto-refresh every 5 seconds:** a background ticker updates the dashboard embed (bars, countdowns, heat, fronts, routes, orders) so the loading lines visibly move on their own without clicking anything. The ticker stops after 30 minutes, on `.hood stop`, or if the message is deleted; the **🔄 Refresh** button forces an instant update (and also rebuilds the basement picture). Each sub-menu button opens an ephemeral panel to play without typing commands.
+- **Live auto-refresh every 5 seconds:** a background ticker updates the dashboard embed (bars, countdowns, heat, fronts, routes, orders) so the loading lines visibly move on their own without clicking anything. The ticker stops after 30 minutes, on `.hood stop`, or if the message is deleted; the **🔄 Refresh** button forces an instant update while keeping the original picture attachment in place (so its link never expires; type `.hood` again for a freshly drawn picture). Each sub-menu button opens an ephemeral panel to play without typing commands.
 - Only the player who opened the basement can press its Refresh button; anyone else gets a private "This basement belongs to someone else — type `.hood` to open your own." hint. Typing `.hood` again posts a new basement view. In the auto-cleanup channel the command message is removed but the basement message stays so the button keeps working.
 
 ---
@@ -323,6 +323,6 @@ Economy commands (`.balance`, `.daily`, `.work`, `.beg`, `.bank`, `.sell`, `.sho
 - **Why did `.serve` fail?** The buyer wants more of that product than you hold — check `.stock` or serve another order.
 - **Why did `.plant` fail?** Unknown/locked product, all plots busy, or not enough money.
 - **`.daily` / `.streak`?** Those are the economy bot's rewards; the Grow House pass is `.pass` and is fed by gameplay.
-- **How do the timers on `.hood` move?** The basement is a live monitor: it auto-updates every 5 seconds, with `▰`/`░` progress bars filling up and a `◆` runner shifting along each bar for plants, couriers and heat so you can track time left at a glance. Type `.hood stop` to pause (or press **🔄 Refresh** for an instant update); use `.plots` for plain text timers any time.
+- **How do the timers on `.hood` move?** The basement is a live monitor: it auto-updates every 5 seconds, with `▰`/`░` progress bars filling up and a `◆` runner shifting along each bar for plants, couriers and heat so you can track time left at a glance. Type `.hood stop` to pause (or press **🔄 Refresh** for an instant update); live edits keep the original picture attachment untouched so it never shows "Image failed to load" — run `.hood` again for a freshly drawn picture. Use `.plots` for plain text timers any time.
 - **Why can't I press someone else's Refresh button?** Only the player who ran `.hood` can refresh that view; run `.hood` yourself to open your own basement.
 - **Is any of this real?** No — everything is fictional names, timers and numbers. No real-world instructions of any kind.

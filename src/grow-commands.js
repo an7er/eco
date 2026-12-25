@@ -322,6 +322,7 @@ function hoodEmbed(p, name, ownerId, now) {
     { name: '🧾 ORDERS', value: orderLines.join('\n'), inline: true },
     { name: `👥 CREW  ·  ${(p.crew || []).length}/${C.MAX_CREW}`, value: crewLine, inline: true }
   );
+  e.setImage('attachment://basement.png');
   e.setFooter({ text: '🔄 Live monitor · use the buttons below to play · .hood opens a fresh view' });
   return e;
 }
@@ -330,6 +331,19 @@ function hoodPayload(p, name, ownerId, now) {
   const e = hoodEmbed(p, name, ownerId, now);
   const vm = cardView(p, name, 'LIVE BASEMENT - AUTO UPDATING');
   return { embeds: [e], files: [{ attachment: card.renderBasement(vm), name: 'basement.png' }], components: hoodComponents(ownerId, hoodCounts(p, now)) };
+}
+
+// Live edits must NEVER re-upload or drop files: replacing an attachment gives
+// it a new CDN URL, and Discord shows "Image failed to load" on cached clients.
+// Keeping the existing attachment ids leaves the original basement.png intact.
+function hoodLivePayload(p, name, ownerId, now, message) {
+  const keep = message && message.attachments ? [...message.attachments.values()].map(a => ({ id: a.id })) : [];
+  const payload = {
+    embeds: [hoodEmbed(p, name, ownerId, now)],
+    components: hoodComponents(ownerId, hoodCounts(p, now))
+  };
+  if (keep.length) payload.attachments = keep;
+  return payload;
 }
 
 // ---------- Live auto-refresh ticker for the basement message ----------
@@ -358,7 +372,7 @@ function startHoodTicker(ownerId, channel, message) {
       const row = S.playerOf(ownerId);
       const name = (row && row.name) || (message.author && message.author.username) || 'player';
       const now = Date.now();
-      await message.edit({ embeds: [hoodEmbed(p, name, ownerId, now)], components: hoodComponents(ownerId, hoodCounts(p, now)) });
+      await message.edit(hoodLivePayload(p, name, ownerId, now, message));
       cur.fails = 0;
     } catch (err) {
       const code = err && (err.code || (err.rawError && err.rawError.code));
@@ -413,7 +427,10 @@ async function handleHoodButton(interaction) {
   try { G.ensureOrders(p); } catch (e) { /* refreshed by .orders */ }
   S.saveProfile(p);
   const name = (interaction.user && interaction.user.username) || 'player';
-  const payload = hoodPayload(p, name, ownerId, Date.now());
+  const hasImage = interaction.message && interaction.message.attachments && interaction.message.attachments.size > 0;
+  const payload = hasImage
+    ? hoodLivePayload(p, name, ownerId, Date.now(), interaction.message)
+    : hoodPayload(p, name, ownerId, Date.now());
   try {
     await interaction.update(payload);
     startHoodTicker(ownerId, interaction.channel, interaction.message);
@@ -984,7 +1001,6 @@ async function refreshHoodMain(interaction, ownerId) {
   S.saveProfile(p);
   const row = S.playerOf(ownerId);
   const name = (row && row.name) || (interaction && interaction.user && interaction.user.username) || 'player';
-  const payload = hoodPayload(p, name, ownerId, Date.now());
   const mid = mainMsgIds.get(ownerId);
   if (!mid) return;
   try {
@@ -992,7 +1008,7 @@ async function refreshHoodMain(interaction, ownerId) {
     if (!channel) return;
     const msg = await channel.messages.fetch(mid).catch(() => null);
     if (!msg) return;
-    await msg.edit({ embeds: payload.embeds, files: payload.files, components: payload.components });
+    await msg.edit(hoodLivePayload(p, name, ownerId, Date.now(), msg));
     startHoodTicker(ownerId, channel, msg);
   } catch (e) {
     console.error('[hood] refresh failed:', e && e.message);
