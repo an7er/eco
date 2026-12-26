@@ -251,6 +251,9 @@ client.once(Events.ClientReady, (c) => {
   runtime.load();
   events.load();
   growRoom.attachClient(c); // resume grow-room auto-refresh timers after a restart
+  growRoom.renderGrowRoom([])
+    .then(buf => console.log('[grow-room] renderer ready:', buf.length, 'bytes'))
+    .catch(err => console.error('[grow-room] renderer failed:', err && err.message ? err.message : err));
   setInterval(() => events.tick(), 60 * 1000).unref();
   drops.setNotifier(async (embed, type, channelName) => {
     for (const id of db.allUsers()) {

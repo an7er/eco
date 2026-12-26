@@ -42,6 +42,7 @@ try {
     // Defer the error until renderGrowRoom() is called so `require` never crashes the bot.
   }
 }
+console.log('[grow-room] canvas backend:', canvasBackend || 'MISSING (@napi-rs/canvas not installed)');
 
 // ---------- Tunable configuration ----------
 const ROOM_WIDTH = 800;
