@@ -172,7 +172,7 @@ function maybeRaid(p, now = Date.now()) {
     db.takeStock(p.id, pid, lose);
     lostTotal += lose;
     const prod = productById(pid);
-    lostParts.push(`${lose} ${prod ? prod.name : pid}`);
+    lostParts.push(`${lose} ${prod ? prod.name + ' ' + money(prod.price) : pid}`);
   }
   const fine = Math.min(p.coins, Math.max(200, Math.floor(p.coins * config.raidFinePct + 100 * p.level)));
   p.coins -= fine;
@@ -208,12 +208,12 @@ function unlockedProducts(p) {
 function plant(p, productId, howMany = null) {
   const prod = productById(productId);
   if (!prod) return { error: 'Unknown product. Use `.products` to see the list.' };
-  if (p.level < prod.unlock) return { error: `${prod.name} unlocks at level ${prod.unlock}.` };
+  if (p.level < prod.unlock) return { error: `\`${prod.name}\` (${prod.label}) unlocks at level ${prod.unlock}.` };
   const slots = freeSlots(p);
   if (!slots.length) return { error: 'All grow plots are busy. Wait for a harvest or unlock more plots by leveling up.' };
   const count = Math.min(howMany || slots.length, slots.length);
   const totalCost = prod.cost * count;
-  if (p.coins < totalCost) return { error: `You need ${money(totalCost)} for ${count} ${prod.name} seed${count > 1 ? 's' : ''} (you have ${money(p.coins)}).` };
+  if (p.coins < totalCost) return { error: `You need ${money(totalCost)} for ${count} \`${prod.name}\` seed${count > 1 ? 's' : ''} (you have ${money(p.coins)}).` };
   const m = multipliers(p);
   const growMs = Math.max(15 * 1000, Math.round(prod.growMin * MIN / m.grow));
   const now = Date.now();
@@ -245,7 +245,7 @@ function harvest(p) {
     if (!prod) { db.db.prepare('DELETE FROM grow_plots WHERE id = ?').run(pl.id); continue; }
     const mastery = db.getMastery(p.id, prod.id);
     const base = randInt(prod.yieldMin, prod.yieldMax);
-    const qty = Math.max(1, Math.floor(base * m.yield * (1 + 0.02 * mastery.level)));
+    const qty = Math.max(1, Math.floor(base * m.yield * (1 + 0.02 * mastery.level) * (1 + 0.01 * Math.max(0, p.level - 1))));
     db.db.prepare('DELETE FROM grow_plots WHERE id = ?').run(pl.id);
     db.addStock(p.id, prod.id, qty);
     const before = mastery.level;
@@ -281,6 +281,7 @@ function sell(p, productId, qty = null) {
     const mastery = db.getMastery(p.id, pid);
     const priceMult = m.sell * (1 + 0.02 * mastery.level);
     const coins = Math.floor(prod.price * q * priceMult);
+    // Level XP scales with sell price (sqrt curve) so every tier unlocks the next.
     const xp = Math.floor(prod.xp * q * 0.5);
     const heat = addHeat(p, prod.heat * q * 0.35 * (q > 1 ? 0.85 : 1));
     addXp(p, xp);
@@ -333,7 +334,7 @@ function serveOrder(p, index) {
   if (!prod) return { error: 'That order is invalid and was removed.' };
   if (!db.takeStock(p.id, prod.id, order.qty)) {
     const have = db.getStock(p.id)[prod.id] || 0;
-    return { error: `This customer wants ${order.qty} ${prod.emoji} ${prod.name} — you only have ${have} in stock.` };
+    return { error: `This customer wants ${order.qty} ${prod.emoji} ${prod.name} ${money(prod.price)} — you only have ${have} in stock.` };
   }
   const m = multipliers(p);
   const mastery = db.getMastery(p.id, prod.id);

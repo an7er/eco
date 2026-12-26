@@ -22,20 +22,20 @@ New players start with **0$**. The game gives you a free route, and the regular 
 | Step | Command | What happens |
 | --- | --- | --- |
 | 1 | `.grow` | Opens your operation and posts your pixel-art hideout card (every plot shows a countdown + progress bar) |
-| 2 | `.plant green leaf` | Plants on all free plots (1 at Lv 1) — 10$ per plot, ready in **2 min** |
+| 2 | `.plant bud` | Plants on all free plots (1 at Lv 1) — 150$ per plot, ready in **2 min** |
 | 3 | `.plots` | Shows each slot's timers: ran / total, progress bar, time left (⏳ → ✅ READY) |
 | 4 | `.hood` | **Live basement view** — picture + auto-updating dashboard with moving progress bars and interactive buttons (`.hood stop` pauses) (see §2.11) |
-| 5 | `.harvest` | Adds 2–4 Green Leaf to stock, gives mastery XP + pass XP |
-| 6 | `.sellstock all` | Sells at 12$/unit → **24–48$**, gives level XP + heat |
+| 5 | `.harvest` | Adds 1–3 bud to stock (+ level & mastery bonus), gives mastery XP + pass XP |
+| 6 | `.sellstock all` | Sells at 600$/unit → **600–1,800$**, gives proportional level XP + heat |
 | 7 | `.orders` → `.serve 1` | If a buyer wants your stock: ×1.15–×1.90 price and more XP |
 | 8 | `.dispatch riverside` | Repeatable free 10-minute run → 350$ + 40 XP |
 
-Repeat steps 2–7. **First goals:** Level 2 (80 XP), then **Level 5** (2nd plot + Purple Haze + Laundromat front).
+Repeat steps 2–7. **First goals:** Level 2 (80 XP), then **Level 5** (2nd plot + Laundromat front), then **Lv 6** (`skunk`).
 
 ### How XP works
 
 - **Level-up cost:** `80 × level^1.55` XP for the next level. Lv 1→2 = 80, Lv 2→3 = 234, Lv 3→4 = 439, Lv 4→5 = 666, Lv 5→6 = 969, … Lv 30 = 15,582, Lv 50 = 34,394, Lv 70 = 57,941, Lv 99→100 = 100,714. **Max level = 100** (3,899,287 total XP).
-- **Sources:** selling = product XP × qty × 0.5 · serving an order = product XP × qty × 0.6 · routes = flat XP. Harvesting gives no level XP (it gives mastery and pass XP).
+- **Sources:** selling = XP proportional to sell price (product XP × qty × 0.5) · serving an order = product XP × qty × 0.6 · routes = flat XP. Harvesting gives no level XP (it gives mastery and pass XP).
 - Level-ups unlock products, plots, routes, front businesses and courier slots — see the timeline in §8.
 
 ---
@@ -43,36 +43,27 @@ Repeat steps 2–7. **First goals:** Level 2 (80 XP), then **Level 5** (2nd plot
 ## 2. The 11 systems
 
 ### 2.1 Grow & sell
-- `.products [1|2]` lists all 20 products; `.plant <product> [how many]` plants (no number = fill every free plot, a number = only some).
+- `.products [1|2]` lists all 12 strains & products; `.plant <product> [how many]` plants (no number = fill every free plot, a number = only some).
 - `.plots` → `.harvest` (collects every ready plot) → `.stock` → `.sellstock <product|all> [qty]` (aliases `.sellprod`, `.ssell`). `.sell` stays the economy materials sell.
 - **Plots:** 1 at start, then 2 at Lv 5, 3 at Lv 10, 4 at Lv 18, 5 at Lv 28, 6 at Lv 38, 7 at Lv 50, 8 at Lv 60.
 - **Grow time:** product time ÷ (1 + grow bonus, cap +25%).
-- **Yield per plot:** random(yieldMin–yieldMax) × (1 + yield bonus, cap +15%) × (1 + 2% × mastery), minimum 1.
+- **Yield per plot:** random(1–3) × (1 + yield bonus, cap +15%) × (1 + 2% × mastery) × (1 + 1% per level), minimum 1.
 - **Mastery (per product, Lv 0–10):** +2% yield and +2% sell price per level. XP: harvest +6 per plot, sale +2 per unit, order +3 per unit. Level cost: 100, 200, 300 … 1,000 mastery XP (5,500 total). Stick with a product to build mastery — it becomes permanently better.
 
-| Tier | Product | Unlock | Seed | Time | Yield | Price | XP | Heat |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Green Leaf | Lv 1 | 10$ | 2m | 2–4 | 12$ | 6 | 0.4 |
-| 2 | Emerald Bud | Lv 2 | 25$ | 3m | 3–5 | 18$ | 10 | 0.5 |
-| 3 | Frost Mint | Lv 3 | 45$ | 4m | 3–6 | 26$ | 14 | 0.6 |
-| 4 | Purple Haze | Lv 5 | 80$ | 5m | 4–6 | 40$ | 20 | 0.8 |
-| 5 | Amber Resin | Lv 7 | 140$ | 6m | 4–7 | 62$ | 28 | 1.0 |
-| 6 | Blue Crystal | Lv 9 | 240$ | 8m | 5–8 | 95$ | 38 | 1.2 |
-| 7 | Velvet Night | Lv 12 | 420$ | 10m | 5–9 | 150$ | 52 | 1.5 |
-| 8 | Solar Flare | Lv 15 | 700$ | 12m | 6–10 | 230$ | 70 | 1.8 |
-| 9 | Red Dust | Lv 18 | 1,100$ | 15m | 6–11 | 340$ | 90 | 2.1 |
-| 10 | Crystal Dawn | Lv 22 | 1,800$ | 18m | 7–12 | 520$ | 118 | 2.4 |
-| 11 | Golden Haze | Lv 26 | 2,900$ | 22m | 7–13 | 780$ | 150 | 2.8 |
-| 12 | Silver Mist | Lv 30 | 4,500$ | 26m | 8–14 | 1,150$ | 190 | 3.1 |
-| 13 | Midnight Oil | Lv 34 | 6,800$ | 30m | 8–15 | 1,650$ | 235 | 3.4 |
-| 14 | Royal Jelly | Lv 38 | 10,000$ | 36m | 9–16 | 2,400$ | 290 | 3.8 |
-| 15 | Neon Nectar | Lv 42 | 15,000$ | 42m | 9–17 | 3,500$ | 350 | 4.1 |
-| 16 | Phantom Bloom | Lv 46 | 22,000$ | 48m | 10–18 | 5,000$ | 420 | 4.5 |
-| 17 | Ruby Sap | Lv 50 | 32,000$ | 56m | 10–20 | 7,200$ | 500 | 4.9 |
-| 18 | Gold Powder | Lv 55 | 47,000$ | 66m | 11–22 | 10,500$ | 600 | 5.4 |
-| 19 | Cosmic Dust | Lv 60 | 68,000$ | 78m | 12–24 | 15,000$ | 720 | 5.9 |
-| 20 | Eclipse Extract | Lv 70 | 100,000$ | 95m | 13–27 | 22,000$ | 880 | 6.5 |
-
+| Tier | Tag | Name | Unlock | Seed | Time | Yield | Price | XP | Heat |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `bud` | Reggie Bud | Lv 1 | 150$ | 2m | 1–3 | 600$ | 11 | 0.4 |
+| 2 | `haze` | Lemon Haze | Lv 3 | 600$ | 5m | 1–3 | 2,200$ | 27 | 0.6 |
+| 3 | `skunk` | Super Skunk | Lv 6 | 1,500$ | 10m | 1–3 | 5,500$ | 52 | 0.9 |
+| 4 | `kush` | OG Kush | Lv 10 | 3,500$ | 20m | 1–3 | 12,000$ | 90 | 1.2 |
+| 5 | `diesel` | Sour Diesel | Lv 15 | 7,500$ | 30m | 1–3 | 24,000$ | 146 | 1.6 |
+| 6 | `gelato` | Gelato #41 | Lv 20 | 14,000$ | 45m | 1–3 | 45,000$ | 226 | 2.0 |
+| 7 | `widow` | White Widow | Lv 26 | 28,000$ | 1h | 1–3 | 85,000$ | 353 | 2.4 |
+| 8 | `runtz` | Pink Runtz | Lv 32 | 50,000$ | 1h 20m | 1–3 | 150,000$ | 525 | 2.8 |
+| 9 | `hash` | Moroccan Hash | Lv 38 | 90,000$ | 1h 45m | 1–3 | 260,000$ | 772 | 3.2 |
+| 10 | `wax` | Golden Shatter | Lv 45 | 160,000$ | 2h 15m | 1–3 | 450,000$ | 1,133 | 3.7 |
+| 11 | `rosin` | Live Rosin | Lv 52 | 280,000$ | 2h 45m | 1–3 | 780,000$ | 1,665 | 4.2 |
+| 12 | `moonrock` | Caviar Moonrock | Lv 60 | 500,000$ | 3h 30m | 1–3 | 1,400,000$ | 2,507 | 4.8 |
 ### 2.2 Customer orders
 - `.orders` shows up to **3 buyers**. Each wants one unlocked product at **×1.15–×1.90** base price, expires in **35–70 min**, then is replaced. Quantity: 1–5 (tiers 1–5), 1–3 (tiers 6–11), 1–2 (tiers 12+). Higher tiers are favoured.
 - `.serve <#>` pays price × qty × mult × sell bonuses, gives **20% more XP** than a normal sale (×0.6 instead of ×0.5), less heat (heat × qty × 0.2 instead of × 0.35) and mastery +3/unit.
@@ -209,50 +200,43 @@ All 7 at Lv 5 = **128,160$/h**, and a full 14h collection = **1,794,240$**.
 
 | Level | Unlocks |
 | --- | --- |
-| 1 | Green Leaf, Riverside route, 1 plot, 1 courier |
-| 2 | Emerald Bud |
-| 3 | Frost Mint |
+| 1 | `bud`, Riverside route, 1 plot, 1 courier |
+| 3 | `haze` |
 | 4 | Old Town route |
-| 5 | Purple Haze · **2nd plot** · Laundromat front |
-| 7 | Amber Resin |
+| 5 | **2nd plot** · Laundromat front |
+| 6 | `skunk` |
 | 8 | Harbor Docks route |
-| 9 | Blue Crystal |
-| 10 | **3rd plot** · Car Wash front |
-| 12 | Velvet Night |
+| 10 | `kush` · **3rd plot** · Car Wash front |
 | 13 | Neon District route |
-| 15 | Solar Flare · Vape Shop front · **2nd courier** |
-| 18 | Red Dust · **4th plot** |
+| 15 | `diesel` · Vape Shop front · **2nd courier** |
+| 18 | **4th plot** |
 | 19 | Desert Junction route |
-| 22 | Crystal Dawn · Pawn Shop front |
-| 26 | Golden Haze · Mountain Pass route |
+| 20 | `gelato` |
+| 22 | Pawn Shop front |
+| 26 | `widow` · Mountain Pass route |
 | 28 | **5th plot** |
-| 30 | Silver Mist · Nightclub front · **3rd courier** |
-| 34 | Midnight Oil |
+| 32 | `runtz` · Nightclub front · **3rd courier** |
 | 35 | Border City route |
-| 38 | Royal Jelly · **6th plot** |
+| 38 | `hash` · **6th plot** |
 | 40 | Casino Lounge front |
-| 42 | Neon Nectar |
-| 45 | Offshore Hub route · **4th courier** |
-| 46 | Phantom Bloom |
-| 50 | Ruby Sap · **7th plot** · Marina front |
-| 55 | Gold Powder |
-| 60 | Cosmic Dust · **8th plot** |
-| 70 | Eclipse Extract |
+| 45 | `wax` · Offshore Hub route · **4th courier** |
+| 50 | **7th plot** · Marina front |
+| 52 | `rosin` |
+| 60 | `moonrock` · **8th plot** |
 | 100 | **MAX LEVEL** |
-
 ---
 
 ## 4. Roadmap: start → end
 
 **Lv 1–9 · First steps (first 30–60 min)**
 - Plant/harvest every 2–5 minutes, sell or serve orders, keep Riverside and then Old Town running nonstop.
-- Lv 5: start Purple Haze when you can afford the seeds, buy the **Laundromat** (15,000$) for offline income, collect it each session.
+- Lv 6: start `skunk` when you can afford the seeds, buy the **Laundromat** (15,000$) for offline income, collect it each session.
 - Buy `.pass premium` only once your income is comfortable; claim free pass tiers as you go.
 
 **Lv 10–24 · Build the engine**
 - 3rd plot at Lv 10, Car Wash front (40,000$), Vape Shop (90,000$) at Lv 15, Pawn Shop (220,000$) at Lv 22.
 - Recruit 2–4 crew, train the best rarity; buy cheap cosmetics first (Peeling Brick 3k sell +2%, Card Table 5k grow +2%, UV Lamps 20k yield +2%).
-- Upgrade Laundromat and Car Wash 1–2 levels each; start watching `.heat` once you sell Blue Crystal+.
+- Upgrade Laundromat and Car Wash 1–2 levels each; start watching `.heat` once you sell `kush`+.
 
 **Lv 25–44 · Scale up**
 - Nightclub at Lv 30 is the big offline earner; upgrade it and collect twice a day.
@@ -263,10 +247,10 @@ All 7 at Lv 5 = **128,160$/h**, and a full 14h collection = **1,794,240$**.
 - **Marina** at Lv 50 (Lv 5 = 78,000$/h) — the single biggest passive upgrade; upgrade it as soon as you can.
 - 4th courier at Lv 45 for Offshore Hub runs (150,000$ + 6,500 XP each).
 - Max your crew (train legendaries to Lv 10), buy the remaining cosmetics that boost your main product.
-- 7th plot at Lv 50, 8th at Lv 60; products Gold Powder (55) and Cosmic Dust (60).
+- 7th plot at Lv 50, 8th at Lv 60; `rosin` (52) and `moonrock` (60).
 
 **Lv 70–100 · Endgame**
-- Plant **Eclipse Extract** (Lv 70): 100k seed → 13–27 units × 22,000$ = **286k–594k$** per plot per harvest before bonuses — with max yield/grow/sell bonuses and 8 plots it's millions per cycle.
+- Plant **`moonrock`** (Lv 60): 500k seed → 1–3 units × 1,400,000$ = **1.4M–4.2M$** per plot per harvest before bonuses — with max yield/grow/sell bonuses and 8 plots it's millions per cycle.
 - Sell through ×1.9 orders when possible, keep heat under control, collect all 7 fronts at cap, run 4 Offshore Hub couriers.
 - Grind the last levels to **Lv 100** (max level).
 
@@ -278,14 +262,14 @@ Grow House has no prestige/wipe; the "end" is completing everything:
 
 - [ ] **Level 100**
 - [ ] **8 grow plots** unlocked and working
-- [ ] **All 20 products at Mastery 10**
+- [ ] **All 12 strains at Mastery 10**
 - [ ] **12 crew, all Lv 10** (aim for Legendaries)
 - [ ] **All 7 front businesses at Lv 5**
 - [ ] **All 20 hideout cosmetics owned**
 - [ ] **Season pass tier 20 + Eclipse Kingpin title**
 - [ ] **#1 on `.glb` / `.slb` / `.soldlb` / `.levellb`**
 
-After that the monthly season pass keeps resetting (claim it every month), the leaderboards keep running, and you can keep harvesting Eclipse Extract for fun. Nothing is ever wiped.
+After that the monthly season pass keeps resetting (claim it every month), the leaderboards keep running, and you can keep harvesting `moonrock` for fun. Nothing is ever wiped.
 
 ---
 

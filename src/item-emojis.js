@@ -15,6 +15,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { PRODUCTS: CANNABIS_PRODUCTS } = require('./grow-content');
 
 const ICONS_DIR = path.join(__dirname, '..', 'assets', 'cards', 'icons');
 const IDS_FILE = path.join(__dirname, '..', 'assets', 'cards', 'emoji-ids.json');
@@ -65,6 +66,8 @@ const ITEM_EMOJIS = {
   bailcard: { name: 'bail_card', fallback: '🎫' },
   bankprotection: { name: 'bank_protection', fallback: '🔒' }
 };
+// Cannabis strains & concentrates — Unicode fallbacks (no custom icon PNGs).
+for (const pr of CANNABIS_PRODUCTS) ITEM_EMOJIS[pr.id] = { name: '', fallback: pr.emoji };
 
 // icon key -> emoji id (filled from emoji-ids.json, updated by syncItemEmojis)
 const ids = {};
@@ -129,6 +132,7 @@ async function syncItemEmojis(client) {
     let changed = false;
     let uploaded = 0;
     for (const [key, def] of Object.entries(ITEM_EMOJIS)) {
+      if (!def.name) continue; // Unicode-only (cannabis strain)
       const id = byName.get(def.name);
       if (id) {
         if (ids[key] !== id) { ids[key] = id; changed = true; }

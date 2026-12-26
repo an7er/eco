@@ -236,7 +236,7 @@ function hoodEmbed(p, name, ownerId, now) {
   const stockQty = stockEntries.reduce((a, [, q]) => a + q, 0);
   const stockValue = G.stockValue(p.id);
   const stockLine = stockEntries.length
-    ? stockEntries.slice(0, 6).map(([pid, q]) => { const pr = G.productById(pid); return `${pr ? pr.emoji + ' ' + pr.name : pid} ×${q}`; }).join(' · ') + (stockEntries.length > 6 ? ` · +${stockEntries.length - 6} more` : '')
+    ? stockEntries.slice(0, 6).map(([pid, q]) => { const pr = G.productById(pid); return `${pr ? pr.emoji + ' ' + pr.name + ' ' + money(pr.price) : pid} ×${q}`; }).join(' · ') + (stockEntries.length > 6 ? ` · +${stockEntries.length - 6} more` : '')
     : 'empty — click **🌱 Plant**, then harvest & sell';
 
   const ownedFronts = C.FRONTS.map(f => ({ f, entry: G.frontEntry(p, f) })).filter(x => x.entry);
@@ -268,7 +268,7 @@ function hoodEmbed(p, name, ownerId, now) {
     const pr = G.productById(o.product_id);
     const have = stock[o.product_id] || 0;
     const left = o.expires_at - now;
-    return `**${i + 1}.** ${o.customer} wants ${pr ? pr.emoji + ' ' + pr.name : o.product_id} ×${o.qty} at **×${o.mult}** — **${left > 0 ? fmtTick(left) + ' left' : 'expired'}** · have ${have}${have >= o.qty && left > 0 ? ` · \`.serve ${i + 1}\`` : ''}`;
+    return `**${i + 1}.** ${o.customer} wants ${pr ? pr.emoji + ' ' + pr.name + ' ' + money(pr.price) : o.product_id} ×${o.qty} at **×${o.mult}** — **${left > 0 ? fmtTick(left) + ' left' : 'expired'}** · have ${have}${have >= o.qty && left > 0 ? ` · \`.serve ${i + 1}\`` : ''}`;
   });
   if (!orderLines.length) orderLines.push('no buyers yet — `.orders`');
 
@@ -447,18 +447,26 @@ commands.products = async (msg, args) => {
   const lines = C.PRODUCTS.map(pr => {
     const { level } = S.getMastery(p.id, pr.id);
     const locked = p.level < pr.unlock;
-    return `${pr.emoji} **${pr.name}** ${locked ? `🔒 Lv ${pr.unlock}` : `· T${pr.tier} · ${money(pr.cost)} · ${pr.growMin}m · yield ${pr.yieldMin}-${pr.yieldMax} · ${money(pr.price)} · ${pr.xp} XP · heat ${pr.heat} · mastery ${level}/${C.MASTERY_MAX}`}`;
+    return `${pr.emoji} \`${pr.name}\` **${money(pr.price)}** — **${pr.label}** ${locked ? `🔒 Lv ${pr.unlock}` : `· T${pr.tier} · ${money(pr.cost)} → ${money(pr.price)} · ${pr.growMin}m · yield ${pr.yieldMin}-${pr.yieldMax} · ${pr.xp} XP/unit · heat ${pr.heat} · mastery ${level}/${C.MASTERY_MAX}`}`;
   });
-  const pages = [lines.slice(0, 10), lines.slice(10)];
+  const pages = [lines.slice(0, 6), lines.slice(6)];
   const page = clamp(parseInt(args[0], 10) || 1, 1, 2);
-  return replies.embed(msg, baseEmbed(`🌱 Products (page ${page}/2)`, pages[page - 1].join('\n') + '\n\nPlant: `.plant <name> [n]` · Mastery adds +2% yield & sell price per level.', 0x2ecc71));
+  return replies.embed(msg, baseEmbed(`🌱 Strains & Products (page ${page}/2)`, pages[page - 1].join('\n') + '\n\nPlant: `.plant <tag> [n]` · each harvest yields 1-3 units (+ level & mastery bonus) · selling awards XP proportional to sell price.', 0x2ecc71));
 };
 
 function findProduct(q) {
-  const s = String(q || '').toLowerCase().trim().replace(/\s+/g, '_');
   const raw = String(q || '').toLowerCase().trim();
-  return C.PRODUCTS.find(p => p.id === s) || C.PRODUCTS.find(p => p.name.toLowerCase() === raw)
-    || C.PRODUCTS.find(p => p.name.toLowerCase().startsWith(raw));
+  const s = raw.replace(/\s+/g, '_');
+  return C.PRODUCTS.find(p => p.id === s)
+    || C.PRODUCTS.find(p => p.name.toLowerCase() === raw)
+    || C.PRODUCTS.find(p => p.name.toLowerCase().startsWith(raw))
+    || C.PRODUCTS.find(p => p.label.toLowerCase() === raw)
+    || C.PRODUCTS.find(p => p.label.toLowerCase().startsWith(raw))
+    || C.PRODUCTS.find(p => p.label.toLowerCase().includes(raw));
+}
+
+function productTag(pr) {
+  return pr ? `${pr.emoji} ${pr.name} \`${money(pr.cost)} → ${money(pr.price)}\`` : 'unknown';
 }
 
 commands.plant = async (msg, args) => {
@@ -479,7 +487,7 @@ commands.plant = async (msg, args) => {
   const res = G.plant(p, prod.id, howMany);
   if (res.error) return replies.err(msg, res.error);
   S.saveProfile(p);
-  return replies.ok(msg, `🌱 Planted **${res.product.emoji} ${res.product.name}** ×${res.planted.length} for **${money(res.cost)}**. Ready in **${fmtDuration(res.growMs)}** — use \`.plots\` to check and \`.harvest\` to collect.`);
+  return replies.ok(msg, `🌱 Planted **${res.product.emoji} ${res.product.name}** (${money(res.product.price)}) ×${res.planted.length} for **${money(res.cost)}**. Ready in **${fmtDuration(res.growMs)}** — use \`.plots\` to check and \`.harvest\` to collect.`);
 };
 
 commands.plots = async (msg) => {
@@ -507,7 +515,7 @@ commands.harvest = async (msg) => {
   const { p } = resolveProfile(msg);
   const res = G.harvest(p);
   if (res.error) { S.saveProfile(p); return replies.err(msg, res.error); }
-  const lines = res.items.map(i => `${i.product.emoji} **${i.product.name}** ×${i.qty}${i.leveled ? ` 🎉 Mastery Lv ${i.masteryLevel}!` : ''}`);
+  const lines = res.items.map(i => `${i.product.emoji} **${i.product.name}** ${money(i.product.price)} ×${i.qty}${i.leveled ? ` 🎉 Mastery Lv ${i.masteryLevel}!` : ''}`);
   const text = saveWithNotices(p, `📦 Harvested:\n${lines.join('\n')}\n\nHeat is now **${Math.round(p.heat)}**/100. Use \`.sellstock <product|all>\` to move stock.`);
   return replies.embed(msg, baseEmbed('📦 Harvest', text, 0x2ecc71));
 };
@@ -520,7 +528,7 @@ commands.stock = async (msg) => {
   const lines = entries.map(([pid, qty]) => {
     const pr = G.productById(pid);
     const m = S.getMastery(p.id, pid);
-    return pr ? `${pr.emoji} **${pr.name}** ×${qty} — ${money(pr.price)} base (mastery ${m.level}/${C.MASTERY_MAX})` : `${pid} ×${qty}`;
+    return pr ? `${pr.emoji} **${pr.name}** ${money(pr.price)} ×${qty} (mastery ${m.level}/${C.MASTERY_MAX})` : `${pid} ×${qty}`;
   });
   return replies.embed(msg, baseEmbed('📦 Stock', lines.join('\n') + `\n\nStock value: **${money(G.stockValue(p.id))}** · \`.sellstock all\` to sell everything.`, 0x3498db));
 };
@@ -544,7 +552,7 @@ commands.sellstock = async (msg, args) => {
   }
   const res = G.sell(p, pid, qty);
   if (res.error) return replies.err(msg, res.error);
-  const lines = res.sold.map(s => `${s.product.emoji} ${s.product.name} ×${s.qty} → **${money(s.coins)}**, +${s.xp} XP${s.leveled ? ' 🎉 Mastery up!' : ''}`);
+  const lines = res.sold.map(s => `${s.product.emoji} ${s.product.name} ${money(s.product.price)} ×${s.qty} → **${money(s.coins)}**, +${s.xp} XP${s.leveled ? ' 🎉 Mastery up!' : ''}`);
   const text = saveWithNotices(p, `💰 Sold:\n${lines.join('\n')}\n\n**+${money(res.coins)}** · +${res.xp} XP · Heat **${Math.round(p.heat)}**/100`);
   return replies.embed(msg, baseEmbed('💰 Sale', text, 0x2ecc71));
 };
@@ -562,7 +570,7 @@ commands.orders = async (msg) => {
   const lines = rows.map((o, i) => {
     const pr = G.productById(o.product_id);
     const have = stock[o.product_id] || 0;
-    return `**${i + 1}.** ${o.customer} wants ${pr ? pr.emoji + ' ' + pr.name : o.product_id} ×${o.qty} at **×${o.mult}** price (you have ${have}) · expires in ${fmtDuration(o.expires_at - now)}`;
+    return `**${i + 1}.** ${o.customer} wants ${pr ? pr.emoji + ' ' + pr.name + ' ' + money(pr.price) : o.product_id} ×${o.qty} at **×${o.mult}** price (you have ${have}) · expires in ${fmtDuration(o.expires_at - now)}`;
   });
   return replies.embed(msg, baseEmbed('🧾 Customer Orders', lines.join('\n') + '\n\nServe with `.serve <#>` — pays coins + XP and raises heat.', 0xf39c12));
 };
@@ -572,7 +580,7 @@ commands.serve = async (msg, args) => {
   const idx = args[0] && /^\d+$/.test(args[0]) ? parseInt(args[0], 10) - 1 : 0;
   const res = G.serveOrder(p, idx);
   if (res.error) return replies.err(msg, res.error);
-  const text = saveWithNotices(p, `🤝 Served **${res.order.customer}**: ${res.product.emoji} ${res.product.name} ×${res.order.qty} at ×${res.order.mult}\n**+${money(res.coins)}** · +${res.xp} XP · Heat **${Math.round(p.heat)}**/100`);
+  const text = saveWithNotices(p, `🤝 Served **${res.order.customer}**: ${res.product.emoji} ${res.product.name} ${money(res.product.price)} ×${res.order.qty} at ×${res.order.mult}\n**+${money(res.coins)}** · +${res.xp} XP · Heat **${Math.round(p.heat)}**/100`);
   return replies.embed(msg, baseEmbed('🤝 Order Served', text, 0xf39c12));
 };
 
@@ -1055,11 +1063,11 @@ function plantMenuPayload(ownerId, p, note) {
   ];
   for (const pr of unlocked) {
     const m = S.getMastery(p.id, pr.id);
-    lines.push(`${pr.emoji} **${pr.name}** — ${money(pr.cost)}$ · grow ${fmtDuration(pr.growMin * 60000)} · yield ${pr.yieldMin}-${pr.yieldMax} · mastery ${m.level}/${C.MASTERY_MAX}`);
+    lines.push(`${pr.emoji} **${pr.name}** ${money(pr.price)} · seed ${money(pr.cost)}$ · grow ${fmtDuration(pr.growMin * 60000)} · yield ${pr.yieldMin}-${pr.yieldMax} · mastery ${m.level}/${C.MASTERY_MAX}`);
   }
   if (!unlocked.length) lines.push('No unlocked products yet.');
   const e = baseEmbed('🌱 Plant', lines.join('\n') + '\n\n' + (note || 'Select a product, then use **Fill All Empty Plots** or **Plant 1 Plot**.'), 0x2ecc71);
-  const options = unlocked.map(pr => ({ label: `${pr.emoji} ${pr.name}`, value: pr.id }));
+  const options = unlocked.map(pr => ({ label: `${pr.emoji} ${pr.name} — ${money(pr.price)}`, value: pr.id }));
   const select = hoodSelectRow(ownerId, 'plant', 'Pick a product…', options);
   const buttons = new ActionRowBuilder().addComponents([
     new ButtonBuilder().setCustomId(`hood_btn:${ownerId}:plant_fill`).setLabel('Fill All Empty Plots').setStyle(ButtonStyle.Primary),
@@ -1099,14 +1107,14 @@ async function openServeMenu(interaction, ownerId, p) {
     const pr = G.productById(o.product_id);
     const have = stock[o.product_id] || 0;
     const left = o.expires_at - Date.now();
-    lines.push(`**${i + 1}.** ${o.customer} wants ${pr ? pr.emoji + ' ' + pr.name : o.product_id} ×${o.qty} at **×${o.mult}** — ${left > 0 ? fmtDuration(left) + ' left' : 'expired'} · have ${have}/${o.qty}`);
+    lines.push(`**${i + 1}.** ${o.customer} wants ${pr ? pr.emoji + ' ' + pr.name + ' ' + money(pr.price) : o.product_id} ×${o.qty} at **×${o.mult}** — ${left > 0 ? fmtDuration(left) + ' left' : 'expired'} · have ${have}/${o.qty}`);
   });
   const e = baseEmbed('🧾 Serve Orders', lines.join('\n') || 'No orders.', 0xf39c12);
   const options = rows.map((o, i) => {
     const pr = G.productById(o.product_id);
     const have = stock[o.product_id] || 0;
     const ok = have >= o.qty;
-    return { label: `${ok ? '✅' : '❌'} ${o.customer} wants ${o.qty} ${pr ? pr.name : o.product_id} at ×${o.mult}`, value: String(i), emoji: ok ? '✅' : '❌', description: `${have}/${o.qty} in stock` };
+    return { label: `${ok ? '✅' : '❌'} ${o.customer} wants ${o.qty} ${pr ? pr.name + ' ' + money(pr.price) : o.product_id} at ×${o.mult}`, value: String(i), emoji: ok ? '✅' : '❌', description: `${have}/${o.qty} in stock` };
   });
   const select = hoodSelectRow(ownerId, 'serve', 'Pick an order…', options);
   await interaction.reply({ embeds: [e], components: [select].filter(Boolean), ephemeral: true });
@@ -1127,7 +1135,7 @@ async function handleServeSelect(interaction, ownerId, p) {
   }
   const res = G.serveOrder(p, idx);
   if (res.error) { await updateEphemeral(interaction, baseEmbed('🧾 Order', res.error)); return; }
-  const text = `🤝 Served **${res.order.customer}**: ${res.product.emoji} ${res.product.name} ×${res.order.qty} at ×${res.order.mult}\n**+${money(res.coins)}** · +${res.xp} XP · Heat **${Math.round(p.heat)}**/100`;
+  const text = `🤝 Served **${res.order.customer}**: ${res.product.emoji} ${res.product.name} ${money(res.product.price)} ×${res.order.qty} at ×${res.order.mult}\n**+${money(res.coins)}** · +${res.xp} XP · Heat **${Math.round(p.heat)}**/100`;
   S.saveProfile(p);
   await refreshHoodMain(interaction, ownerId);
   await updateEphemeral(interaction, baseEmbed('🤝 Order Served', text, 0xf39c12));
@@ -1140,7 +1148,7 @@ async function openQuickSellMenu(interaction, ownerId, p) {
   const total = G.stockValue(p.id);
   const lines = entries.map(([pid, q]) => {
     const pr = G.productById(pid);
-    return `${pr ? pr.emoji + ' ' + pr.name : pid} ×${q} — ${money(pr ? pr.price : 0)} base · total ${money((pr ? pr.price : 0) * q)}`;
+    return `${pr ? pr.emoji + ' ' + pr.name + ' ' + money(pr.price) : pid} ×${q} — ${money(pr ? pr.price : 0)} base · total ${money((pr ? pr.price : 0) * q)}`;
   });
   if (!lines.length) lines.push('No stock.');
   lines.push('', `📦 **Total value:** ${money(total)}`);
@@ -1160,7 +1168,7 @@ async function handleQuickSellSelect(interaction, ownerId, p) {
   if (res.error) { await updateEphemeral(interaction, baseEmbed('💰 Sale', res.error, 0x2ecc71)); return; }
   S.saveProfile(p);
   await refreshHoodMain(interaction, ownerId);
-  const lines = res.sold.map(s => `${s.product.emoji} ${s.product.name} ×${s.qty} → **${money(s.coins)}**`);
+  const lines = res.sold.map(s => `${s.product.emoji} ${s.product.name} ${money(s.product.price)} ×${s.qty} → **${money(s.coins)}**`);
   const text = `💰 Sold:\n${lines.join('\n')}\n\n**+${money(res.coins)}**`;
   await updateEphemeral(interaction, baseEmbed('💰 Sale', text, 0x2ecc71));
 }
@@ -1170,7 +1178,7 @@ async function doSellAll(interaction, ownerId, p) {
   if (res.error) { await interaction.reply({ content: res.error, ephemeral: true }); return; }
   S.saveProfile(p);
   await refreshHoodMain(interaction, ownerId);
-  const lines = res.sold.map(s => `${s.product.emoji} ${s.product.name} ×${s.qty} → **${money(s.coins)}**`);
+  const lines = res.sold.map(s => `${s.product.emoji} ${s.product.name} ${money(s.product.price)} ×${s.qty} → **${money(s.coins)}**`);
   const text = `💰 Sold:\n${lines.join('\n')}\n\n**+${money(res.coins)}**`;
   await interaction.reply({ embeds: [baseEmbed('💰 Sale', text, 0x2ecc71)], ephemeral: true });
 }
@@ -1482,7 +1490,7 @@ async function handleGuideJumpSelect(interaction, ownerId, page) {
 async function doHarvest(interaction, ownerId, p) {
   const res = G.harvest(p);
   if (res.error) { await interaction.reply({ content: res.error, ephemeral: true }); return; }
-  const lines = res.items.map(i => `${i.product.emoji} **${i.product.name}** ×${i.qty}${i.leveled ? ' 🎉 Mastery Lv ' + i.masteryLevel : ''}`);
+  const lines = res.items.map(i => `${i.product.emoji} **${i.product.name}** ${money(i.product.price)} ×${i.qty}${i.leveled ? ' 🎉 Mastery Lv ' + i.masteryLevel : ''}`);
   const text = `📦 Harvested:\n${lines.join('\n')}\n\nHeat is now **${Math.round(p.heat)}**/100.`;
   S.saveProfile(p);
   await refreshHoodMain(interaction, ownerId);
@@ -1506,7 +1514,7 @@ async function handleHoodViewButton(interaction) {
         const prodId = interaction.values[0];
         plantPick.set(ownerId, prodId);
         const pr = G.productById(prodId);
-        const payload = plantMenuPayload(ownerId, p, `Product selected: **${pr ? pr.name : prodId}** — now click **Fill All Empty Plots** or **Plant 1 Plot**.`);
+        const payload = plantMenuPayload(ownerId, p, `Product selected: **${pr ? pr.name + ' ' + money(pr.price) : prodId}** — now click **Fill All Empty Plots** or **Plant 1 Plot**.`);
         await updateEphemeral(interaction, payload.embed, payload.components);
         return true;
       }

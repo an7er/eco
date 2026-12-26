@@ -16,6 +16,7 @@ const path = require('path');
 const { CardCanvas, encodePNG, decodePNG, GLYPHS } = require('./profile-card');
 const income = require('./income');
 const config = require('./config');
+const { PRODUCTS: CANNABIS_PRODUCTS } = require('./grow-content');
 
 const ICONS_DIR = path.join(__dirname, '..', 'assets', 'cards', 'icons');
 
@@ -295,22 +296,36 @@ function rarityOf(price) {
 
 function materialInfo(key) {
   const tile = MAT_TILES.find(m => m.key === key);
-  if (!tile) return null;
+  const prod = !tile && CANNABIS_PRODUCTS.find(p => p.id === key);
   const price = materialSellPrice(key);
   const rarity = rarityOf(price);
+  if (prod) {
+    return {
+      key, name: key, icon: key, emoji: prod.emoji,
+      price, rarity: rarity.name, rarityColor: rarity.color
+    };
+  }
+  if (!tile) return null;
   return {
     key, name: tile.name, icon: tile.icon, emoji: MATERIAL_EMOJI[key] || '📦',
     price, rarity: rarity.name, rarityColor: rarity.color
   };
 }
 
-// Owned materials (quantity > 0), in card order — powers the select menu.
+// Owned materials (quantity > 0), in catalogue order — powers the select menu.
+// Mined/fished items come first, then the 12 cannabis strains/concentrates.
 function ownedMaterials(user) {
   const mats = ((user || {}).inventory || {}).materials || {};
   const out = [];
+  const seen = new Set();
   for (const tile of MAT_TILES) {
     const count = Math.max(0, Math.floor(Number(mats[tile.key]) || 0));
-    if (count > 0) out.push({ ...materialInfo(tile.key), count });
+    if (count > 0) { out.push({ ...materialInfo(tile.key), count }); seen.add(tile.key); }
+  }
+  for (const key of Object.keys(mats)) {
+    if (seen.has(key) || !config.materialValue[key]) continue;
+    const count = Math.max(0, Math.floor(Number(mats[key]) || 0));
+    if (count > 0) out.push({ ...materialInfo(key), count });
   }
   return out;
 }
@@ -357,6 +372,11 @@ function buildInventoryModel(user, now = Date.now()) {
   const inv = u.inventory || {};
   const mats = inv.materials || {};
   const materials = MAT_TILES.map(m => ({ ...m, count: Math.max(0, Math.floor(Number(mats[m.key]) || 0)) }));
+  const seen = new Set(MAT_TILES.map(m => m.key));
+  for (const pr of CANNABIS_PRODUCTS) {
+    if (seen.has(pr.id)) continue;
+    materials.push({ key: pr.id, name: pr.id, icon: pr.id, count: Math.max(0, Math.floor(Number(mats[pr.id]) || 0)) });
+  }
   const rawAxes = Array.isArray(inv.axes) ? inv.axes : [];
   const rawRods = Array.isArray(inv.rods) ? inv.rods : [];
   const axes = rawAxes.map((a, i) => buildGearCard('axe', a || {}, i));

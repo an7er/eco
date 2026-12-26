@@ -88,7 +88,7 @@ module.exports = {
   // so no whale can zero the casino bankroll with one or two lucky bets.
   bankrollRiskPercent: 10,
 
-  // Virtual weed farm game
+  // Virtual weed farm game — 12 cannabis strains & concentrates (src/grow-content.js)
   weed: {
     basePlots: 4,
     maxPlots: 12,
@@ -98,10 +98,18 @@ module.exports = {
     soilMax: 5,
     soilCost: 25000,
     strains: {
-      bud: { name: 'Green Bud', seedPrice: 1000, growMs: 5 * minute, minYield: 2, maxYield: 4 },
-      haze: { name: 'Purple Haze', seedPrice: 4000, growMs: 15 * minute, minYield: 2, maxYield: 4 },
-      skunk: { name: 'Skunk', seedPrice: 12000, growMs: 30 * minute, minYield: 2, maxYield: 3 },
-      kush: { name: 'OG Kush', seedPrice: 30000, growMs: 60 * minute, minYield: 1, maxYield: 3 }
+      bud: { name: 'Reggie Bud', seedPrice: 150,   growMs: 2 * minute,   minYield: 1, maxYield: 3 },
+      haze: { name: 'Lemon Haze', seedPrice: 600,   growMs: 5 * minute,   minYield: 1, maxYield: 3 },
+      skunk: { name: 'Super Skunk', seedPrice: 1500, growMs: 10 * minute, minYield: 1, maxYield: 3 },
+      kush: { name: 'OG Kush', seedPrice: 3500,   growMs: 20 * minute,  minYield: 1, maxYield: 3 },
+      diesel: { name: 'Sour Diesel', seedPrice: 7500, growMs: 30 * minute, minYield: 1, maxYield: 3 },
+      gelato: { name: 'Gelato #41', seedPrice: 14000, growMs: 45 * minute, minYield: 1, maxYield: 3 },
+      widow: { name: 'White Widow', seedPrice: 28000, growMs: 60 * minute, minYield: 1, maxYield: 3 },
+      runtz: { name: 'Pink Runtz', seedPrice: 50000, growMs: 80 * minute, minYield: 1, maxYield: 3 },
+      hash: { name: 'Moroccan Hash', seedPrice: 90000, growMs: 105 * minute, minYield: 1, maxYield: 3 },
+      wax: { name: 'Golden Shatter', seedPrice: 160000, growMs: 135 * minute, minYield: 1, maxYield: 3 },
+      rosin: { name: 'Live Rosin', seedPrice: 280000, growMs: 165 * minute, minYield: 1, maxYield: 3 },
+      moonrock: { name: 'Caviar Moonrock', seedPrice: 500000, growMs: 210 * minute, minYield: 1, maxYield: 3 }
     }
   },
   materialValue: {
@@ -110,7 +118,9 @@ module.exports = {
     special: 550,
     fish: 35, salmon: 60, tuna: 120, pufferfish: 250,
     rarefish: 400, shark: 900, goldenfish: 3000,
-    bud: 600, haze: 2200, skunk: 5500, kush: 12000
+    bud: 600, haze: 2200, skunk: 5500, kush: 12000,
+    diesel: 24000, gelato: 45000, widow: 85000, runtz: 150000,
+    hash: 260000, wax: 450000, rosin: 780000, moonrock: 1400000
   }
 };
 
