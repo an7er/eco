@@ -6,9 +6,10 @@
  * Requires discord.js v14 and either `@napi-rs/canvas` or `canvas`:
  *     npm i @napi-rs/canvas
  *
- * Assets expected:
- *     assets/basement_empty.png                        (800x500, 8 empty pots)
+ * Assets (extracted/tinted from the hand-inked sheet by tools/build-grow-room-assets.py):
+ *     assets/basement_empty.png                        (800x500 empty isometric room, #000 background)
  *     assets/plants/<strain_id>/stage_1.png ... stage_4.png
+ *         (transparent potted-plant sprites, pot base centred on the bottom edge)
  *
  * Wire-up in src/index.js (outside the existing shop/hood branches):
  *     const growRoom = require('./grow-room');
@@ -58,26 +59,28 @@ const BOOST_FRACTION = 0.25;           // Boost shaves 25% of the full grow time
  *  ADJUST THE 8 ISOMETRIC PLOT (x, y) ANCHORS HERE
  * ===========================================================================
  * Coordinates are in pixels of the 800x500 `basement_empty.png`. Each anchor is
- * the BOTTOM-CENTRE of the pot/floor tile: sprites are drawn with their bottom
- * edge resting on (x, y), so plants sit inside their terracotta pots.
+ * the BOTTOM-CENTRE of a pot/floor tile: each potted-plant sprite is drawn with
+ * its bottom edge resting on (x, y) so the terracotta pot sits on the tile.
  *
- * Two isometric rows of 4 tiles. Screen-space isometric step:
- *   along a row: (+52, +26)   along the other axis: (-52, +26)
+ * Two isometric rows of 4 tiles on the slate floor of the hand-inked basement
+ * (tile lattice measured from the art: row step (+54, +27), diagonal step
+ * (-54, +27)). These 8 tile centres sit in the free floor space left/centre of
+ * the furnace and crates, avoiding the floor drain.
  *
  * ORDER MATTERS: the array is sorted back-to-front by ascending `y` (painter's
  * algorithm) so front pots/leaves naturally overlap the plants behind them.
- * If you replace basement_empty.png with new art, edit these 8 numbers to match
- * the new pot centres and keep them sorted by ascending `y`.
+ * If you replace basement_empty.png with new art, edit these 8 coordinates to
+ * match the new floor tiles and keep them sorted by ascending `y`.
  */
 const PLOT_ANCHORS = Object.freeze([
-  { x: 300, y: 230 }, // slot 1 — back row, col 1
-  { x: 248, y: 256 }, // slot 2 — front row, col 1
-  { x: 352, y: 256 }, // slot 3 — back row, col 2
-  { x: 300, y: 282 }, // slot 4 — front row, col 2
-  { x: 404, y: 282 }, // slot 5 — back row, col 3
-  { x: 352, y: 308 }, // slot 6 — front row, col 3
-  { x: 456, y: 308 }, // slot 7 — back row, col 4
-  { x: 404, y: 334 }  // slot 8 — front row, col 4
+  { x: 292, y: 309 }, // slot 1 — back row, col 1
+  { x: 238, y: 336 }, // slot 2 — front row, col 1
+  { x: 346, y: 336 }, // slot 3 — back row, col 2
+  { x: 291, y: 362 }, // slot 4 — front row, col 2
+  { x: 399, y: 362 }, // slot 5 — back row, col 3
+  { x: 345, y: 389 }, // slot 6 — front row, col 3
+  { x: 453, y: 389 }, // slot 7 — back row, col 4
+  { x: 398, y: 415 }  // slot 8 — front row, col 4
 ]);
 
 // ---------- Strain & growth-stage config ----------
@@ -248,9 +251,9 @@ async function renderGrowRoom(userPlots) {
     const anchor = PLOT_ANCHORS[slot];
     const w = sprite.width || 80;
     const h = sprite.height || 80;
-    // Bottom-centre of sprite sits slightly above the pot anchor so the stem
-    // emerges from the soil rather than the pot's base.
-    ctx.drawImage(sprite, Math.round(anchor.x - w / 2), Math.round(anchor.y - h - 10), w, h);
+    // Anchor = bottom-centre of the pot on its floor tile: draw the potted
+    // sprite 1:1 (crisp ink lines) with its bottom edge resting on the anchor.
+    ctx.drawImage(sprite, Math.round(anchor.x - w / 2), Math.round(anchor.y - h), w, h);
   }
 
   return canvas.toBuffer('image/png');
