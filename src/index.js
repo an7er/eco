@@ -14,11 +14,12 @@ const weekly = require('./weekly');
 const events = require('./events');
 const runtime = require('./runtime');
 const grow = require('./grow-commands');
+const growRoom = require('./grow-room');
 const { startPanel } = require('./panel');
 const itemEmojis = require('./item-emojis');
 const { trackReplies, rememberShopMessage, clearShopMessages } = require('./cleanup');
 
-Object.assign(commands, games.commands, weekly.commands, grow.commands);
+Object.assign(commands, games.commands, weekly.commands, grow.commands, growRoom.commands);
 
 const GAME_COMMANDS = new Set([
   'slots', 'dice', 'roulette', 'coinflip', 'gamble', 'duel', 'lottery',
@@ -141,8 +142,8 @@ client.on(Events.MessageCreate, async (message) => {
         rememberShopMessage(message.channel.id, message, tracker.replies, message.author.id);
       } else {
         setTimeout(async () => {
-          if (name === 'hood' || name === 'basement') {
-            // The live basement view keeps editing its own message — only clean the command.
+          if (name === 'hood' || name === 'basement' || name === 'room' || name === 'growroom') {
+            // Live boards keep editing their own message — only clean the command.
             await message.delete().catch(() => {});
           } else {
             if (name === 'buy') await clearShopMessages(message.channel.id, message.author.id);
@@ -176,6 +177,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
         console.error('Hood select failed:', err);
         await interaction.reply({ content: 'Hood menu failed — type `.hood` for a new basement view.', ephemeral: true }).catch(() => {});
       }
+    } else if (String(interaction.customId || '').startsWith('growroom:')) {
+      // Interactive .room grow-room mini-game (strain select; buttons handled below).
+      try { await growRoom.handleGrowRoomInteraction(interaction); }
+      catch (err) {
+        console.error('Grow room select failed:', err);
+        await interaction.reply({ content: 'Grow room update failed — press 🔄 Refresh or type `.room` again.', ephemeral: true }).catch(() => {});
+      }
     }
     return;
   }
@@ -206,6 +214,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
       console.error('Hood button failed:', err && err.message ? err.message : err);
       await interaction.reply({ content: 'Hood action failed — type `.hood` for a new basement view.', ephemeral: true }).catch(() => {});
     }
+  } else if (interaction.customId.startsWith('growroom:')) {
+    // Grow-room mini-game buttons: Water/Boost, Harvest Ready, Refresh.
+    try {
+      await growRoom.handleGrowRoomInteraction(interaction);
+    } catch (err) {
+      console.error('Grow room button failed:', err && err.message ? err.message : err);
+      await interaction.reply({ content: 'Grow room update failed — press 🔄 Refresh or type `.room` again.', ephemeral: true }).catch(() => {});
+    }
   } else if (interaction.customId.startsWith('timing_')) {
     // Stale/old minigame buttons (or another player's click): acknowledge silently
     // and remove the button so it can't be clicked again.
@@ -234,6 +250,7 @@ client.once(Events.ClientReady, (c) => {
   })();
   runtime.load();
   events.load();
+  growRoom.attachClient(c); // resume grow-room auto-refresh timers after a restart
   setInterval(() => events.tick(), 60 * 1000).unref();
   drops.setNotifier(async (embed, type, channelName) => {
     for (const id of db.allUsers()) {

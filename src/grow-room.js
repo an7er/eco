@@ -114,14 +114,35 @@ const STRAINS = Object.freeze({
 const eco = require('./economy');
 let wallet = {
   charge: (userId, amount) => !!eco.takeCash(userId, amount, 'spend', 'grow-room seed'),
-  award: (userId, amount) => eco.mint(userId, amount, 'earn', 'grow-room harvest')
+  award: (userId, amount) => eco.mint(userId, amount, 'earn', 'grow-room harvest'),
+  balance: (userId) => {
+    const u = eco.get(userId);
+    return { cash: Number(u && u.cash) || 0, bank: Number(u && u.bank) || 0 };
+  }
 };
 /** Inject a custom wallet adapter for tests or a different economy module. */
 function setWalletAdapter(custom) {
   if (!custom || typeof custom.charge !== 'function' || typeof custom.award !== 'function') {
     throw new Error('wallet adapter needs charge(userId, amount) and award(userId, amount)');
   }
-  wallet = custom;
+  wallet = {
+    charge: custom.charge,
+    award: custom.award,
+    balance: typeof custom.balance === 'function' ? custom.balance : null
+  };
+}
+
+function walletBalanceOf(userId) {
+  try {
+    if (!wallet || typeof wallet.balance !== 'function') return null;
+    const raw = wallet.balance(userId);
+    if (!raw) return null;
+    const cash = Number(raw.cash);
+    if (!Number.isFinite(cash)) return null;
+    return { cash: Math.max(0, Math.floor(cash)), bank: Math.max(0, Math.floor(Number(raw.bank) || 0)) };
+  } catch (_) {
+    return null;
+  }
 }
 
 // ---------- Small helpers ----------
@@ -185,7 +206,10 @@ function saveState() {
   try {
     fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
     const out = {};
-    for (const [id, room] of rooms) out[id] = room;
+    for (const [id, room] of rooms) {
+      const { notice, ...persisted } = room; // notices are transient UI, never persisted
+      out[id] = persisted;
+    }
     fs.writeFileSync(STATE_FILE, JSON.stringify(out));
   } catch (err) {
     console.error('[grow-room] state save failed:', err.message);
@@ -196,10 +220,16 @@ function roomFor(userId) {
   const key = String(userId);
   let room = rooms.get(key);
   if (!room) {
-    room = { ownerId: key, channelId: '', messageId: '', lastBoostAt: 0, plots: Array(PLOT_COUNT).fill(null) };
+    room = { ownerId: key, channelId: '', messageId: '', lastBoostAt: 0, plots: Array(PLOT_COUNT).fill(null), notice: null };
     rooms.set(key, room);
   }
+  if (typeof room.notice === 'undefined') room.notice = null;
   return room;
+}
+
+/** Transient action feedback shown on the board itself (never as an extra message). */
+function setNotice(room, type, text) {
+  room.notice = text ? { type, text, at: Date.now() } : null;
 }
 
 // ---------- Image rendering ----------
@@ -259,62 +289,121 @@ async function renderGrowRoom(userPlots) {
   return canvas.toBuffer('image/png');
 }
 
-// ---------- Discord payloads ----------
-function roomEmbed(room, now = Date.now()) {
-  const e = new EmbedBuilder()
-    .setTitle('🕳️ Grow Room — 8 Isometric Plots')
-    .setColor(0xd98a4a)
-    .setTimestamp(new Date(now))
-    .setFooter({ text: 'Pick a strain below to plant in the next open slot · Water / Boost · Harvest Ready' });
+// ---------- Structured progress bar ----------
+function stageBar(progress) {
+  // While a plant is still growing the bar caps at 9/10 so it never looks done early.
+  const filled = clamp(Math.round(progress * 10), 0, 9);
+  return '▰'.repeat(filled) + '░'.repeat(10 - filled);
+}
 
-  const lines = [];
-  let growing = 0, ready = 0;
-  for (let i = 0; i < PLOT_COUNT; i++) {
-    const plot = room.plots[i];
-    const strain = strainOf(plot);
-    if (!strain) { lines.push(`\`${i + 1}\` ⬜ empty`); continue; }
-    const stage = plotStage(plot, now);
-    if (stage === 4) {
-      ready++;
-      lines.push(`\`${i + 1}\` ✅ **READY** · ${strain.emoji} ${strain.name} — ${money(strain.sellPrice)} · click **🌾 Harvest Ready**`);
-    } else {
-      growing++;
-      const left = strain.growTimeMs * (1 - plotProgress(plot, now));
-      lines.push(`\`${i + 1}\` ${strain.emoji} ${strain.name} · stage ${stage}/4 · ⏳ ${fmtDuration(left)} left`);
-    }
+function plotLine(plot, slotIndex, now) {
+  const n = slotIndex + 1;
+  const strain = strainOf(plot);
+  if (!strain) return `\`${n}\` ⬜ Empty`;
+  if (isReady(plot, now)) {
+    return `\`${n}\` ✅ **${strain.emoji} ${strain.name}** — READY · **${money(strain.sellPrice)}** · tap **🌾 Harvest Ready**`;
   }
-  const summary = [`🌱 **${growing} growing · ${ready} ready · ${PLOT_COUNT - growing - ready} empty**`, ''];
-  e.setDescription(summary.concat(lines).join('\n'));
-  return e;
+  const progress = plotProgress(plot, now);
+  const stage = plotStage(plot, now);
+  const readyAt = Math.floor((Number(plot.plantedAt || now) + strain.growTimeMs) / 1000);
+  return `\`${n}\` ${strain.emoji} **${strain.name}** · \`${stageBar(progress)}\` ${Math.floor(progress * 100)}% · stage ${stage}/4 · ⏳ <t:${readyAt}:R>`;
+}
+
+// ---------- Discord payloads ----------
+const NOTICE_TTL_MS = 12 * 1000; // action feedback fades out on its own — board stays clean
+
+function activeNotice(room, now) {
+  const n = room && room.notice;
+  if (!n || !n.text) return null;
+  return now - Number(n.at || 0) < NOTICE_TTL_MS ? n : null;
+}
+
+function roomEmbed(room, now = Date.now()) {
+  let growing = 0, ready = 0;
+  for (const plot of room.plots) {
+    if (!strainOf(plot)) continue;
+    if (isReady(plot, now)) ready++; else growing++;
+  }
+  const empty = PLOT_COUNT - growing - ready;
+  const notice = activeNotice(room, now);
+
+  let color = 0xd98a4a; // warm terracotta (room has growing plants)
+  if (notice && notice.type === 'error') color = 0xe74c3c;
+  else if (ready > 0) color = 0x2ecc71;        // harvest ready
+  else if (growing === 0) color = 0x95a5a6;    // idle / all empty
+
+  const desc = [];
+  if (notice) desc.push(`> ${notice.text}`, '');
+  desc.push(`🌱 **${growing} growing** · ✅ **${ready} ready** · ⬜ **${empty} empty**`);
+
+  const meta = [];
+  const bal = walletBalanceOf(room.ownerId);
+  if (bal) {
+    meta.push(`💳 Cash **${money(bal.cash)}**${bal.bank ? ` · 🏦 Bank **${money(bal.bank)}**` : ''}`);
+  }
+  if (growing > 0) {
+    const boostLeft = Math.max(0, BOOST_COOLDOWN_MS - (now - (room.lastBoostAt || 0)));
+    meta.push(boostLeft > 0
+      ? `💧 Boost <t:${Math.floor((now + boostLeft) / 1000)}:R>`
+      : '💧 Boost **ready**');
+  } else if (ready === 0) {
+    meta.push('💧 Boost ready once something is growing');
+  }
+  if (meta.length) desc.push(meta.join(' · '));
+  if (empty > 0 && growing === 0 && ready === 0) {
+    desc.push('Pick a strain from the menu below to plant your first seed.');
+  }
+
+  const back = [0, 2, 4, 6].map(i => plotLine(room.plots[i], i, now)).join('\n');
+  const front = [1, 3, 5, 7].map(i => plotLine(room.plots[i], i, now)).join('\n');
+
+  return new EmbedBuilder()
+    .setTitle('🕳️ Grow Room — 8 Isometric Plots')
+    .setColor(color)
+    .setTimestamp(new Date(now))
+    .setDescription(desc.join('\n'))
+    .addFields(
+      { name: '🪴 Back Row · plots 1 · 3 · 5 · 7', value: back, inline: false },
+      { name: '🪴 Front Row · plots 2 · 4 · 6 · 8', value: front, inline: false }
+    )
+    .setImage(`attachment://${IMAGE_NAME}`)
+    .setFooter({ text: 'Pick a strain below to plant · Water/Boost skips 25% of grow time · board auto-updates as plants grow' });
 }
 
 function roomComponents(ownerId, room, now = Date.now()) {
+  const empty = room.plots.filter(p => !strainOf(p)).length;
+  const readyCount = room.plots.filter(p => isReady(p, now)).length;
+  const growing = room.plots.filter(p => strainOf(p) && !isReady(p, now)).length;
+  const boostLeft = Math.max(0, BOOST_COOLDOWN_MS - (now - (room.lastBoostAt || 0)));
+
   const options = Object.values(STRAINS).map(s => ({
-    label: `${s.name} — ${money(s.seedCost)} seed`,
-    description: `${fmtDuration(s.growTimeMs)} grow · ${money(s.sellPrice)} sell`,
+    label: s.name,
+    description: `${money(s.seedCost)} seed · ${fmtDuration(s.growTimeMs)} grow · sells ${money(s.sellPrice)}`,
     value: s.id,
     emoji: s.emoji
   }));
+
   const select = new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder()
       .setCustomId(`growroom:plant:${ownerId}`)
-      .setPlaceholder('🌱 Pick a strain to plant in the next open slot…')
+      .setPlaceholder(empty > 0
+        ? '🌱 Choose a strain to plant in the next open plot…'
+        : '🌾 All 8 plots are full — harvest when ready')
+      .setDisabled(empty === 0)
       .addOptions(options)
   );
-  const anyReady = room.plots.some(p => isReady(p, now));
-  const anyGrowing = room.plots.some(p => p && !isReady(p, now));
-  const boostLeft = Math.max(0, BOOST_COOLDOWN_MS - (now - (room.lastBoostAt || 0)));
+
   const buttons = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`growroom:boost:${ownerId}`)
       .setLabel('💧 Water / Boost')
       .setStyle(ButtonStyle.Primary)
-      .setDisabled(!anyGrowing || boostLeft > 0),
+      .setDisabled(growing === 0 || boostLeft > 0),
     new ButtonBuilder()
       .setCustomId(`growroom:harvest:${ownerId}`)
-      .setLabel('🌾 Harvest Ready')
+      .setLabel(readyCount > 0 ? `🌾 Harvest Ready · ${readyCount}` : '🌾 Harvest Ready')
       .setStyle(ButtonStyle.Success)
-      .setDisabled(!anyReady),
+      .setDisabled(readyCount === 0),
     new ButtonBuilder()
       .setCustomId(`growroom:refresh:${ownerId}`)
       .setLabel('🔄 Refresh')
@@ -328,22 +417,22 @@ function roomComponents(ownerId, room, now = Date.now()) {
  * `attachments: []` alongside the single `files` entry tells Discord to replace
  * the previous image in place in one edit — no stray duplicate/expired files.
  */
-async function roomPayload(room) {
+async function roomPayload(room, now = Date.now()) {
   const buf = await renderGrowRoom(room.plots);
   return {
-    embeds: [roomEmbed(room)],
-    components: roomComponents(room.ownerId, room),
-    files: [{ attachment: new AttachmentBuilder(buf, { name: IMAGE_NAME }), name: IMAGE_NAME }],
+    embeds: [roomEmbed(room, now)],
+    components: roomComponents(room.ownerId, room, now),
+    files: [new AttachmentBuilder(buf, { name: IMAGE_NAME })],
     attachments: []
   };
 }
 
 /** Rebuild and edit the grow-room message in place (image + embed + buttons). */
-async function updateRoomMessage(room, message) {
+async function updateRoomMessage(room, message, now = Date.now()) {
   const target = message || (room.messageId && room.channelId
     ? await clientChannelMessage(room) : null);
   if (!target) return null;
-  const payload = await roomPayload(room);
+  const payload = await roomPayload(room, now);
   await target.edit(payload);
   return payload;
 }
@@ -351,12 +440,98 @@ async function updateRoomMessage(room, message) {
 // Helper kept separate so updateRoomMessage can resolve the cached board message
 // when called from a background timer (no interaction.message available).
 let cachedClient = null;
-function attachClient(client) { cachedClient = client; }
 async function clientChannelMessage(room) {
-  if (!cachedClient) return null;
+  if (!cachedClient || !room.channelId || !room.messageId) return null;
   const channel = await cachedClient.channels.fetch(room.channelId).catch(() => null);
-  if (!channel || !room.messageId) return null;
+  if (!channel) return null;
   return channel.messages.fetch(room.messageId).catch(() => null);
+}
+
+// ---------- Auto-refresh when plants advance stage / mature ----------
+const refreshTimers = new Map(); // ownerId -> { timer, at, readySlots }
+
+function stopRoomRefresh(ownerId) {
+  const entry = refreshTimers.get(String(ownerId));
+  if (!entry) return;
+  clearTimeout(entry.timer);
+  refreshTimers.delete(String(ownerId));
+}
+
+/** Next stage boundary (1/3, 2/3 or maturity) among all growing plots. */
+function nextBoundaryInfo(room, now = Date.now()) {
+  let bestAt = Infinity;
+  let readySlots = [];
+  for (let i = 0; i < PLOT_COUNT; i++) {
+    const plot = room.plots[i];
+    const strain = strainOf(plot);
+    if (!strain) continue;
+    const plantedAt = Number(plot.plantedAt || 0);
+    for (const frac of [1 / 3, 2 / 3, 1]) {
+      const at = plantedAt + strain.growTimeMs * frac;
+      if (at <= now + 100) continue;
+      if (at < bestAt - 40) {
+        bestAt = at;
+        readySlots = frac === 1 ? [i] : [];
+      } else if (Math.abs(at - bestAt) <= 40 && frac === 1) {
+        readySlots.push(i);
+      }
+    }
+  }
+  return Number.isFinite(bestAt) ? { at: bestAt, readySlots } : null;
+}
+
+function scheduleRoomRefresh(room) {
+  if (!room || !room.ownerId) return;
+  stopRoomRefresh(room.ownerId);
+  if (!room.messageId || !room.channelId) return;
+  const now = Date.now();
+  const info = nextBoundaryInfo(room, now);
+  if (!info) return;
+  const delay = Math.min(Math.max(0, info.at - now + 350), 2147483000);
+  const timer = setTimeout(() => {
+    refreshRoomInBackground(room.ownerId).catch(err =>
+      console.error('[grow-room] auto-refresh:', err && err.message ? err.message : err));
+  }, delay);
+  if (timer.unref) timer.unref();
+  refreshTimers.set(String(room.ownerId), { timer, at: info.at, readySlots: info.readySlots });
+}
+
+async function refreshRoomInBackground(ownerId) {
+  const key = String(ownerId);
+  const entry = refreshTimers.get(key);
+  refreshTimers.delete(key);
+  const room = rooms.get(key);
+  if (!room || !room.messageId || !room.channelId || !cachedClient) return;
+  const now = Date.now();
+  try {
+    const target = await clientChannelMessage(room);
+    if (!target) return;
+    if (entry && entry.readySlots && entry.readySlots.length) {
+      const names = entry.readySlots.map(i => {
+        const strain = strainOf(room.plots[i]);
+        return strain && isReady(room.plots[i], now) ? `${strain.emoji} ${strain.name} (Plot ${i + 1})` : null;
+      }).filter(Boolean);
+      setNotice(room, 'ready', names.length
+        ? `🌾 **Ready to harvest:** ${names.join(' · ')} — tap **🌾 Harvest Ready**`
+        : null);
+    } else {
+      setNotice(room, null);
+    }
+    await target.edit(await roomPayload(room, now));
+    saveState();
+  } catch (err) {
+    console.error('[grow-room] auto-refresh failed:', err && err.message ? err.message : err);
+  } finally {
+    const latest = rooms.get(key);
+    if (latest === room && !refreshTimers.has(key)) scheduleRoomRefresh(room);
+  }
+}
+
+function attachClient(client) {
+  cachedClient = client;
+  for (const room of rooms.values()) {
+    if (room.messageId && room.channelId) scheduleRoomRefresh(room);
+  }
 }
 
 // ---------- Game actions ----------
@@ -408,44 +583,81 @@ function harvestReady(room, userId, now = Date.now()) {
 }
 
 // ---------- Discord interaction & command entry points ----------
+const EPHEMERAL_TTL_MS = 4500;
+
+/**
+ * Send a short private hint that cleans itself up — used only for rare guards
+ * like someone clicking a board that belongs to another player. Routine game
+ * actions never post extra messages; feedback lives on the board itself.
+ */
+async function replyTransient(interaction, content) {
+  try {
+    await interaction.reply({ content, ephemeral: true });
+    if (typeof interaction.deleteReply === 'function') {
+      const t = setTimeout(() => interaction.deleteReply().catch(() => {}), EPHEMERAL_TTL_MS);
+      if (t.unref) t.unref();
+    }
+  } catch (_) { /* interaction already expired */ }
+}
+
 async function handleGrowRoomInteraction(interaction) {
   const cid = String(interaction.customId || '');
   const parts = cid.split(':');
   if (parts[0] !== 'growroom' || parts.length < 3) return false;
   const [, action, ownerId] = parts;
+
   if (String(interaction.user && interaction.user.id) !== String(ownerId)) {
-    await interaction.reply({ content: 'Run `.room` to open your own grow room!', ephemeral: true }).catch(() => {});
+    await replyTransient(interaction, 'This grow room belongs to someone else — type `.room` to open your own.');
     return true;
   }
 
+  if (interaction.client) cachedClient = interaction.client;
   const room = roomFor(ownerId);
+  // Keep the auto-refresh pointed at the board the player is actually using.
+  if (interaction.message && interaction.message.id) {
+    room.messageId = interaction.message.id;
+    room.channelId = interaction.channelId || interaction.message.channelId || room.channelId;
+  }
   const now = Date.now();
-  let feedback = '';
+  let handled = true;
 
   if (action === 'plant' && interaction.isStringSelectMenu()) {
-    const strainId = interaction.values[0];
-    const res = plantNext(room, strainId, ownerId, now);
-    if (res.error) feedback = `❌ ${res.error}`;
-    else feedback = `🌱 Planted **${res.strain.emoji} ${res.strain.name}** in slot **${res.slot}/8** for ${money(res.strain.seedCost)} — ready in ${fmtDuration(res.strain.growTimeMs)}.`;
+    const res = plantNext(room, interaction.values[0], ownerId, now);
+    if (res.error) {
+      setNotice(room, 'error', `❌ ${res.error}`);
+    } else {
+      const row = res.slot % 2 === 1 ? 'Back row' : 'Front row';
+      const readyTs = Math.floor((now + res.strain.growTimeMs) / 1000);
+      setNotice(room, 'ok', `🌱 Planted **${res.strain.emoji} ${res.strain.name}** in Plot ${res.slot} · ${row} — seed ${money(res.strain.seedCost)}, ready <t:${readyTs}:R>`);
+    }
   } else if (action === 'boost') {
     const res = boostGrowing(room, now);
-    feedback = res.error ? `❌ ${res.error}` : `💧 Watered **${res.boosted}** plot(s) — ${Math.round(BOOST_FRACTION * 100)}% of their grow time skipped${res.readyNow ? `, **${res.readyNow}** now ready!` : '.'}`;
+    if (res.error) {
+      setNotice(room, 'error', `❌ ${res.error}`);
+    } else {
+      setNotice(room, 'ok', `💧 Watered **${res.boosted}** plot${res.boosted === 1 ? '' : 's'} — ${Math.round(BOOST_FRACTION * 100)}% of their grow time skipped${res.readyNow ? `, **${res.readyNow}** now ready!` : '.'}`);
+    }
   } else if (action === 'harvest') {
     const res = harvestReady(room, ownerId, now);
-    feedback = res.error
-      ? `❌ ${res.error}`
-      : `🌾 Harvested ${res.items.join(', ')} → **+${money(res.payout)}**`;
+    if (res.error) setNotice(room, 'error', `❌ ${res.error}`);
+    else setNotice(room, 'ok', `🌾 Harvested ${res.items.join(', ')} → **+${money(res.payout)}**`);
   } else if (action === 'refresh') {
-    await interaction.deferUpdate().catch(() => {});
-    await updateRoomMessage(room, interaction.message);
-    return true;
+    setNotice(room, null); // silent refresh: just redraw the board
   } else {
-    return false;
+    handled = false;
   }
+  if (!handled) return false;
 
-  // Update the room image + embed + disabled states in place, then reply privately.
-  await updateRoomMessage(room, interaction.message);
-  await interaction.reply({ content: feedback, ephemeral: true }).catch(() => {});
+  // Update the existing board in place: new image, embed, buttons. No reply is
+  // sent, so selecting a strain or pressing a button never adds extra messages.
+  if (typeof interaction.update === 'function') {
+    await interaction.update(await roomPayload(room, now));
+  } else {
+    if (typeof interaction.deferUpdate === 'function') await interaction.deferUpdate().catch(() => {});
+    await updateRoomMessage(room, interaction.message, now);
+  }
+  saveState();
+  scheduleRoomRefresh(room);
   return true;
 }
 
@@ -453,12 +665,14 @@ async function handleGrowRoomInteraction(interaction) {
 const commands = {
   room: async (msg) => {
     const room = roomFor(msg.author.id);
-    if (msg.client) attachClient(msg.client);
-    const payload = await roomPayload(room);
+    if (msg.client) cachedClient = msg.client;
+    room.notice = null;
+    const payload = await roomPayload(room, Date.now());
     const sent = await msg.reply(payload);
     room.messageId = sent && sent.id ? sent.id : '';
     room.channelId = sent && sent.channel && sent.channel.id ? sent.channel.id : (msg.channel ? msg.channel.id : '');
     saveState();
+    scheduleRoomRefresh(room);
     return sent;
   }
 };
@@ -472,6 +686,8 @@ module.exports = {
   handleGrowRoomInteraction,
   renderGrowRoom,
   roomPayload,
+  roomEmbed,
+  roomComponents,
   updateRoomMessage,
   plotStage,
   plotProgress,
@@ -479,6 +695,10 @@ module.exports = {
   plantNext,
   boostGrowing,
   harvestReady,
+  nextBoundaryInfo,
+  scheduleRoomRefresh,
+  stopRoomRefresh,
+  plotLine,
   setWalletAdapter,
   attachClient,
   STRAINS,
