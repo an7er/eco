@@ -85,31 +85,23 @@ const PLOT_ANCHORS = Object.freeze([
 ]);
 
 // ---------- Strain & growth-stage config ----------
-// Each strain has its own economy values and four PNG sprites:
+// The room uses the same 12-tier cannabis catalogue as Grow House
+// (src/grow-content.js) so seed costs, grow times, tags and sell prices always
+// match `.products` / `.plant` / `.stock`. Each strain has four PNG sprites:
 //   ./assets/plants/<strain_id>/stage_1.png ... stage_4.png
 // Stage 4 is the harvest-ready stage (reached when elapsed >= growTimeMs).
-const STRAINS = Object.freeze({
-  green_leaf: {
-    id: 'green_leaf', name: 'Green Leaf', emoji: '🌿',
-    seedCost: 10, growTimeMs: 2 * 60 * 1000, sellPrice: 24,
-    spriteDir: path.join(ASSETS_DIR, 'plants', 'green_leaf')
-  },
-  emerald_bud: {
-    id: 'emerald_bud', name: 'Emerald Bud', emoji: '🍃',
-    seedCost: 45, growTimeMs: 4 * 60 * 1000, sellPrice: 110,
-    spriteDir: path.join(ASSETS_DIR, 'plants', 'emerald_bud')
-  },
-  crimson_root: {
-    id: 'crimson_root', name: 'Crimson Root', emoji: '🌺',
-    seedCost: 160, growTimeMs: 8 * 60 * 1000, sellPrice: 390,
-    spriteDir: path.join(ASSETS_DIR, 'plants', 'crimson_root')
-  },
-  golden_blossom: {
-    id: 'golden_blossom', name: 'Golden Blossom', emoji: '🌻',
-    seedCost: 600, growTimeMs: 15 * 60 * 1000, sellPrice: 1500,
-    spriteDir: path.join(ASSETS_DIR, 'plants', 'golden_blossom')
-  }
-});
+const { PRODUCTS: ROOM_PRODUCTS } = require('./grow-content');
+const STRAINS = Object.freeze(Object.fromEntries(ROOM_PRODUCTS.map(p => [p.id, Object.freeze({
+  id: p.id,
+  name: p.id,          // short lowercase tag (primary label in stash & menus)
+  label: p.label,      // full strain / concentrate name
+  emoji: p.emoji,
+  tier: p.tier,
+  seedCost: p.cost,
+  growTimeMs: p.growMin * 60 * 1000,
+  sellPrice: p.price,
+  spriteDir: path.join(ASSETS_DIR, 'plants', p.id)
+})])));
 
 // ---------- Wallet integration (economy bot: mint rewards, burn costs) ----------
 const eco = require('./economy');
@@ -378,8 +370,8 @@ function roomComponents(ownerId, room, now = Date.now()) {
   const boostLeft = Math.max(0, BOOST_COOLDOWN_MS - (now - (room.lastBoostAt || 0)));
 
   const options = Object.values(STRAINS).map(s => ({
-    label: s.name,
-    description: `${money(s.seedCost)} seed · ${fmtDuration(s.growTimeMs)} grow · sells ${money(s.sellPrice)}`,
+    label: s.name, // lowercase tag, e.g. `bud`, `moonrock`
+    description: `${s.label} · ${money(s.seedCost)} seed · ${fmtDuration(s.growTimeMs)} grow · sells ${money(s.sellPrice)}`,
     value: s.id,
     emoji: s.emoji
   }));
@@ -629,7 +621,7 @@ async function handleGrowRoomInteraction(interaction) {
     } else {
       const row = res.slot % 2 === 1 ? 'Back row' : 'Front row';
       const readyTs = Math.floor((now + res.strain.growTimeMs) / 1000);
-      setNotice(room, 'ok', `🌱 Planted **${res.strain.emoji} ${res.strain.name}** in Plot ${res.slot} · ${row} — seed ${money(res.strain.seedCost)}, ready <t:${readyTs}:R>`);
+      setNotice(room, 'ok', `🌱 Planted **${res.strain.emoji} ${res.strain.name}** (${res.strain.label}) in Plot ${res.slot} · ${row} — seed ${money(res.strain.seedCost)}, ready <t:${readyTs}:R>`);
     }
   } else if (action === 'boost') {
     const res = boostGrowing(room, now);

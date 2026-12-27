@@ -7,11 +7,10 @@ Usage: python tools/build-grow-room-assets.py [sheet.jpg] [root]
 Outputs:
   assets/basement_empty.png              800x500 empty isometric basement
   assets/front_street_corner.png         800x500 street-corner storefront (bonus art)
-  assets/plants/<strain>/stage_1..4.png  transparent potted plant sprites
-      green_leaf      = original green ink art
-      emerald_bud     = teal/emerald hue-shifted foliage
-      crimson_root    = deep crimson hue-shifted foliage
-      golden_blossom  = golden-yellow hue-shifted foliage
+  assets/plants/<strain>/stage_1..4.png  transparent potted plant sprites for all
+      12 cannabis strains of src/grow-content.js (bud, haze, skunk, kush, diesel,
+      gelato, widow, runtz, hash, wax, rosin, moonrock). `bud` is the original
+      green ink art; every other strain is a hue/saturation/value-shifted tint.
 """
 import sys, os
 from collections import deque
@@ -115,11 +114,20 @@ def smoothstep(e0, e1, x):
     t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
     return t * t * (3.0 - 2.0 * t)
 
+# One tint per cannabis strain, in catalogue order (src/grow-content.js).
 VARIANTS = {
-    'green_leaf': None,
-    'emerald_bud': {'hue': 52.0, 'sat': 1.12, 'val': 0.96},
-    'crimson_root': {'hue': -84.0, 'sat': 1.18, 'val': 1.05},
-    'golden_blossom': {'hue': -46.0, 'sat': 1.18, 'val': 1.30},
+    'bud':      None,                                        # classic green ink art
+    'haze':     {'hue': -34.0, 'sat': 1.20, 'val': 1.30},    # lemon-yellow haze
+    'skunk':    {'hue': 40.0,  'sat': 1.25, 'val': 0.92},    # deep teal skunk
+    'kush':     {'hue': 95.0,  'sat': 1.10, 'val': 1.00},    # blue-green kush
+    'diesel':   {'hue': -70.0, 'sat': 1.25, 'val': 1.10},    # amber-orange diesel
+    'gelato':   {'hue': 150.0, 'sat': 1.10, 'val': 1.15},    # violet gelato
+    'widow':    {'hue': 70.0,  'sat': 0.55, 'val': 1.45},    # frosty white widow
+    'runtz':    {'hue': 165.0, 'sat': 1.10, 'val': 1.25},    # pink runtz
+    'hash':     {'hue': -75.0, 'sat': 0.85, 'val': 0.80},    # earthy brown hash
+    'wax':      {'hue': -48.0, 'sat': 1.35, 'val': 1.45},    # golden shatter
+    'rosin':    {'hue': -62.0, 'sat': 1.30, 'val': 1.20},    # honey rosin
+    'moonrock': {'hue': 120.0, 'sat': 0.95, 'val': 0.72},    # dark purple moonrock
 }
 
 def tint(sprite, cfg):
