@@ -183,40 +183,50 @@ function startPanel(client) {
     if (membersLoadedAt && Date.now() - membersLoadedAt < MEMBERS_TTL) return Promise.resolve();
     if (membersLoading) return membersLoading;
     membersLoading = (async () => {
+      let complete = true;
       for (const guild of client.guilds.cache.values()) {
         try {
           let after = null;
-          for (let page = 0; page < 20; page++) {
+          for (let page = 0; page < 50; page++) {
             const options = { limit: 1000 };
             if (after) options.after = after;
-            const members = typeof guild.members?.fetch === 'function'
-              ? await guild.members.fetch(options).catch(() => null)
-              : null;
-            if (members && members.size) {
-              for (const m of members.values()) {
-                // Server display name first: that is what `.lb` mentions show.
-                const n = m.displayName || m.nickname || m.user?.globalName || m.user?.username;
-                if (n) nameCache.set(m.id, n);
-                if (!m.user?.bot) guildMembers.set(m.id, n || m.user?.username || m.id);
-              }
-              if (members.size < 1000) break;
-              after = members.last().id;
-            } else {
-              // Fall back to whatever members discord.js already has cached.
-              const cached = guild.members?.cache;
-              if (cached) {
-                for (const m of cached.values()) {
-                  const n = m.displayName || m.nickname || m.user?.globalName || m.user?.username;
-                  if (n) nameCache.set(m.id, n);
-                  if (!m.user?.bot) guildMembers.set(m.id, n || m.user?.username || m.id);
-                }
-              }
-              break;
+            // `list` uses the REST member-list endpoint (reliable pagination
+            // for very large guilds). `fetch` uses the gateway and can time out
+            // or stop early, which would silently hide members.
+            let members = null;
+            if (typeof guild.members?.list === 'function') {
+              members = await guild.members.list(options).catch(() => null);
             }
+            if ((!members || !members.size) && typeof guild.members?.fetch === 'function') {
+              members = await guild.members.fetch(options).catch(() => null);
+            }
+            if (!members || !members.size) { complete = false; break; }
+            let maxId = after;
+            for (const m of members.values()) {
+              // Server display name first: that is what `.lb` mentions show.
+              const n = m.displayName || m.nickname || m.user?.globalName || m.user?.username;
+              if (n) nameCache.set(m.id, n);
+              if (!m.user?.bot) guildMembers.set(m.id, n || m.user?.username || m.id);
+              if (!maxId || BigInt(m.id) > BigInt(maxId)) maxId = m.id;
+            }
+            if (members.size < 1000 || !maxId || maxId === after) break;
+            after = maxId;
           }
         } catch (_) { /* ignore guild errors */ }
       }
-      membersLoadedAt = Date.now();
+      // If fetching failed completely, keep whatever discord.js has cached.
+      if (!guildMembers.size) {
+        for (const guild of client.guilds.cache.values()) {
+          const cached = guild.members?.cache;
+          if (!cached) continue;
+          for (const m of cached.values()) {
+            const n = m.displayName || m.nickname || m.user?.globalName || m.user?.username;
+            if (n) nameCache.set(m.id, n);
+            if (!m.user?.bot) guildMembers.set(m.id, n || m.user?.username || m.id);
+          }
+        }
+      }
+      membersLoadedAt = complete ? Date.now() : 0;
     })().finally(() => { membersLoading = null; });
     return membersLoading;
   }
