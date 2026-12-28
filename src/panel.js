@@ -437,7 +437,7 @@ function startPanel(client) {
   admin.get('/players', async (req, res) => {
     const q = String(req.query.q || '').trim().toLowerCase();
     const sort = String(req.query.sort || 'worth').toLowerCase();
-    const limit = Math.max(1, Math.min(1000, Math.floor(Number(req.query.limit) || 250)));
+    const limit = Math.max(1, Math.min(10000, Math.floor(Number(req.query.limit) || 1000)));
     const ids = db.allUsers();
     const names = await resolveNames(ids);
     const rows = ids.map(id => {

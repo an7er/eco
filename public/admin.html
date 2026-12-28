@@ -392,7 +392,7 @@
             </div>
           </div>
           <div class="card">
-            <div class="card-h"><h2>🏆 Richest players</h2><span class="hint">by net worth — same as .lb (cash + bank + 55% property/passive resale)</span></div>
+            <div class="card-h"><h2>🏆 Richest players</h2><span class="hint"><span id="topHint">Top 10 by net worth — same as .lb (cash + bank + 55% property/passive resale)</span> · <button class="btn grey xs" id="topViewAll" type="button">View all players</button></span></div>
             <div id="topBox" class="muted">Loading…</div>
           </div>
         </section>
@@ -553,7 +553,7 @@
             <div class="row">
               <div class="search">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-                <input id="plSearch" type="text" placeholder="Search by name or Discord ID…">
+                <input id="plSearch" type="text" placeholder="Search by name or Discord ID…" autocomplete="off" autocapitalize="off" spellcheck="false">
               </div>
               <select id="plSort">
                 <option value="worth">Sort: Net worth</option>
@@ -564,6 +564,7 @@
                 <option value="name">Sort: Name</option>
               </select>
               <button class="btn primary sm" id="plSearchBtn">Search</button>
+              <button class="btn grey sm" id="plClear" type="button" style="display:none">Clear search</button>
               <button class="btn grey sm" id="plLoad">↻ Refresh</button>
             </div>
             <div id="playersBox" class="muted">Loading…</div>
@@ -774,6 +775,7 @@ async function loadOverview() {
     const topRows = d.top.map((p, i) =>
       `<tr><td><span class="rank r${i + 1}">${i + 1}</span></td><td>${playerCell(p.name, p.id, 28)}</td><td class="num">${fmt(p.cash)}</td><td class="num">${fmt(p.bank)}</td><td class="num" style="color:#c9b8fd" title="55% resale value of owned properties and passives">${fmt(p.assets || 0)}</td><td class="num" style="color:#ffd98a">${fmt(p.worth)}</td></tr>`).join('');
     $('topBox').innerHTML = table('<th>#</th><th>Player</th><th class="num">Cash</th><th class="num">Bank</th><th class="num" title="55% resale value of owned properties and passives">Assets</th><th class="num">Net worth</th>', topRows, 'No players yet.');
+    $('topHint').textContent = `Top 10 of ${d.players} account${d.players === 1 ? '' : 's'} by net worth — same as .lb (cash + bank + 55% property/passive resale)`;
     $('eventsQuick').innerHTML = eventsQuickList(d.events);
     $('evQuickMult').textContent = `Multiplier ×${d.events.multiplier}`;
   } catch (e) { toast(e.message, 'err'); }
@@ -1028,8 +1030,11 @@ async function loadPlayers() {
   try {
     const q = $('plSearch').value.trim();
     const sort = $('plSort').value;
-    const rows = await api('/api/admin/players?q=' + encodeURIComponent(q) + '&sort=' + encodeURIComponent(sort) + '&limit=1000');
-    $('playersCount').textContent = `${rows.length} shown${q ? ` for “${q}”` : ''} · sorted by ${sort === 'worth' ? 'net worth (.lb)' : sort}`;
+    const rows = await api('/api/admin/players?q=' + encodeURIComponent(q) + '&sort=' + encodeURIComponent(sort) + '&limit=10000');
+    $('plClear').style.display = q ? '' : 'none';
+    $('playersCount').textContent = q
+      ? `${rows.length} shown for “${q}” — search filter is ON, clear it to see every player`
+      : `${rows.length} account${rows.length === 1 ? '' : 's'} · sorted by ${sort === 'worth' ? 'net worth (.lb)' : sort}`;
     const body = rows.map(p => {
       const flags = [];
       if (p.jailUntil > Date.now()) flags.push('<span class="badge warn">JAILED</span>');
@@ -1500,6 +1505,8 @@ $('trDraw').onclick = async () => {
 $('saveSettings').onclick = saveSettings;
 $('plLoad').onclick = loadPlayers;
 $('plSearchBtn').onclick = loadPlayers;
+$('plClear').onclick = () => { $('plSearch').value = ''; loadPlayers(); };
+$('topViewAll').onclick = () => { $('plSearch').value = ''; switchTab('players'); };
 $('plSort').onchange = loadPlayers;
 $('plSearch').onkeydown = e => { if (e.key === 'Enter') loadPlayers(); };
 $('plGive').onclick = () => playerAction('give');
