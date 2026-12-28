@@ -563,6 +563,7 @@
                 <option value="hourly">Sort: $/h</option>
                 <option value="name">Sort: Name</option>
               </select>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap;cursor:pointer" title="Also list Discord server members who have not used the bot yet"><input id="plMembers" type="checkbox" checked> Include Discord members</label>
               <button class="btn primary sm" id="plSearchBtn">Search</button>
               <button class="btn grey sm" id="plClear" type="button" style="display:none">Clear search</button>
               <button class="btn grey sm" id="plLoad">↻ Refresh</button>
@@ -1030,19 +1031,23 @@ async function loadPlayers() {
   try {
     const q = $('plSearch').value.trim();
     const sort = $('plSort').value;
-    const rows = await api('/api/admin/players?q=' + encodeURIComponent(q) + '&sort=' + encodeURIComponent(sort) + '&limit=10000');
+    const rows = await api('/api/admin/players?q=' + encodeURIComponent(q) + '&sort=' + encodeURIComponent(sort) + '&limit=10000&members=' + ($('plMembers').checked ? '1' : '0'));
+    const accounts = rows.filter(r => r.hasAccount !== false).length;
+    const noAcct = rows.length - accounts;
     $('plClear').style.display = q ? '' : 'none';
     $('playersCount').textContent = q
-      ? `${rows.length} shown for “${q}” — search filter is ON, clear it to see every player`
-      : `${rows.length} account${rows.length === 1 ? '' : 's'} · sorted by ${sort === 'worth' ? 'net worth (.lb)' : sort}`;
+      ? `${rows.length} shown for “${q}” (${accounts} account${accounts === 1 ? '' : 's'}${noAcct ? ` + ${noAcct} with no account yet` : ''}) — search filter is ON, clear it to see everyone`
+      : `${accounts} account${accounts === 1 ? '' : 's'}${noAcct ? ` + ${noAcct} Discord member${noAcct === 1 ? '' : 's'} without an account yet` : ''} · sorted by ${sort === 'worth' ? 'net worth (.lb)' : sort}`;
     const body = rows.map(p => {
       const flags = [];
       if (p.jailUntil > Date.now()) flags.push('<span class="badge warn">JAILED</span>');
       if (p.insuranceUntil > Date.now()) flags.push('<span class="badge on">INSURED</span>');
       if (p.title) flags.push(`<span class="tag gold">${esc(p.title)}</span>`);
-      return `<tr>
+      const memberOnly = p.hasAccount === false;
+      const status = flags.join(' ') || (memberOnly ? '<span class="badge warn" title="Has not used the bot yet — click Open to create their account">NO ACCOUNT YET</span>' : '<span class="muted">—</span>');
+      return `<tr${memberOnly ? ' style="opacity:.72"' : ''}>
         <td>${playerCell(p.name, p.id, 32)}</td>
-        <td>${flags.join(' ') || '<span class="muted">—</span>'}</td>
+        <td>${status}</td>
         <td class="num">${fmt(p.cash)}</td>
         <td class="num" style="color:#a8c0ff">${fmt(p.bank)}</td>
         <td class="num" style="color:#c9b8fd" title="55% resale value of owned properties and passives">${fmt(p.assets || 0)}</td>
@@ -1505,6 +1510,7 @@ $('trDraw').onclick = async () => {
 $('saveSettings').onclick = saveSettings;
 $('plLoad').onclick = loadPlayers;
 $('plSearchBtn').onclick = loadPlayers;
+$('plMembers').onchange = loadPlayers;
 $('plClear').onclick = () => { $('plSearch').value = ''; loadPlayers(); };
 $('topViewAll').onclick = () => { $('plSearch').value = ''; switchTab('players'); };
 $('plSort').onchange = loadPlayers;

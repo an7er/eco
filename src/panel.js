@@ -170,12 +170,17 @@ function startPanel(client) {
   admin.use(adminRateLimit);
 
   const nameCache = new Map();
-  let membersLoaded = false;
+  // Every non-bot Discord member (id -> display name), including members who
+  // have never used the bot yet. The admin Players tab includes them so the
+  // panel never looks like it is "missing" a server member who has no account.
+  const guildMembers = new Map();
+  let membersLoadedAt = 0;
   let membersLoading = null;
-  // Bulk-load every guild member once so we don't hit the per-user endpoint
-  // hundreds of times (which is heavily rate limited).
+  const MEMBERS_TTL = 5 * 60 * 1000;
+  // Bulk-load every guild member (cached for a few minutes) so we don't hit
+  // the per-user endpoint hundreds of times (which is heavily rate limited).
   function loadGuildNames() {
-    if (membersLoaded) return Promise.resolve();
+    if (membersLoadedAt && Date.now() - membersLoadedAt < MEMBERS_TTL) return Promise.resolve();
     if (membersLoading) return membersLoading;
     membersLoading = (async () => {
       for (const guild of client.guilds.cache.values()) {
@@ -192,6 +197,7 @@ function startPanel(client) {
                 // Server display name first: that is what `.lb` mentions show.
                 const n = m.displayName || m.nickname || m.user?.globalName || m.user?.username;
                 if (n) nameCache.set(m.id, n);
+                if (!m.user?.bot) guildMembers.set(m.id, n || m.user?.username || m.id);
               }
               if (members.size < 1000) break;
               after = members.last().id;
@@ -202,6 +208,7 @@ function startPanel(client) {
                 for (const m of cached.values()) {
                   const n = m.displayName || m.nickname || m.user?.globalName || m.user?.username;
                   if (n) nameCache.set(m.id, n);
+                  if (!m.user?.bot) guildMembers.set(m.id, n || m.user?.username || m.id);
                 }
               }
               break;
@@ -209,16 +216,16 @@ function startPanel(client) {
           }
         } catch (_) { /* ignore guild errors */ }
       }
-      membersLoaded = true;
-    })();
+      membersLoadedAt = Date.now();
+    })().finally(() => { membersLoading = null; });
     return membersLoading;
   }
   async function resolveNames(ids) {
     const out = new Map();
     // Load the guild member list first so names match what Discord shows in
     // `.lb` mentions (server nickname / display name), not just the global
-    // username. This runs once per process.
-    if (!membersLoaded) await loadGuildNames();
+    // username.
+    await loadGuildNames();
     const queue = [];
     for (const id of ids) {
       if (nameCache.has(id)) { out.set(id, nameCache.get(id)); continue; }
@@ -433,11 +440,14 @@ function startPanel(client) {
 
   admin.get('/catalog', (req, res) => res.json(adminOps.catalog()));
 
-  // All players with wallet + passive summary. Supports ?q= ?sort= ?limit=
+  // All players with wallet + passive summary. Supports ?q= ?sort= ?limit= ?members=0|1
+  // By default this also lists Discord members who have no economy account yet
+  // (hasAccount:false) so every server member shows up in the panel.
   admin.get('/players', async (req, res) => {
     const q = String(req.query.q || '').trim().toLowerCase();
     const sort = String(req.query.sort || 'worth').toLowerCase();
     const limit = Math.max(1, Math.min(10000, Math.floor(Number(req.query.limit) || 1000)));
+    const includeMembers = String(req.query.members ?? '1') !== '0';
     const ids = db.allUsers();
     const names = await resolveNames(ids);
     const rows = ids.map(id => {
@@ -449,7 +459,7 @@ function startPanel(client) {
       // owned properties and passives. `assets` is that resale part alone.
       const worth = eco.netWorth(u);
       return {
-        id, name: names.get(id) || null,
+        id, name: names.get(id) || null, hasAccount: true,
         cash: u.cash, bank: u.bank, assets: worth - u.cash - u.bank, worth,
         hourly,
         business: slotName('business'), pet: slotName('pet'), house: slotName('house'), farm: slotName('farm'),
@@ -461,16 +471,32 @@ function startPanel(client) {
         cooldownKeys: Object.keys(u.cooldowns || {}).length
       };
     });
+    if (includeMembers) {
+      const known = new Set(ids);
+      for (const [id, name] of guildMembers) {
+        if (known.has(id)) continue;
+        rows.push({
+          id, name, hasAccount: false,
+          cash: 0, bank: 0, assets: 0, worth: 0, hourly: 0,
+          business: null, pet: null, house: null, farm: null,
+          properties: 0, title: '', mines: 0, fish: 0,
+          jailUntil: 0, insuranceUntil: 0, cooldownKeys: 0
+        });
+      }
+    }
     const filtered = q
       ? rows.filter(r => r.id.includes(q) || (r.name || '').toLowerCase().includes(q))
       : rows;
+    const byName = (a, b) => String(a.name || a.id).localeCompare(String(b.name || b.id), undefined, { sensitivity: 'base' });
+    // Accounts sort before members who have never used the bot yet.
+    const tie = (a, b) => (Number(b.hasAccount) - Number(a.hasAccount)) || byName(a, b);
     const sorters = {
-      worth: (a, b) => b.worth - a.worth || b.cash - a.cash,
-      assets: (a, b) => b.assets - a.assets,
-      cash: (a, b) => b.cash - a.cash,
-      bank: (a, b) => b.bank - a.bank,
-      hourly: (a, b) => b.hourly - a.hourly,
-      name: (a, b) => String(a.name || a.id).localeCompare(String(b.name || b.id))
+      worth: (a, b) => b.worth - a.worth || b.cash - a.cash || tie(a, b),
+      assets: (a, b) => b.assets - a.assets || tie(a, b),
+      cash: (a, b) => b.cash - a.cash || tie(a, b),
+      bank: (a, b) => b.bank - a.bank || tie(a, b),
+      hourly: (a, b) => b.hourly - a.hourly || tie(a, b),
+      name: (a, b) => byName(a, b) || (Number(b.hasAccount) - Number(a.hasAccount))
     };
     filtered.sort(sorters[sort] || sorters.worth);
     res.json(filtered.slice(0, limit));
