@@ -14,56 +14,56 @@ const RING_DEFS = [
     tier: 'simple', name: 'Simple Band', price: 50000,
     description: 'A classic band for your first promise.',
     file: 'assets/rings/simple_band.png',
-    emoji: '<:simple_band:EMOJI_ID_HERE>',
+    emoji: '<:simple_band:1587620387993157766>',
     color: '#d08b6c'
   },
   {
     tier: 'silver', name: 'Silver Band', price: 100000,
     description: '',
     file: 'assets/rings/silver_band.png',
-    emoji: '<:silver_band:EMOJI_ID_HERE>',
+    emoji: '<:silver_band:1587620390937563309>',
     color: '#c0c8d0'
   },
   {
     tier: 'gold', name: 'Gold Band', price: 500000,
     description: '',
     file: 'assets/rings/gold_band.png',
-    emoji: '<:gold_band:EMOJI_ID_HERE>',
+    emoji: '<:gold_band:1587620393932292218>',
     color: '#f5c451'
   },
   {
     tier: 'diamond', name: 'Diamond Ring', price: 2000000,
     description: '',
     file: 'assets/rings/diamond_ring.png',
-    emoji: '<:diamond_ring:EMOJI_ID_HERE>',
+    emoji: '<:diamond_ring:1587620397145137378>',
     color: '#9fe8ff'
   },
   {
     tier: 'emerald', name: 'Emerald Ring', price: 10000000,
     description: '',
     file: 'assets/rings/emerald_ring.png',
-    emoji: '<:emerald_ring:EMOJI_ID_HERE>',
+    emoji: '<:emerald_ring:1587620400244854784>',
     color: '#2ecc71'
   },
   {
     tier: 'ruby', name: 'Ruby Ring', price: 25000000,
     description: '',
     file: 'assets/rings/ruby_ring.png',
-    emoji: '<:ruby_ring:EMOJI_ID_HERE>',
+    emoji: '<:ruby_ring:1587620403239587890>',
     color: '#e74c3c'
   },
   {
     tier: 'sapphire', name: 'Sapphire Ring', price: 50000000,
     description: '',
     file: 'assets/rings/sapphire_ring.png',
-    emoji: '<:sapphire_ring:EMOJI_ID_HERE>',
+    emoji: '<:sapphire_ring:1587620406163021934>',
     color: '#3b82f6'
   },
   {
     tier: 'eternal', name: 'Eternal Ring', price: 100000000,
     description: 'Forever and always.',
     file: 'assets/rings/eternal_ring.png',
-    emoji: '<:eternal_ring:EMOJI_ID_HERE>',
+    emoji: '<:eternal_ring:1587620409178587338>',
     color: '#e8c66a'
   },
   // 59-74 — remaining 16 designs from the sheet (prices editable in the admin panel)
@@ -71,112 +71,112 @@ const RING_DEFS = [
     tier: 'platinum-signet', name: 'Platinum Signet', price: 750000,
     description: '',
     file: 'assets/rings/platinum_signet.png',
-    emoji: '<:platinum_signet:EMOJI_ID_HERE>',
+    emoji: '<:platinum_signet:1587620412106211478>',
     color: '#d8e2ec'
   },
   {
     tier: 'bronze-band', name: 'Bronze Band', price: 25000,
     description: '',
     file: 'assets/rings/bronze_band.png',
-    emoji: '<:bronze_band:EMOJI_ID_HERE>',
+    emoji: '<:bronze_band:1587620416904503476>',
     color: '#b97a45'
   },
   {
     tier: 'rose-gold', name: 'Rose Gold', price: 300000,
     description: '',
     file: 'assets/rings/rose_gold.png',
-    emoji: '<:rose_gold:EMOJI_ID_HERE>',
+    emoji: '<:rose_gold:1587620420046028984>',
     color: '#e6a08f'
   },
   {
     tier: 'garnet-ring', name: 'Garnet Ring', price: 3500000,
     description: '',
     file: 'assets/rings/garnet_ring.png',
-    emoji: '<:garnet_ring:EMOJI_ID_HERE>',
+    emoji: '<:garnet_ring:1587620423091101756>',
     color: '#c92a3b'
   },
   {
     tier: 'topaz-ring', name: 'Topaz Ring', price: 5000000,
     description: '',
     file: 'assets/rings/topaz_ring.png',
-    emoji: '<:topaz_ring:EMOJI_ID_HERE>',
+    emoji: '<:topaz_ring:1587620426228703304>',
     color: '#f2a93b'
   },
   {
     tier: 'amethyst-ring', name: 'Amethyst Ring', price: 7500000,
     description: '',
     file: 'assets/rings/amethyst_ring.png',
-    emoji: '<:amethyst_ring:EMOJI_ID_HERE>',
+    emoji: '<:amethyst_ring:1587620429332480150>',
     color: '#a855f7'
   },
   {
     tier: 'dragons-eye', name: "Dragon's Eye", price: 15000000,
     description: '',
     file: 'assets/rings/dragons_eye.png',
-    emoji: '<:dragons_eye:EMOJI_ID_HERE>',
+    emoji: '<:dragons_eye:1587620432117239972>',
     color: '#65d94b'
   },
   {
     tier: 'moonstone-band', name: 'Moonstone Band', price: 20000000,
     description: '',
     file: 'assets/rings/moonstone_band.png',
-    emoji: '<:moonstone_band:EMOJI_ID_HERE>',
+    emoji: '<:moonstone_band:1587620435267297372>',
     color: '#dfe9f5'
   },
   {
     tier: 'void-stone', name: 'Void Stone', price: 30000000,
     description: '',
     file: 'assets/rings/void_stone.png',
-    emoji: '<:void_stone:EMOJI_ID_HERE>',
+    emoji: '<:void_stone:1587620438052179968>',
     color: '#7c4dff'
   },
   {
     tier: 'phoenix-band', name: 'Phoenix Band', price: 40000000,
     description: '',
     file: 'assets/rings/phoenix_band.png',
-    emoji: '<:phoenix_band:EMOJI_ID_HERE>',
+    emoji: '<:phoenix_band:1587620441151897600>',
     color: '#f59e0b'
   },
   {
     tier: 'chrono-band', name: 'Chrono Band', price: 60000000,
     description: '',
     file: 'assets/rings/chrono_band.png',
-    emoji: '<:chrono_band:EMOJI_ID_HERE>',
+    emoji: '<:chrono_band:1587620444213612697>',
     color: '#d4a656'
   },
   {
     tier: 'lich-ring', name: 'Lich Ring', price: 75000000,
     description: '',
     file: 'assets/rings/lich_ring.png',
-    emoji: '<:lich_ring:EMOJI_ID_HERE>',
+    emoji: '<:lich_ring:1587620447099420783>',
     color: '#a855f7'
   },
   {
     tier: 'sun-god-band', name: 'Sun-God Band', price: 120000000,
     description: '',
     file: 'assets/rings/sun_god_band.png',
-    emoji: '<:sun_god_band:EMOJI_ID_HERE>',
+    emoji: '<:sun_god_band:1587620449955872810>',
     color: '#ffbd3d'
   },
   {
     tier: 'tempest-ring', name: 'Tempest Ring', price: 150000000,
     description: '',
     file: 'assets/rings/tempest_ring.png',
-    emoji: '<:tempest_ring:EMOJI_ID_HERE>',
+    emoji: '<:tempest_ring:1587620452480721080>',
     color: '#60a5fa'
   },
   {
     tier: 'serpents-coil', name: "Serpent's Coil", price: 200000000,
     description: '',
     file: 'assets/rings/serpents_coil.png',
-    emoji: '<:serpents_coil:EMOJI_ID_HERE>',
+    emoji: '<:serpents_coil:1587620455806664825>',
     color: '#3fbf6a'
   },
   {
     tier: 'cosmic-ring', name: 'Cosmic Ring', price: 300000000,
     description: '',
     file: 'assets/rings/cosmic_ring.png',
-    emoji: '<:cosmic_ring:EMOJI_ID_HERE>',
+    emoji: '<:cosmic_ring:1587620458428367100>',
     color: '#6366f1'
   }
 ];
