@@ -13,6 +13,7 @@ const fair = require('./fair');
 const income = require('./income');
 const profileCard = require('./profile-card');
 const marriageCard = require('./marriage-card');
+const ringShopCard = require('./ring-shop-card');
 const ringAssets = require('./ring-assets');
 const cardRender = require('./card-render');
 const itemEmojis = require('./item-emojis');
@@ -1305,7 +1306,11 @@ function ringIconText(d) {
   const type = (d && d.iconType) || 'emoji';
   if (type === 'image') return '';
   if (type === 'letter') return `[${(d && d.icon) || '?'}]`;
-  return (d && d.icon) || '';
+  const icon = (d && d.icon) || '';
+  // An unresolved custom-emoji placeholder must never print raw `<:name:...>`
+  // text in Discord — the rendered shop card shows the cropped PNG instead.
+  if (/EMOJI_ID_HERE/i.test(icon) || /^<:[a-z0-9_]+:\D+>$/i.test(icon)) return '';
+  return icon;
 }
 function shopItemLine({ item, num }) {
   const d = item.data || {};
@@ -1361,10 +1366,18 @@ function shopCategoryPayload(cat, page = 1, ownerId) {
     `\`.shop\` to go back to all categories.`,
     0x5865f2);
   e.setFooter({ text: `Page ${p}/${pages} · Category ${catIdx + 1}/${SHOP_CATEGORIES.length} · ${all.length} items` });
+  let files;
   if (cat.id === 'rings') {
-    // Preview the first custom picture ring (if any) as the embed thumbnail.
-    const pic = all.map(x => x.item.data || {}).find(d => (d.iconType || 'emoji') === 'image' && /^https?:\/\//i.test(String(d.icon || '')));
-    if (pic) e.setThumbnail(pic.icon);
+    // Rendered shop card with the exact cropped PNGs from assets/rings/.
+    try {
+      const png = ringShopCard.renderRingShopCard(slice, p, pages);
+      e.setImage('attachment://rings-shop.png');
+      files = [new AttachmentBuilder(png, { name: 'rings-shop.png' })];
+    } catch (err) {
+      console.error('rings shop card render failed:', err.message);
+      const pic = slice.map(x => x.item.data || {}).find(d => (d.iconType || 'emoji') === 'image' && /^https?:\/\//i.test(String(d.icon || '')));
+      if (pic) e.setThumbnail(pic.icon);
+    }
   }
   const nav = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
@@ -1382,7 +1395,7 @@ function shopCategoryPayload(cat, page = 1, ownerId) {
       .setLabel('🗂️ Categories')
       .setStyle(ButtonStyle.Primary)
   );
-  return { embeds: [e], components: [nav, shopSelectRow(ownerId)] };
+  return { embeds: [e], components: [nav, shopSelectRow(ownerId)], ...(files ? { files } : {}) };
 }
 function findShopCategory(raw) {
   const q = String(raw || '').trim().toLowerCase();

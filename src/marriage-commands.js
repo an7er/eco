@@ -88,7 +88,9 @@ function ringIconText(ring) {
   const type = ring.iconType || 'emoji';
   if (type === 'image') return '';
   if (type === 'letter') return `[${ring.icon || '?'}]`;
-  return ring.icon || '';
+  const icon = ring.icon || '';
+  if (/EMOJI_ID_HERE/i.test(icon) || /^<:[a-z0-9_]+:\D+>$/i.test(icon)) return '';
+  return icon;
 }
 
 function ringMention(ring) {
