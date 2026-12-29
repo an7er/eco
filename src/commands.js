@@ -1355,6 +1355,22 @@ function shopCategoriesPayload(ownerId) {
   e.setFooter({ text: `Page 1/1 · ${SHOP_CATEGORIES.length} categories · ${total} items` });
   return { embeds: [e], components: [shopSelectRow(ownerId)] };
 }
+// Rendered ring shop cards are cached by their exact contents so clicking a
+// category/page never blocks Discord's 3-second interaction deadline.
+const ringCardCache = new Map();
+function getRingShopCard(slice, p, pages, total) {
+  const sig = JSON.stringify([
+    p, pages, total,
+    slice.map(x => [x.num, x.item.name, x.item.price, x.item.data && x.item.data.tier,
+      x.item.data && x.item.data.color, x.item.data && x.item.data.description])
+  ]);
+  if (ringCardCache.has(sig)) return ringCardCache.get(sig);
+  const png = ringShopCard.renderRingShopCard(slice, p, pages, total);
+  if (ringCardCache.size >= 24) ringCardCache.delete(ringCardCache.keys().next().value);
+  ringCardCache.set(sig, png);
+  return png;
+}
+
 function shopCategoryPayload(cat, page = 1, ownerId) {
   const all = shopCategoryItems(cat);
   const pageSize = cat.id === 'rings' ? RING_PAGE_SIZE : SHOP_PAGE_SIZE;
@@ -1372,7 +1388,7 @@ function shopCategoryPayload(cat, page = 1, ownerId) {
   if (cat.id === 'rings') {
     // Rendered shop card with the exact cropped PNGs from assets/rings/.
     try {
-      const png = ringShopCard.renderRingShopCard(slice, p, pages, all.length);
+      const png = getRingShopCard(slice, p, pages, all.length);
       e.setImage('attachment://rings-shop.png');
       files = [new AttachmentBuilder(png, { name: 'rings-shop.png' })];
     } catch (err) {
@@ -1453,7 +1469,10 @@ async function handleShopSelect(interaction) {
     await interaction.reply({ content: 'Unknown category — type `.shop` again.', ephemeral: true }).catch(() => {});
     return true;
   }
-  await interaction.update(shopCategoryPayload(cat, 1, ownerId));
+  // Defer first so rendering the ring shop card can never hit Discord's
+  // 3-second interaction timeout on the small Wispbyte server.
+  await interaction.deferUpdate();
+  await interaction.editReply(shopCategoryPayload(cat, 1, ownerId));
   return true;
 }
 async function handleShopButton(interaction) {
@@ -1461,7 +1480,8 @@ async function handleShopButton(interaction) {
   if (cid === 'shop_back' || cid.startsWith('shop_back:')) {
     const ownerId = cid === 'shop_back' ? null : cid.slice('shop_back:'.length);
     if (!(await shopOwnerGuard(interaction, ownerId))) return true;
-    await interaction.update(shopCategoriesPayload(ownerId));
+    await interaction.deferUpdate();
+    await interaction.editReply(shopCategoriesPayload(ownerId));
     return true;
   }
   if (cid.startsWith('shop_page:')) {
@@ -1474,7 +1494,8 @@ async function handleShopButton(interaction) {
     const pageRaw = hasOwner ? parts[3] : parts[2];
     const cat = SHOP_CATEGORIES.find(c => c.id === catId);
     if (!cat) return true;
-    await interaction.update(shopCategoryPayload(cat, parseInt(pageRaw, 10) || 1, ownerId));
+    await interaction.deferUpdate();
+    await interaction.editReply(shopCategoryPayload(cat, parseInt(pageRaw, 10) || 1, ownerId));
     return true;
   }
   if (cid.startsWith(SHOP_SELECT_PREFIX)) return true; // select handled separately
