@@ -1174,15 +1174,19 @@ const RING_TYPE_LABEL = { emoji: 'Emoji', letter: 'Alphabet', image: 'Picture' }
 function ringAdminIconHtml(r) {
   const icon = String((r && r.icon) || '');
   const type = (r && (r.icon_type || r.iconType)) || 'emoji';
-  if (type === 'image') {
-    return /^https?:\/\//i.test(icon)
-      ? `<img src="${esc(icon)}" alt="" style="width:30px;height:30px;border-radius:8px;object-fit:cover;vertical-align:middle;border:1px solid var(--border2);background:#0b0f18">`
-      : '<span style="font-size:20px;vertical-align:middle">🖼️</span>';
+  // The exact 8 default rings show their cropped PNG from assets/rings/.
+  // Other rings show their custom uploaded picture or alphabet badge.
+  const bundled = String((r && r.image_url) || '');
+  const imgUrl = bundled || (type === 'image' && /^https?:\/\//i.test(icon) ? icon : '');
+  if (imgUrl) {
+    return `<img src="${esc(imgUrl)}" alt="" style="width:36px;height:36px;border-radius:9px;object-fit:cover;vertical-align:middle;border:1px solid var(--border2);background:#0b0f18">`;
   }
   if (type === 'letter') {
     return `<span style="display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid var(--border2);font-weight:800;color:${esc((r && r.color) || '#f0b232')};vertical-align:middle;letter-spacing:.5px">${esc(icon)}</span>`;
   }
-  return `<span style="font-size:20px;line-height:1;vertical-align:middle">${esc(icon)}</span>`;
+  return icon
+    ? `<span style="font-size:13px;line-height:1;vertical-align:middle;color:var(--muted)">${esc(icon)}</span>`
+    : '';
 }
 function ringSelectOptions(rings, selected, includeNone = true) {
   const opts = (rings || []).map(r => `<option value="${esc(r.tier)}"${r.tier === selected ? ' selected' : ''}>${esc(r.name)}${r.active ? '' : ' (hidden)'}</option>`).join('');
@@ -1510,7 +1514,7 @@ async function loadRings() {
     const rows = ringsAdminCache.map(r => {
       const detail = r.icon_type === 'letter' ? `[${esc(r.icon)}]`
         : r.icon_type === 'image' ? (/^https?:\/\//i.test(r.icon || '') ? 'picture' : 'no picture')
-          : esc(r.icon);
+          : (r.image_url ? `<code>${esc(r.icon)}</code>` : esc(r.icon));
       return `<tr>
         <td>${ringAdminIconHtml(r)}</td>
         <td><div class="pname">${esc(r.name)}</div><div class="pid">${esc(r.tier)}${r.description ? ' · ' + esc(r.description) : ''}</div></td>

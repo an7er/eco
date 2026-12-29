@@ -7,6 +7,7 @@ const db = require('./db');
 const eco = require('./economy');
 const income = require('./income');
 const gear = require('./gear');
+const ringAssets = require('./ring-assets');
 
 const MATERIALS = Array.from(new Set([...gear.MATERIALS, ...Object.keys(config.materialValue)]));
 const CONSUMABLES = [
@@ -44,7 +45,8 @@ function catalog() {
     // Rings live in their own table (custom rings from the Ring Shop tab).
     rings: db.getRings(true).map(r => ({
       tier: r.tier, name: r.name, price: r.price, active: r.active,
-      icon_type: r.icon_type, icon: r.icon, color: r.color, description: r.description
+      icon_type: r.icon_type, icon: r.icon, color: r.color, description: r.description,
+      image_url: ringAssets.ringImageUrl(r.tier)
     })),
     // How many days one Bank Protection purchase / perk grant adds.
     bankProtectDays: Math.round(((Number(config.bankProtectMs) || 0) / DAY_MS) * 100) / 100

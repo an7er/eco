@@ -6,6 +6,7 @@
 // PNG files and custom emoji strings.
 //
 // Card artwork: assets/rings/<file> (cropped one-by-one from the ring sheet).
+const fs = require('fs');
 const path = require('path');
 
 const RING_DEFS = [
@@ -75,6 +76,14 @@ function ringImagePath(tier) {
   return def ? path.join(ASSETS_DIR, def.file.replace(/^assets\//, '')) : null;
 }
 
+// Public URL for the panel's Ring Shop table / player editor chips.
+function ringImageUrl(tier) {
+  const def = RING_BY_TIER.get(String(tier || '').toLowerCase());
+  if (!def) return null;
+  const name = path.basename(def.file);
+  return fs.existsSync(path.join(ASSETS_DIR, 'rings', name)) ? `/assets/rings/${name}` : null;
+}
+
 function ringEmoji(tier) {
   const def = RING_BY_TIER.get(String(tier || '').toLowerCase());
   return def ? def.emoji : '';
@@ -84,4 +93,4 @@ function ringAsset(tier) {
   return RING_BY_TIER.get(String(tier || '').toLowerCase()) || null;
 }
 
-module.exports = { RING_DEFS, RING_BY_TIER, ASSETS_DIR, ringImagePath, ringEmoji, ringAsset };
+module.exports = { RING_DEFS, RING_BY_TIER, ASSETS_DIR, ringImagePath, ringImageUrl, ringEmoji, ringAsset };

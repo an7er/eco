@@ -12,6 +12,7 @@ const gear = require('./gear');
 const income = require('./income');
 const adminOps = require('./admin-ops');
 const cardStore = require('./card-store');
+const ringAssets = require('./ring-assets');
 
 // Announcement pings are chunked: Discord caps message content at 2000 chars
 // (~85 mentions) and allowed_mentions.users at 100 entries, so large groups
@@ -126,6 +127,20 @@ function startPanel(client) {
     res.set('Cache-Control', 'public, max-age=31536000, immutable');
     res.set('X-Content-Type-Options', 'nosniff');
     return res.status(200).end(buf);
+  });
+
+  // The exact 8 cropped ring PNGs from assets/rings/ (used in the Ring Shop
+  // admin table, player editor chips and the Marriage Profile Card).
+  app.get('/assets/rings/:file', (req, res) => {
+    const allowed = new Set(ringAssets.RING_DEFS.map(d => path.basename(d.file)));
+    const name = String(req.params.file || '');
+    if (!allowed.has(name)) return res.status(404).type('text/plain').send('Not found');
+    const file = path.join(ringAssets.ASSETS_DIR, 'rings', name);
+    if (!fs.existsSync(file)) return res.status(404).type('text/plain').send('Not found');
+    res.set('Content-Type', 'image/png');
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.set('X-Content-Type-Options', 'nosniff');
+    return res.sendFile(file);
   });
 
   // Public custom ring pictures (uploaded from the Ring Shop tab). Random
@@ -649,7 +664,9 @@ function startPanel(client) {
           if (tier) counts[tier] = (counts[tier] || 0) + 1;
         }
       }
-      const rings = db.getRings(true).map(r => ({ ...r, owned: counts[r.tier] || 0 }));
+      const rings = db.getRings(true).map(r => ({
+        ...r, owned: counts[r.tier] || 0, image_url: ringAssets.ringImageUrl(r.tier)
+      }));
       res.json({ rings });
     } catch (err) {
       console.error('[panel] rings failed:', err && err.message ? err.message : err);
