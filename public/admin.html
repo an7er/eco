@@ -339,6 +339,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg>
           <span>Treasury</span>
         </button>
+        <button data-tab="rob" title="Rob Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Rob</span>
+        </button>
         <button data-tab="economy" title="Economy">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
           <span>Economy</span>
@@ -529,6 +533,18 @@
               <div class="card-h"><h2>🛒 Shop prices</h2><span class="hint">edit any price and save</span></div>
               <div id="shopBox" class="muted">Loading…</div>
             </div>
+          </div>
+        </section>
+
+        <!-- ============ ROB ============ -->
+        <section id="tab-rob">
+          <div class="card">
+            <div class="card-h"><h2>🦹 Rob Settings</h2><span class="hint">Configure robbery chances, gear effects, PIN security, and safe floor</span></div>
+            <div class="fieldgrid" id="robSettings"></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>📜 Robbery Log</h2><span class="hint">Latest 50 robbery actions</span></div>
+            <div id="robLogBox" class="muted">Loading…</div>
           </div>
         </section>
 
@@ -732,6 +748,7 @@ const TITLES = {
   events: ['Events', 'Start, stop or schedule boosts'],
   minefish: ['Mine & Fish', 'Mining & fishing event controls + cooldowns'],
   treasury: ['Treasury', 'Casino bankroll, player banks and money controls'],
+  rob: ['Rob Settings', 'Configure rob chances, gear, PINs, and view robbery logs'],
   economy: ['Economy', 'Reward settings, sell prices and shop prices'],
   players: ['Players', 'Look up and fully edit any player account'],
   announce: ['Announce', 'Send an embed to any channel and tag players'],
@@ -749,7 +766,8 @@ function switchTab(name) {
   if (name === 'events') loadEvents();
   if (name === 'minefish') loadMineFish();
   if (name === 'treasury') loadTreasury();
-  if (name === 'economy') loadEconomy();
+  if (name === 'rob') loadRob();
+if (name === 'economy') loadEconomy();
   if (name === 'players') loadPlayers();
   if (name === 'announce') { loadChannels(); updateAnnouncePreview(); }
   if (name === 'logs') loadLogs();
@@ -965,6 +983,54 @@ async function treasuryAction(payload, okText) {
     toast(okText);
     loadTreasury();
     loadOverview();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ---------- Rob ----------
+async function loadRob() {
+  try {
+    const d = await api('/api/admin/rob-settings');
+    $('robSettings').innerHTML = `
+      <div class="field"><label>Rob fail chance</label><input data-rob="robFailChance" type="number" step="0.01" min="0" max="1" value="${d.robFailChance}"></div>
+      <div class="field"><label>Rob cooldown (minutes)</label><input data-rob="robCooldown" type="number" value="${Math.round(d.robCooldown)}"></div>
+      <div class="field"><label>Bank rob cooldown (minutes)</label><input data-rob="bankRobCooldown" type="number" value="${Math.round(d.bankRobCooldown)}"></div>
+      <div class="field"><label>Rob min %</label><input data-rob="robMinPct" type="number" min="1" max="99" value="${d.robMinPct}"></div>
+      <div class="field"><label>Rob max %</label><input data-rob="robMaxPct" type="number" min="1" max="99" value="${d.robMaxPct}"></div>
+      <div class="field"><label>Bank rob min %</label><input data-rob="bankRobMinPct" type="number" min="1" max="99" value="${d.bankRobMinPct}"></div>
+      <div class="field"><label>Bank rob max %</label><input data-rob="bankRobMaxPct" type="number" min="1" max="99" value="${d.bankRobMaxPct}"></div>
+      <div class="field"><label>Bank protection (days)</label><input data-rob="bankProtectMs" type="number" step="0.01" min="0" value="${d.bankProtectMs}"></div>
+      <div class="field"><label>Jail time (minutes)</label><input data-rob="jailMs" type="number" value="${Math.round(d.jailMs)}"></div>
+      <div class="field"><label>Safe floor %</label><input data-rob="safeFloorPct" type="number" min="0" max="50" value="${d.safeFloorPct}"></div>
+      <div class="field"><label>Crew rob cooldown (minutes)</label><input data-rob="crewRobCooldown" type="number" value="${Math.round(d.crewRobCooldown)}"></div>
+      <div class="field"><label>Crew rob multiplier</label><input data-rob="crewRobMultiplier" type="number" step="0.1" min="0" max="5" value="${d.crewRobMultiplier}"></div>
+      <div class="field"><label>Crew online required</label><input data-rob="crewRobOnlineReq" type="number" min="1" max="10" value="${d.crewRobOnlineReq}"></div>
+      <div class="field"><label>PIN cooldown (minutes)</label><input data-rob="robPINCooldown" type="number" value="${Math.round(d.robPINCooldown)}"></div>
+      <div class="field"><label>PIN max attempts</label><input data-rob="robPINMaxAttempts" type="number" min="1" max="10" value="${d.robPINMaxAttempts}"></div>
+      <div class="field"><label>Protection effective %</label><input data-rob="protectionEffectivePct" type="number" min="0" max="100" value="${d.protectionEffectivePct}"></div>
+      <div class="field"><label>Cash protection items</label><input data-rob="cashProtectionItems" type="text" value="${d.cashProtectionItems.join(', ')}"></div>
+      <button class="btn primary" id="saveRob">Save Rob Settings</button>
+    `;
+    $('saveRob').onclick = async () => {
+      const inputs = [...document.querySelectorAll('[data-rob]')];
+      for (const input of inputs) {
+        const key = input.dataset.rob;
+        let value = input.value;
+        if (input.type === 'number' && input.step && parseFloat(input.step) < 1) value = Number(value);
+        else if (input.type === 'number') value = Number(value);
+        else if (key === 'cashProtectionItems') value = value.split(',').map(s => s.trim()).filter(Boolean);
+        try {
+          await api('/api/admin/rob-settings', { method: 'POST', body: JSON.stringify({ key, value }) });
+        } catch (e) { toast(e.message, 'err'); return; }
+      }
+      toast('Rob settings saved');
+      loadRob();
+    };
+    try {
+      const log = await api('/api/admin/rob-log?limit=50');
+      const rows = log.robLog.map(l =>
+        `<tr><td class="muted" style="white-space:nowrap">${fmtTime(l.time)}</td><td>${esc(l.adminName || l.admin)}</td><td>${esc(l.action)}</td><td class="num">${esc(l.details)}</td></tr>`).join('');
+      $('robLogBox').innerHTML = table('<th>Time</th><th>Admin</th><th>Action</th><th>Details</th>', rows, 'No robberies logged yet.');
+    } catch (e) { toast(e.message, 'err'); }
   } catch (e) { toast(e.message, 'err'); }
 }
 
