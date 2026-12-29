@@ -197,6 +197,16 @@ function ringImageUrl(tier) {
   return fs.existsSync(path.join(ASSETS_DIR, 'rings', name)) ? `/assets/rings/${name}` : null;
 }
 
+// Absolute http(s) URL for Discord embed author icons (Discord cannot load
+// relative paths). Override with RING_PUBLIC_URL / PANEL_PUBLIC_URL / CARD_PUBLIC_URL.
+function ringPublicUrl(tier) {
+  const rel = ringImageUrl(tier);
+  if (!rel) return null;
+  const raw = process.env.RING_PUBLIC_URL || process.env.PANEL_PUBLIC_URL || process.env.CARD_PUBLIC_URL || 'http://78.154.103.58:9329';
+  const root = String(raw).trim().replace(/\/+$/, '');
+  return (/^https?:\/\//i.test(root) ? root : 'https://' + root) + rel;
+}
+
 function ringEmoji(tier) {
   const def = RING_BY_TIER.get(String(tier || '').toLowerCase());
   return def ? def.emoji : '';
@@ -206,4 +216,4 @@ function ringAsset(tier) {
   return RING_BY_TIER.get(String(tier || '').toLowerCase()) || null;
 }
 
-module.exports = { RING_DEFS, RING_BY_TIER, ASSETS_DIR, ringImagePath, ringImageUrl, ringEmoji, ringAsset };
+module.exports = { RING_DEFS, RING_BY_TIER, ASSETS_DIR, ringImagePath, ringImageUrl, ringPublicUrl, ringEmoji, ringAsset };
