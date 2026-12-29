@@ -569,7 +569,6 @@ function bankRobKeypadRows(nonce, disabled = false) {
 }
 
 function bankRobKeypadEmbed(session, opts = {}) {
-  const typed = [0, 1, 2, 3].map(i => session.entered[i] || '·').join(' ');
   const codeShown = session.code.split('').join(' ');
   const dots = Array.from({ length: session.maxAttempts }, (_, i) => (i < session.maxAttempts - session.attempts ? '🟢' : '🔴')).join(' ');
   const lines = [
@@ -578,9 +577,8 @@ function bankRobKeypadEmbed(session, opts = {}) {
     '',
     '**Enter this code on the keypad below:**',
     `\`\`\`\n${codeShown}\n\`\`\``,
-    `**Entered:** \`${typed}\``
+    'Tap the 4 digits, then press **✔ Confirm**.'
   ];
-  if (opts.warn) lines.push('', `> ⚠️ ${opts.warn}`);
   if (opts.error) lines.push('', `> ❌ ${opts.error}`);
   return new EmbedBuilder()
     .setTitle('🔐 Bank Heist — Vault Keypad')
@@ -730,18 +728,26 @@ async function handleBankRobKeypad(interaction, session) {
   const action = String(interaction.customId || '').split(':')[2] || '';
   if (/^\d$/.test(action)) {
     if (session.entered.length < 4) session.entered += action;
-    return interaction.update({ embeds: [bankRobKeypadEmbed(session)], components: bankRobKeypadRows(session.nonce) });
+    // Digits are acknowledged silently (no message edit per tap). Editing the
+    // whole embed + 12 buttons on every tap caused Discord rate-limit queues
+    // and made the keypad feel laggy; now only Confirm edits the message.
+    return interaction.deferUpdate().catch(() => {});
   }
   if (action === 'clear') {
+    const had = session.entered.length > 0;
     session.entered = '';
-    return interaction.update({ embeds: [bankRobKeypadEmbed(session)], components: bankRobKeypadRows(session.nonce) });
+    if (!had) return interaction.deferUpdate().catch(() => {});
+    return interaction.reply({
+      content: '⌫ Cleared — tap the 4 digits again, then press **✔ Confirm**.',
+      ephemeral: true
+    }).catch(() => {});
   }
   if (action === 'ok') {
     if (session.entered.length < 4) {
-      return interaction.update({
-        embeds: [bankRobKeypadEmbed(session, { warn: 'Enter all 4 digits, then press ✔ Confirm.' })],
-        components: bankRobKeypadRows(session.nonce)
-      });
+      return interaction.reply({
+        content: `You've tapped **${session.entered.length}/4** digits — enter all 4, then press **✔ Confirm**.`,
+        ephemeral: true
+      }).catch(() => {});
     }
     if (session.entered !== session.code) {
       session.attempts += 1;
