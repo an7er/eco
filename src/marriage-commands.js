@@ -84,22 +84,23 @@ function ownedRingItem(u) {
   return items.find(isRingItem) || null;
 }
 
-function ringIconText(ring) {
+function ringIconText(ring, client = null) {
   const type = ring.iconType || 'emoji';
   if (type === 'image') return '';
   if (type === 'letter') return `[${ring.icon || '?'}]`;
+  const resolved = ringAssets.resolveRingEmoji(ring.tier, client);
+  if (ringAssets.isCustomEmoji(resolved)) return resolved;
   const icon = ring.icon || '';
-  if (/EMOJI_ID_HERE/i.test(icon) || /^<:[a-z0-9_]+:\D+>$/i.test(icon)) return '';
-  return icon;
+  return ringAssets.isCustomEmoji(icon) ? icon : '';
 }
 
-function ringMention(ring) {
-  const icon = ringIconText(ring);
+function ringMention(ring, client = null) {
+  const icon = ringIconText(ring, client);
   const name = ring.name;
   if ((ring.iconType || 'emoji') === 'image' && /^https?:\/\//i.test(ring.icon || '')) {
     return `[${name}](${ring.icon})`;
   }
-  return icon ? `${icon} **${name}**` : `**${name}**`;
+  return icon ? `${icon} - **${name}**` : `**${name}**`;
 }
 
 function ringImageUrl(ring) {
@@ -124,7 +125,10 @@ marriageCommands.marry = async (msg, args) => {
   const ringItem = ownedRingItem(u);
   if (!ringItem) {
     const catalog = db.getRings(false);
-    const list = catalog.map(r => `${ringIconText(r)} ${r.name} ${money(r.price)}`).join(' · ');
+    const list = catalog.map(r => {
+      const icon = ringIconText(r, msg.client);
+      return `${icon ? icon + ' - ' : ''}${r.name} ${money(r.price)}`;
+    }).join(' · ');
     return replies.err(msg,
       `You need to buy a wedding ring first!\n` +
       `Open \`.rings\` (or \`.shop rings\`) and buy one with \`.buy <name|#>\`.\n` +
@@ -160,10 +164,10 @@ marriageCommands.marry = async (msg, args) => {
       return replies.embed(msg, new EmbedBuilder()
         .setTitle('Married!')
         .setColor(hexToInt(ring.color))
-        .setDescription(`You married <@${id}> with ${ringMention(ring)}! Congratulations!`)
+        .setDescription(`You married <@${id}> with ${ringMention(ring, msg.client)}! Congratulations!`)
         .setThumbnail(img));
     }
-    return replies.ok(msg, `You married <@${id}> with ${ringMention(ring)}! Congratulations!`);
+    return replies.ok(msg, `You married <@${id}> with ${ringMention(ring, msg.client)}! Congratulations!`);
   } catch (e) {
     // Refund the cost and give the ring back if the marriage row could not be saved.
     u.cash += config.marriageCost;
@@ -218,7 +222,7 @@ marriageCommands.spouse = async (msg, args) => {
       { name: '💵 Cash', value: money(target.cash), inline: true },
       { name: '🏦 Bank', value: money(target.bank), inline: true },
       { name: '💰 Net Worth', value: money(netWorth), inline: true },
-      { name: 'Ring', value: ring ? ringMention(ring) : 'Unknown ring', inline: true },
+      { name: 'Ring', value: ring ? ringMention(ring, msg.client) : 'Unknown ring', inline: true },
       { name: '⏳ Married', value: row.married_at ? `<t:${Math.floor(row.married_at / 1000)}:R>` : 'Since your wedding day', inline: true }
     );
   if (img) embed.setThumbnail(img);

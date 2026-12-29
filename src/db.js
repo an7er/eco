@@ -183,7 +183,7 @@ function seedDefaultRings() {
 function syncDefaultRingIcons() {
   try {
     const upd = db.prepare(`UPDATE rings SET icon = ?, icon_type = 'emoji'
-      WHERE tier = ? AND (icon_type != 'emoji' OR icon NOT LIKE '<:%')`);
+      WHERE tier = ? AND (icon_type != 'emoji' OR icon NOT LIKE '<:%:[0-9]%' OR icon LIKE '%EMOJI_ID_HERE%')`);
     for (const r of ringAssets.RING_DEFS) upd.run(r.emoji, r.tier);
   } catch (e) { console.error('[db] ring icon sync failed:', e.message); }
 }

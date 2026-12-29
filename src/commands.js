@@ -13,7 +13,6 @@ const fair = require('./fair');
 const income = require('./income');
 const profileCard = require('./profile-card');
 const marriageCard = require('./marriage-card');
-const ringShopCard = require('./ring-shop-card');
 const ringAssets = require('./ring-assets');
 const cardRender = require('./card-render');
 const itemEmojis = require('./item-emojis');
@@ -1313,16 +1312,17 @@ function ringIconText(d) {
   if (/EMOJI_ID_HERE/i.test(icon) || /^<:[a-z0-9_]+:\D+>$/i.test(icon)) return '';
   return icon;
 }
-function shopItemLine({ item, num }) {
+function shopItemLine({ item, num, client }) {
   const d = item.data || {};
   if (item.type === 'ring') {
     const label = String(item.name).replace(/^Wedding Ring:\s*/, '');
     const desc = d.description ? ` · ${String(d.description).replace(/\s+/g, ' ').slice(0, 90)}` : '';
-    const icon = ringIconText(d);
-    const display = ((d.iconType || 'emoji') === 'image' && d.icon)
-      ? `[${label}](${d.icon})`
-      : (icon ? `${icon} **${label}**` : `**${label}**`);
-    return `**${num}.** ${display} — **${money(item.price)}**${desc}`;
+    // Small ring PNG (custom Discord emoji) at the start of the line, then
+    // " - Name of the ring". No big card image, no raw placeholder text.
+    let icon = ringAssets.resolveRingEmoji(d.tier, client);
+    if (!ringAssets.isCustomEmoji(icon) && ringAssets.isCustomEmoji(d.icon)) icon = d.icon;
+    if (!ringAssets.isCustomEmoji(icon)) icon = '';
+    return `**${num}.** ${icon ? `${icon} - ` : ''}**${label}** — **${money(item.price)}**${desc}`;
   }
   const rate = d.rate ? ` · ${money(d.rate)}/h` : '';
   const label = String(item.name).replace(/^(Business|Property|House|Farm|Pet):\s*/, '');
@@ -1355,38 +1355,19 @@ function shopCategoriesPayload(ownerId) {
   e.setFooter({ text: `Page 1/1 · ${SHOP_CATEGORIES.length} categories · ${total} items` });
   return { embeds: [e], components: [shopSelectRow(ownerId)] };
 }
-// One-page ring shop sheet cached by its contents so clicking Rings never
-// blocks Discord's 3-second interaction deadline.
-const ringCardCache = new Map();
-function getRingShopCard(slice) {
-  const sig = JSON.stringify(slice.map(x => [x.num, x.item.name, x.item.price,
-    x.item.data && x.item.data.tier, x.item.data && x.item.data.description]));
-  if (ringCardCache.has(sig)) return ringCardCache.get(sig);
-  const png = ringShopCard.renderRingShopCard(slice);
-  if (ringCardCache.size >= 12) ringCardCache.delete(ringCardCache.keys().next().value);
-  ringCardCache.set(sig, png);
-  return png;
-}
-
-function shopCategoryPayload(cat, page = 1, ownerId) {
+function shopCategoryPayload(cat, page = 1, ownerId, client = null) {
   const all = shopCategoryItems(cat);
   const pageSize = cat.id === 'rings' ? RING_PAGE_SIZE : SHOP_PAGE_SIZE;
   const pages = Math.max(1, Math.ceil(all.length / pageSize));
   const p = clamp(parseInt(page, 10) || 1, 1, pages);
   const slice = all.slice((p - 1) * pageSize, p * pageSize);
   const catIdx = SHOP_CATEGORIES.findIndex(c => c.id === cat.id);
-  const lines = slice.map(shopItemLine);
+  const lines = slice.map(x => shopItemLine({ ...x, client }));
   const e = baseEmbed(`${cat.emoji ? cat.emoji + ' ' : ''}${cat.name} — Shop`,
     lines.join('\n') + `\n\nBuy with \`.buy <number|name>\` (e.g. \`.buy ${slice[0] ? slice[0].num : 1}\`).\n` +
     `\`.shop\` to go back to all categories.`,
     0x5865f2);
   e.setFooter({ text: `Page ${p}/${pages} · Category ${catIdx + 1}/${SHOP_CATEGORIES.length} · ${all.length} items` });
-  let files;
-  if (cat.id === 'rings') {
-    // All rings on one page, with a bigger cropped PNG at the start of each line.
-    e.setImage('attachment://rings-shop.png');
-    files = [new AttachmentBuilder(getRingShopCard(slice), { name: 'rings-shop.png' })];
-  }
   const nav = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`shop_page:${ownerId}:${cat.id}:${p - 1}`)
@@ -1403,7 +1384,7 @@ function shopCategoryPayload(cat, page = 1, ownerId) {
       .setLabel('🗂️ Categories')
       .setStyle(ButtonStyle.Primary)
   );
-  return { embeds: [e], components: [nav, shopSelectRow(ownerId)], ...(files ? { files } : {}) };
+  return { embeds: [e], components: [nav, shopSelectRow(ownerId)] };
 }
 function findShopCategory(raw) {
   const q = String(raw || '').trim().toLowerCase();
@@ -1434,7 +1415,7 @@ commands.shop = async (msg, args = []) => {
   if (!cat) {
     return replies.err(msg, `Unknown category. Type \`.shop\` to see the category list (or \`.shop <name|#>\`).`);
   }
-  return msg.reply(shopCategoryPayload(cat, page, ownerId));
+  return msg.reply(shopCategoryPayload(cat, page, ownerId, msg.client));
 };
 
 // `.rings` — quick shortcut to the wedding ring shop page.
@@ -1442,7 +1423,7 @@ commands.rings = async (msg, args = []) => {
   const cat = SHOP_CATEGORIES.find(c => c.id === 'rings');
   if (!cat) return replies.err(msg, 'The ring shop is unavailable right now.');
   const page = Math.max(1, parseInt(args[0], 10) || 1);
-  return msg.reply(shopCategoryPayload(cat, page, msg.author.id));
+  return msg.reply(shopCategoryPayload(cat, page, msg.author.id, msg.client));
 };
 
 // Component handlers (wired in index.js InteractionCreate).
@@ -1462,7 +1443,7 @@ async function handleShopSelect(interaction) {
   // Defer first so rendering the ring shop card can never hit Discord's
   // 3-second interaction timeout on the small Wispbyte server.
   await interaction.deferUpdate();
-  await interaction.editReply(shopCategoryPayload(cat, 1, ownerId));
+  await interaction.editReply(shopCategoryPayload(cat, 1, ownerId, interaction.client));
   return true;
 }
 async function handleShopButton(interaction) {
@@ -1485,7 +1466,7 @@ async function handleShopButton(interaction) {
     const cat = SHOP_CATEGORIES.find(c => c.id === catId);
     if (!cat) return true;
     await interaction.deferUpdate();
-    await interaction.editReply(shopCategoryPayload(cat, parseInt(pageRaw, 10) || 1, ownerId));
+    await interaction.editReply(shopCategoryPayload(cat, parseInt(pageRaw, 10) || 1, ownerId, interaction.client));
     return true;
   }
   if (cid.startsWith(SHOP_SELECT_PREFIX)) return true; // select handled separately

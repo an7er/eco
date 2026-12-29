@@ -212,8 +212,28 @@ function ringEmoji(tier) {
   return def ? def.emoji : '';
 }
 
+// Prefer a real custom emoji already uploaded to this bot's app/server whose
+// name matches the cropped PNG (e.g. `simple_band`), so Discord renders the
+// small ring PNG inline at the start of each shop line.
+function resolveRingEmoji(tier, client) {
+  const def = RING_BY_TIER.get(String(tier || '').toLowerCase());
+  if (def && client && client.emojis && client.emojis.cache) {
+    const name = path.basename(def.file, '.png');
+    const found = client.emojis.cache.find(e => e.name === name);
+    if (found) return `<${found.animated ? 'a' : ''}:${found.name}:${found.id}>`;
+  }
+  return ringEmoji(tier);
+}
+
+function isCustomEmoji(str) {
+  return /^<a?:[a-z0-9_]+:\d+>$/i.test(String(str || ''));
+}
+
 function ringAsset(tier) {
   return RING_BY_TIER.get(String(tier || '').toLowerCase()) || null;
 }
 
-module.exports = { RING_DEFS, RING_BY_TIER, ASSETS_DIR, ringImagePath, ringImageUrl, ringPublicUrl, ringEmoji, ringAsset };
+module.exports = {
+  RING_DEFS, RING_BY_TIER, ASSETS_DIR, ringImagePath, ringImageUrl, ringPublicUrl,
+  ringEmoji, resolveRingEmoji, isCustomEmoji, ringAsset
+};
