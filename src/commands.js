@@ -526,23 +526,235 @@ function criminalPenalty(u) {
   };
 }
 
-// Confirmation codes for `.bankrob` ("PIN security"). Kept in memory: a code
-// lives for 60 seconds and is tied to one attacker + target.
-const bankRobPending = new Map();
+// ---------- Bank robbery keypad (PIN step) ----------
+// `.bankrob @user` opens an interactive 4-digit vault keypad (buttons) that
+// only the attacker can press. The code must be entered within 60 seconds;
+// wrong entries use up a try, and too many wrong tries lock bank robbery for
+// `robPINCooldown`. Sessions live in memory only (a restart expires keypads).
+const bankRobSessions = new Map();   // nonce -> session
+const bankRobActive = new Map();     // attackerId -> latest nonce
 const BANKROB_CODE_TTL = 60 * 1000;
 
-function bankRobPrompt(msg, id, pending, user) {
-  const left = Math.max(1, (Number(config.robPINMaxAttempts) || 3) - pending.attempts);
-  const embed = new EmbedBuilder()
-    .setTitle('🔒 Bank Robbery — Confirm the Code')
-    .setColor(0xe74c3c)
-    .setDescription(
-      `To rob <@${id}>'s bank, type:\n` +
-      `\`.bankrob <@${id}> ${pending.code}\`\n\n` +
-      `Code expires in 60 seconds. Wrong codes allowed: **${left}**.`
+function bankRobMaxAttempts() {
+  return Math.max(1, Math.floor(Number(config.robPINMaxAttempts) || 3));
+}
+
+let bankRobNonceSeq = 0;
+function newBankRobNonce() {
+  bankRobNonceSeq = (bankRobNonceSeq + 1) % 1000000;
+  return Math.random().toString(36).slice(2, 8) + bankRobNonceSeq.toString(36);
+}
+
+function bankRobOddsText() {
+  const cMin = Math.max(0, Math.floor(Number(config.bankRobChanceMin) || 0));
+  const cMax = Math.max(cMin, Math.floor(Number(config.bankRobChanceMax) || 0));
+  const pMin = Math.max(1, Math.floor(Number(config.bankRobMinPct) || 1));
+  const pMax = Math.max(pMin, Math.floor(Number(config.bankRobMaxPct) || 1));
+  return `${cMin === cMax ? cMin : `${cMin}–${cMax}`}% chance · steals ${pMin}–${pMax}%`;
+}
+
+function bankRobKeypadRows(nonce, disabled = false) {
+  const mk = (label, action, style) => {
+    const b = new ButtonBuilder().setCustomId(`bankpin:${nonce}:${action}`).setLabel(label).setStyle(style);
+    if (disabled) b.setDisabled(true);
+    return b;
+  };
+  const row = (...buttons) => new ActionRowBuilder().addComponents(...buttons);
+  return [
+    row(mk('1', '1', ButtonStyle.Secondary), mk('2', '2', ButtonStyle.Secondary), mk('3', '3', ButtonStyle.Secondary)),
+    row(mk('4', '4', ButtonStyle.Secondary), mk('5', '5', ButtonStyle.Secondary), mk('6', '6', ButtonStyle.Secondary)),
+    row(mk('7', '7', ButtonStyle.Secondary), mk('8', '8', ButtonStyle.Secondary), mk('9', '9', ButtonStyle.Secondary)),
+    row(mk('⌫ Clear', 'clear', ButtonStyle.Danger), mk('0', '0', ButtonStyle.Secondary), mk('✔ Confirm', 'ok', ButtonStyle.Success))
+  ];
+}
+
+function bankRobKeypadEmbed(session, opts = {}) {
+  const typed = [0, 1, 2, 3].map(i => session.entered[i] || '·').join(' ');
+  const codeShown = session.code.split('').join(' ');
+  const dots = Array.from({ length: session.maxAttempts }, (_, i) => (i < session.maxAttempts - session.attempts ? '🟢' : '🔴')).join(' ');
+  const lines = [
+    `🎯 **Target:** <@${session.targetId}>`,
+    `🏦 **Vault:** ${money(session.vaultAtPrompt)}`,
+    '',
+    '**Enter this code on the keypad below:**',
+    `\`\`\`\n${codeShown}\n\`\`\``,
+    `**Entered:** \`${typed}\``
+  ];
+  if (opts.warn) lines.push('', `> ⚠️ ${opts.warn}`);
+  if (opts.error) lines.push('', `> ❌ ${opts.error}`);
+  return new EmbedBuilder()
+    .setTitle('🔐 Bank Heist — Vault Keypad')
+    .setColor(opts.error ? 0xed4245 : 0xe74c3c)
+    .setDescription(lines.join('\n'))
+    .addFields(
+      { name: '⏳ Time', value: `${Math.round(BANKROB_CODE_TTL / 1000)}s`, inline: true },
+      { name: '🎯 Tries', value: dots, inline: true },
+      { name: '⚖️ Odds', value: bankRobOddsText(), inline: true }
     )
-    .setFooter({ text: `Criminal Lvl: ${Math.max(0, Math.min(5, Number(user.criminalLevel) || 0))}/5` });
-  return replies.embed(msg, embed);
+    .setFooter({ text: `Only you can use this keypad · Criminal Lv ${session.criminalAtStart}/5` });
+}
+
+function bankRobExpiredEmbed(session, text) {
+  return new EmbedBuilder()
+    .setTitle('⌛ Vault Keypad Expired')
+    .setColor(0x95a5a6)
+    .setDescription(text || `The keypad for <@${session.targetId}> timed out. Run \`.bankrob @user\` again to get a new code.`);
+}
+
+function endBankRobSession(session) {
+  session.finalized = true;
+  bankRobSessions.delete(session.nonce);
+  if (bankRobActive.get(session.attackerId) === session.nonce) bankRobActive.delete(session.attackerId);
+  try { if (session.collector) session.collector.stop('done'); } catch (_) { /* ignore */ }
+}
+
+async function finishBankRobLockout(interaction, session) {
+  const attackerId = session.attackerId;
+  endBankRobSession(session);
+  const u = eco.get(attackerId);
+  const lock = Math.max(1000, Number(config.robPINCooldown) || 60000);
+  u.cooldowns = u.cooldowns || {};
+  u.cooldowns.bankrobLockUntil = Date.now() + lock;
+  eco.save(u);
+  db.logAdmin(attackerId, 'bankrob_fail', `target=${session.targetId} reason=wrong_pin lock=${lock}`);
+  const embed = new EmbedBuilder()
+    .setTitle('🚨 Vault Locked Out')
+    .setColor(0xed4245)
+    .setDescription(
+      `Too many wrong codes at <@${session.targetId}>'s vault.\n` +
+      `The keypad locked for **${fmtDuration(lock)}** — bank robbery is on hold until then.`
+    )
+    .setFooter({ text: 'Alarm tripped · try again after the lockout' });
+  return interaction.update({ embeds: [embed], components: bankRobKeypadRows(session.nonce, true) });
+}
+
+async function finishBankRobAttempt(interaction, session) {
+  const attackerId = session.attackerId;
+  const id = session.targetId;
+  endBankRobSession(session);
+
+  const u = eco.get(attackerId);
+  const target = eco.get(id);
+  if (eco.inJail(u)) {
+    return interaction.update({
+      embeds: [new EmbedBuilder()
+        .setTitle('🚔 Attempt Cancelled')
+        .setColor(0xed4245)
+        .setDescription('You got jailed before the vault opened — the attempt was cancelled.')],
+      components: bankRobKeypadRows(session.nonce, true)
+    });
+  }
+  // The target may have activated Bank Protection (or emptied/moved their bank)
+  // between the keypad opening and the code being confirmed. In that case the
+  // attempt is simply cancelled — no cooldown, no fine, no alarm.
+  const wasProtected = (Number(target.cooldowns && target.cooldowns.bankProtectUntil) || 0) > Date.now();
+  if (wasProtected || target.bank <= 0) {
+    return interaction.update({
+      embeds: [new EmbedBuilder()
+        .setTitle('🛡️ Vault Secured')
+        .setColor(0x3498db)
+        .setDescription(wasProtected
+          ? `<@${id}>'s bank is now protected by Bank Protection — the attempt was cancelled (no cooldown, no fine).`
+          : `<@${id}> has no money left in the bank — the attempt was cancelled (no cooldown, no fine).`)],
+      components: bankRobKeypadRows(session.nonce, true)
+    });
+  }
+  eco.setCooldown(u, 'bankrob');
+  eco.save(u);
+
+  const chance = randInt(config.bankRobChanceMin, config.bankRobChanceMax);
+  if (Math.random() * 100 >= chance) {
+    const fine = eco.hasInsurance(u) ? 0 : Math.floor(u.cash * 0.1);
+    const jail = fine > 0 ? Math.max(1000, Number(config.jailMs) || 0) : 0;
+    if (fine > 0) {
+      u.cash -= fine;
+      u.jailUntil = Date.now() + jail;
+      eco.save(u);
+    }
+    db.logAdmin(attackerId, 'bankrob_fail', `target=${id} chance=${chance} fine=${fine} jail=${jail}`);
+    const embed = new EmbedBuilder()
+      .setTitle('🚨 Alarm Tripped!')
+      .setColor(0xed4245)
+      .setDescription(`You entered the right code, but the vault alarm caught you at <@${id}>'s bank (${chance}% chance).`)
+      .addFields(
+        { name: '💸 Fine', value: fine > 0 ? money(fine) : 'Covered by insurance', inline: true },
+        { name: '⛓️ Jail', value: fine > 0 ? fmtDuration(jail) : 'None (insured)', inline: true }
+      )
+      .setFooter({ text: 'Bank robbery failed' });
+    return interaction.update({ embeds: [embed], components: bankRobKeypadRows(session.nonce, true) });
+  }
+
+  const safeFloor = Math.floor(target.bank * (config.safeFloorPct / 100));
+  const stealable = Math.max(0, target.bank - safeFloor);
+  const pct = randInt(config.bankRobMinPct, config.bankRobMaxPct);
+  const amt = Math.min(stealable, Math.floor(target.bank * pct / 100));
+  if (amt <= 0) {
+    return interaction.update({
+      embeds: [new EmbedBuilder()
+        .setTitle('🛡️ Vault Too Protected')
+        .setColor(0xe74c3c)
+        .setDescription(`<@${id}>'s bank is protected by the ${config.safeFloorPct}% safe floor — nothing to steal.`)],
+      components: bankRobKeypadRows(session.nonce, true)
+    });
+  }
+  target.bank -= amt;
+  eco.save(target);
+  u.cash += amt;
+  u.stats.robWins = (Number(u.stats.robWins) || 0) + 1;
+  u.criminalLevel = 0;
+  eco.save(u);
+  db.addTransaction(id, 'bank_robbed', -amt, `bank robbed by ${attackerId}`);
+  db.addTransaction(attackerId, 'bankrob', amt, `bank robbed ${id}`);
+  db.logAdmin(attackerId, 'bankrob', `target=${id} amount=${amt} pct=${pct} chance=${chance}`);
+  const embed = new EmbedBuilder()
+    .setTitle('🏦 Vault Cracked!')
+    .setColor(0x2ecc71)
+    .setDescription(`You cracked <@${id}>'s vault and stole **${money(amt)}** (${pct}% of their bank).`)
+    .addFields(
+      { name: '💰 Stolen', value: money(amt), inline: true },
+      { name: '🎲 Chance', value: `${chance}%`, inline: true },
+      { name: '🏦 Their bank left', value: money(target.bank), inline: true }
+    )
+    .setFooter({ text: 'Criminal Lv reset to 0/5' });
+  return interaction.update({ embeds: [embed], components: bankRobKeypadRows(session.nonce, true) });
+}
+
+async function handleBankRobKeypad(interaction, session) {
+  if (!interaction || !interaction.user || interaction.user.id !== session.attackerId) {
+    return interaction.reply({
+      content: '❌ This keypad belongs to someone else — run `.bankrob @user` to open your own.',
+      ephemeral: true
+    }).catch(() => {});
+  }
+  if (session.finalized) return interaction.deferUpdate().catch(() => {});
+  const action = String(interaction.customId || '').split(':')[2] || '';
+  if (/^\d$/.test(action)) {
+    if (session.entered.length < 4) session.entered += action;
+    return interaction.update({ embeds: [bankRobKeypadEmbed(session)], components: bankRobKeypadRows(session.nonce) });
+  }
+  if (action === 'clear') {
+    session.entered = '';
+    return interaction.update({ embeds: [bankRobKeypadEmbed(session)], components: bankRobKeypadRows(session.nonce) });
+  }
+  if (action === 'ok') {
+    if (session.entered.length < 4) {
+      return interaction.update({
+        embeds: [bankRobKeypadEmbed(session, { warn: 'Enter all 4 digits, then press ✔ Confirm.' })],
+        components: bankRobKeypadRows(session.nonce)
+      });
+    }
+    if (session.entered !== session.code) {
+      session.attempts += 1;
+      session.entered = '';
+      if (session.attempts >= session.maxAttempts) return finishBankRobLockout(interaction, session);
+      const left = session.maxAttempts - session.attempts;
+      return interaction.update({
+        embeds: [bankRobKeypadEmbed(session, { error: `Wrong code — **${left}** ${left === 1 ? 'try' : 'tries'} left.` })],
+        components: bankRobKeypadRows(session.nonce)
+      });
+    }
+    return finishBankRobAttempt(interaction, session);
+  }
 }
 
 commands.rob = async (msg, args) => {
@@ -641,79 +853,92 @@ commands.bankrob = async (msg, args) => {
 
   // Safe floor: this % of the target's bank can never be stolen.
   const safeFloor = Math.floor(target.bank * (config.safeFloorPct / 100));
-  const stealable = target.bank - safeFloor;
-  if (stealable <= 0) {
+  if (target.bank - safeFloor <= 0) {
     return replies.err(msg, `🛡️ <@${id}>'s bank is protected by the ${config.safeFloorPct}% safe floor.`);
   }
 
-  // PIN confirmation mini-game: first `.bankrob @user` shows a 4-digit code;
-  // repeating it as `.bankrob @user 1234` within 60s carries out the attempt.
-  const now = Date.now();
-  let pending = bankRobPending.get(msg.author.id) || null;
-  if (pending && (pending.expiresAt <= now || pending.targetId !== id)) {
-    bankRobPending.delete(msg.author.id);
-    pending = null;
-  }
-  const entered = String(args[1] || '').trim();
-  if (!pending) {
-    pending = {
-      targetId: id,
-      code: String(randInt(1000, 9999)),
-      attempts: 0,
-      expiresAt: now + BANKROB_CODE_TTL
-    };
-    bankRobPending.set(msg.author.id, pending);
-    return bankRobPrompt(msg, id, pending, u);
-  }
-  if (!entered) return bankRobPrompt(msg, id, pending, u);
-  if (entered !== pending.code) {
-    pending.attempts += 1;
-    const maxAttempts = Math.max(1, Number(config.robPINMaxAttempts) || 3);
-    if (pending.attempts >= maxAttempts) {
-      bankRobPending.delete(msg.author.id);
-      const lock = Math.max(1000, Number(config.robPINCooldown) || 60000);
-      u.cooldowns = u.cooldowns || {};
-      u.cooldowns.bankrobLockUntil = Date.now() + lock;
-      eco.save(u);
-      db.logAdmin(msg.author.id, 'bankrob_fail', `target=${id} reason=wrong_pin lock=${lock}`);
-      return replies.err(msg, `❌ Too many wrong codes! Alarm tripped — bank robbery locked for **${fmtDuration(lock)}**.`);
+  // Disable any keypad this player still has open before opening a new one.
+  const oldNonce = bankRobActive.get(msg.author.id);
+  if (oldNonce) {
+    const old = bankRobSessions.get(oldNonce);
+    bankRobActive.delete(msg.author.id);
+    if (old && !old.finalized) {
+      old.finalized = true;
+      bankRobSessions.delete(oldNonce);
+      try { if (old.collector) old.collector.stop('replaced'); } catch (_) { /* ignore */ }
+      try {
+        if (old.message && typeof old.message.edit === 'function') {
+          await old.message.edit({
+            embeds: [bankRobExpiredEmbed(old, 'A newer `.bankrob` opened — this keypad is no longer active.')],
+            components: bankRobKeypadRows(oldNonce, true)
+          });
+        }
+      } catch (_) { /* message may have been deleted */ }
     }
-    const remaining = maxAttempts - pending.attempts;
-    return replies.err(msg, `❌ Wrong code. Attempts left: **${remaining}**.`);
   }
-  bankRobPending.delete(msg.author.id);
 
-  eco.setCooldown(u, 'bankrob');
-  eco.save(u);
+  const session = {
+    nonce: newBankRobNonce(),
+    attackerId: msg.author.id,
+    targetId: id,
+    code: String(randInt(1000, 9999)),
+    entered: '',
+    attempts: 0,
+    maxAttempts: bankRobMaxAttempts(),
+    vaultAtPrompt: target.bank,
+    criminalAtStart: Math.max(0, Math.min(5, Number(u.criminalLevel) || 0)),
+    expiresAt: Date.now() + BANKROB_CODE_TTL,
+    finalized: false,
+    message: null,
+    collector: null
+  };
+  bankRobSessions.set(session.nonce, session);
+  bankRobActive.set(msg.author.id, session.nonce);
 
-  const chance = randInt(config.bankRobChanceMin, config.bankRobChanceMax);
-  if (Math.random() * 100 >= chance) {
-    if (!eco.hasInsurance(u)) {
-      const fine = Math.floor(u.cash * 0.1);
-      u.cash -= fine;
-      const jail = Math.max(1000, Number(config.jailMs) || 0);
-      u.jailUntil = Date.now() + jail;
-      eco.save(u);
-      db.logAdmin(msg.author.id, 'bankrob_fail', `target=${id} chance=${chance} fine=${fine} jail=${jail}`);
-      return replies.ok(msg, `🚔 Bank robbery failed (${chance}% chance)! Fined **${money(fine)}** and jailed for **${fmtDuration(jail)}**.`);
+  let sent;
+  try {
+    sent = await msg.reply({ embeds: [bankRobKeypadEmbed(session)], components: bankRobKeypadRows(session.nonce) });
+  } catch (err) {
+    bankRobSessions.delete(session.nonce);
+    if (bankRobActive.get(msg.author.id) === session.nonce) bankRobActive.delete(msg.author.id);
+    throw err;
+  }
+  session.message = sent;
+  if (!sent || typeof sent.createMessageComponentCollector !== 'function') return sent;
+
+  const nonce = session.nonce;
+  const collector = sent.createMessageComponentCollector({ time: BANKROB_CODE_TTL });
+  session.collector = collector;
+  collector.on('collect', interaction => {
+    const cid = String((interaction && interaction.customId) || '');
+    if (!cid.startsWith(`bankpin:${nonce}:`)) {
+      // Button from an older/other keypad — acknowledge so Discord doesn't
+      // show "This interaction failed".
+      if (cid.startsWith('bankpin:') && interaction && typeof interaction.deferUpdate === 'function') {
+        interaction.deferUpdate().catch(() => {});
+      }
+      return;
     }
-    db.logAdmin(msg.author.id, 'bankrob_fail', `target=${id} chance=${chance} insured`);
-    return replies.ok(msg, `🚔 Bank robbery failed (${chance}% chance), but insurance saved you from the fine!`);
-  }
-
-  const pct = randInt(config.bankRobMinPct, config.bankRobMaxPct);
-  const amt = Math.min(stealable, Math.floor(target.bank * pct / 100));
-  if (amt <= 0) return replies.err(msg, 'Nothing to steal.');
-  target.bank -= amt;
-  eco.save(target);
-  u.cash += amt;
-  u.stats.robWins = (Number(u.stats.robWins) || 0) + 1;
-  u.criminalLevel = 0;
-  eco.save(u);
-  db.addTransaction(id, 'bank_robbed', -amt, `bank robbed by ${msg.author.id}`);
-  db.addTransaction(msg.author.id, 'bankrob', amt, `bank robbed ${id}`);
-  db.logAdmin(msg.author.id, 'bankrob', `target=${id} amount=${amt} pct=${pct} chance=${chance}`);
-  return replies.ok(msg, `🏦 Bank robbery successful (${chance}% chance)! You stole **${money(amt)}** (${pct}%) from <@${id}>'s bank!`);
+    handleBankRobKeypad(interaction, session).catch(err => {
+      console.error('[bankrob] keypad error:', err && err.message ? err.message : err);
+      if (interaction && !interaction.replied && !interaction.deferred) {
+        interaction.reply({ content: '❌ Keypad error — run `.bankrob @user` again.', ephemeral: true }).catch(() => {});
+      }
+    });
+  });
+  collector.on('end', () => {
+    if (session.finalized) return;
+    session.finalized = true;
+    bankRobSessions.delete(nonce);
+    if (bankRobActive.get(session.attackerId) === nonce) bankRobActive.delete(session.attackerId);
+    if (session.message && typeof session.message.edit === 'function') {
+      session.message.edit({
+        embeds: [bankRobExpiredEmbed(session)],
+        components: bankRobKeypadRows(nonce, true)
+      }).catch(() => {});
+    }
+  });
+  return sent;
 };
 
 commands.quest = async (msg) => {
