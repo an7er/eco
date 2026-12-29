@@ -591,12 +591,12 @@
         <section id="tab-marriage">
           <div class="stats" id="mrCards"></div>
           <div class="card">
-            <div class="card-h"><h2>💍 Marry two players</h2><span class="hint">admin override — no fee and no ring item needed</span></div>
+            <div class="card-h"><h2>Marry two players</h2><span class="hint">admin override — no fee and no ring item needed</span></div>
             <div class="row">
               <div class="field" style="width:210px"><label>First Discord user ID</label><input id="mrUserA" type="text" inputmode="numeric" placeholder="e.g. 1210232918841102337"></div>
               <div class="field" style="width:210px"><label>Second Discord user ID</label><input id="mrUserB" type="text" inputmode="numeric" placeholder="e.g. 1001301983958937671"></div>
               <div class="field" style="width:220px"><label>Ring (optional)</label><select id="mrRing"><option value="">No ring</option></select></div>
-              <button class="btn gold sm" id="mrMarry" style="align-self:flex-end">💍 Marry</button>
+              <button class="btn gold sm" id="mrMarry" style="align-self:flex-end">Marry</button>
             </div>
             <div class="note">Both players must be unmarried. Use the couple table below to change a ring or force a divorce (no divorce fee). Players normally buy a ring with <code>.rings</code> (or <code>.shop rings</code>) and marry with <code>.marry @user</code>.</div>
           </div>
@@ -630,7 +630,7 @@
                 <option value="letter">Alphabet badge (letters/initials)</option>
                 <option value="image">Custom picture (URL or upload)</option>
               </select></div>
-              <div class="field" id="ringIconField"><label id="ringIconLabel">Emoji</label><input id="ringIcon" type="text" maxlength="100" placeholder="💍"></div>
+              <div class="field" id="ringIconField"><label id="ringIconLabel">Emoji</label><input id="ringIcon" type="text" maxlength="100" placeholder="<:simple_band:EMOJI_ID_HERE>"></div>
               <div class="field"><label>Accent colour (hex)</label><input id="ringColor" type="text" maxlength="7" value="#f0b232" placeholder="#f0b232"></div>
               <div class="field"><label>Short description (optional)</label><input id="ringDesc" type="text" maxlength="120" placeholder="Shown in the ring shop"></div>
             </div>
@@ -649,7 +649,7 @@
             <div class="note">Custom pictures: paste an https image URL or upload an image (resized to 128×128 PNG in your browser). Uploaded pictures are served from this panel at <code>/ring-icons/…</code> so Discord can display them. Alphabet badges show up to 4 characters (for example <code>S</code>, <code>BH</code> or <code>♛</code>).</div>
           </div>
           <div class="card">
-            <div class="card-h"><h2>💍 Rings in the shop</h2><span class="hint" id="ringsHint"></span><button class="btn grey sm" id="ringsRefresh">↻ Refresh</button></div>
+            <div class="card-h"><h2>Rings in the shop</h2><span class="hint" id="ringsHint"></span><button class="btn grey sm" id="ringsRefresh">↻ Refresh</button></div>
             <div id="ringsBox" class="muted">Loading…</div>
           </div>
         </section>
@@ -1172,7 +1172,7 @@ async function loadRob() {
 // ---------- Shared ring helpers (Ring Shop + Marriage tabs) ----------
 const RING_TYPE_LABEL = { emoji: 'Emoji', letter: 'Alphabet', image: 'Picture' };
 function ringAdminIconHtml(r) {
-  const icon = String((r && r.icon) || '💍');
+  const icon = String((r && r.icon) || '');
   const type = (r && (r.icon_type || r.iconType)) || 'emoji';
   if (type === 'image') {
     return /^https?:\/\//i.test(icon)
@@ -1395,7 +1395,7 @@ function ringSyncIconFields() {
     $('ringIcon').maxLength = 4;
   } else {
     $('ringIconLabel').textContent = 'Emoji (unicode emoji or <:name:id> custom emoji)';
-    $('ringIcon').placeholder = '💍';
+    $('ringIcon').placeholder = '<:simple_band:EMOJI_ID_HERE>';
     $('ringIcon').maxLength = 100;
   }
   ringSyncImagePreview();
@@ -1489,7 +1489,7 @@ async function saveRingForm() {
     }
   } else {
     const icon = $('ringIcon').value.trim();
-    if (!icon) return toast(iconType === 'letter' ? 'Enter 1–4 characters for the badge.' : 'Enter an emoji (e.g. 💍) for the icon.', 'err');
+    if (!icon) return toast(iconType === 'letter' ? 'Enter 1–4 characters for the badge.' : 'Enter a custom Discord emoji (e.g. <:simple_band:EMOJI_ID_HERE>).', 'err');
     if (iconType === 'letter' && Array.from(icon).length > 4) return toast('Alphabet badge can be at most 4 characters.', 'err');
     payload.icon = icon;
   }
@@ -1841,7 +1841,7 @@ function renderEditor(p) {
         <div class="ed-sec">
           <h3>📦 Owned materials</h3>
           <div class="chips">${matChips}</div>
-          <h3 style="margin-top:14px">💍 Wedding rings</h3>
+          <h3 style="margin-top:14px">Wedding rings</h3>
           <div class="chips">${ringChips}</div>
           <h3 style="margin-top:14px">🧰 Consumables</h3>
           <div class="chips">${itemChips}</div>

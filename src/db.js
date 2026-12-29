@@ -2,6 +2,7 @@ const Database = require('better-sqlite3');
 const fs = require('fs');
 const path = require('path');
 const config = require('./config');
+const ringAssets = require('./ring-assets');
 
 fs.mkdirSync(path.dirname(config.dbFile), { recursive: true });
 const db = new Database(config.dbFile);
@@ -112,7 +113,7 @@ CREATE TABLE IF NOT EXISTS rings (
   name TEXT NOT NULL,
   price INTEGER NOT NULL DEFAULT 0,
   icon_type TEXT NOT NULL DEFAULT 'emoji',
-  icon TEXT NOT NULL DEFAULT '💍',
+  icon TEXT NOT NULL DEFAULT '',
   color TEXT NOT NULL DEFAULT '#f0b232',
   description TEXT NOT NULL DEFAULT '',
   active INTEGER NOT NULL DEFAULT 1,
@@ -152,25 +153,13 @@ try {
 } catch (e) { console.error('[db] marriages migration failed:', e.message); }
 
 // ---------- Wedding rings catalog ----------
-// Rings were previously hard-coded shop items. They now live in their own
-// table so the admin panel can add/edit custom rings (emoji, letter/alphabet
-// badge, or custom picture URL / uploaded PNG) and `.shop` shows them live.
-const DEFAULT_RINGS = [
-  ['simple', 'Simple Band', 50000, 'emoji', '💍', '#f0b232', 'A classic band for your first promise.'],
-  ['silver', 'Silver Band', 100000, 'emoji', '🥈', '#c0c0c0', ''],
-  ['gold', 'Gold Band', 500000, 'emoji', '🏆', '#ffd700', ''],
-  ['diamond', 'Diamond Ring', 2000000, 'emoji', '💎', '#7dd3fc', ''],
-  ['emerald', 'Emerald Ring', 10000000, 'emoji', '🟢', '#2ecc71', ''],
-  ['ruby', 'Ruby Ring', 25000000, 'emoji', '🔴', '#e74c3c', ''],
-  ['sapphire', 'Sapphire Ring', 50000000, 'emoji', '🔵', '#3b82f6', ''],
-  ['eternal', 'Eternal Ring', 100000000, 'emoji', '♾️', '#a78bfa', 'Forever and always.']
-];
-
+// Exactly 8 rings from src/ring-assets.js — custom Discord emojis for the shop
+// embed, cropped PNGs from assets/rings/ for the marriage profile card.
 function ringRowOut(r) {
   if (!r) return null;
   return {
     id: r.id, tier: r.tier, name: r.name, price: Number(r.price) || 0,
-    icon_type: r.icon_type || 'emoji', icon: r.icon || '💍',
+    icon_type: r.icon_type || 'emoji', icon: r.icon || '',
     color: r.color || '#f0b232', description: r.description || '',
     active: r.active ? 1 : 0, sort: Number(r.sort) || 0, created_at: r.created_at || 0
   };
@@ -183,10 +172,23 @@ function seedDefaultRings() {
     const ins = db.prepare(`INSERT INTO rings (tier, name, price, icon_type, icon, color, description, active, sort, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`);
     const now = Date.now();
-    DEFAULT_RINGS.forEach((r, i) => ins.run(r[0], r[1], r[2], r[3], r[4], r[5], r[6], i, now));
+    ringAssets.RING_DEFS.forEach((r, i) =>
+      ins.run(r.tier, r.name, r.price, 'emoji', r.emoji, r.color, r.description, i, now));
   } catch (e) { console.error('[db] ring seed failed:', e.message); }
 }
+
+// One-time migration for databases seeded with the old default Unicode ring
+// emojis: replace those with the custom emoji placeholders (unless an admin
+// already pasted a real custom emoji `<:name:id>` for that tier).
+function syncDefaultRingIcons() {
+  try {
+    const upd = db.prepare(`UPDATE rings SET icon = ?, icon_type = 'emoji'
+      WHERE tier = ? AND (icon_type != 'emoji' OR icon NOT LIKE '<:%')`);
+    for (const r of ringAssets.RING_DEFS) upd.run(r.emoji, r.tier);
+  } catch (e) { console.error('[db] ring icon sync failed:', e.message); }
+}
 seedDefaultRings();
+syncDefaultRingIcons();
 
 function getRings(includeInactive = false) {
   const sql = includeInactive
@@ -229,7 +231,7 @@ function createRing(d) {
   const res = db.prepare(`INSERT INTO rings (tier, name, price, icon_type, icon, color, description, active, sort, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     tier, name, Math.floor(Number(d.price) || 0),
-    d.icon_type || 'emoji', d.icon || '💍', d.color || '#f0b232',
+    d.icon_type || 'emoji', d.icon || '', d.color || '#f0b232',
     d.description || '', d.active ? 1 : 0, nextSort, now
   );
   return getRingById(res.lastInsertRowid);

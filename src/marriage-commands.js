@@ -1,6 +1,7 @@
 const config = require('./config');
 const db = require('./db');
 const eco = require('./economy');
+const ringAssets = require('./ring-assets');
 const {
   money, mentionedId
 } = require('./utils');
@@ -14,18 +15,15 @@ const replies = {
   embed: (msg, embed) => msg.reply({ embeds: [embed] })
 };
 
-// Fallback metadata for the original built-in rings. New/custom rings live in
-// the `rings` table and are managed from the admin panel → Ring Shop tab.
-const FALLBACK_RINGS = {
-  'simple':   { tier: 'simple',   name: 'Simple Band',   price: 50000,    iconType: 'emoji', icon: '💍', color: '#f0b232', description: '' },
-  'silver':   { tier: 'silver',   name: 'Silver Band',   price: 100000,   iconType: 'emoji', icon: '🥈', color: '#c0c0c0', description: '' },
-  'gold':     { tier: 'gold',     name: 'Gold Band',     price: 500000,   iconType: 'emoji', icon: '🏆', color: '#ffd700', description: '' },
-  'diamond':  { tier: 'diamond',  name: 'Diamond Ring',  price: 2000000,  iconType: 'emoji', icon: '💎', color: '#7dd3fc', description: '' },
-  'emerald':  { tier: 'emerald',  name: 'Emerald Ring',  price: 10000000, iconType: 'emoji', icon: '🟢', color: '#2ecc71', description: '' },
-  'ruby':     { tier: 'ruby',     name: 'Ruby Ring',     price: 25000000, iconType: 'emoji', icon: '🔴', color: '#e74c3c', description: '' },
-  'sapphire': { tier: 'sapphire', name: 'Sapphire Ring', price: 50000000, iconType: 'emoji', icon: '🔵', color: '#3b82f6', description: '' },
-  'eternal':  { tier: 'eternal',  name: 'Eternal Ring',  price: 100000000, iconType: 'emoji', icon: '♾️', color: '#a78bfa', description: 'Forever and always.' }
-};
+// Fallback metadata for the exact 8 rings (custom Discord emoji placeholders,
+// never default Unicode ring emojis). Live definitions come from `rings` table.
+const FALLBACK_RINGS = {};
+for (const r of ringAssets.RING_DEFS) {
+  FALLBACK_RINGS[r.tier] = {
+    tier: r.tier, name: r.name, price: r.price,
+    iconType: 'emoji', icon: r.emoji, color: r.color, description: r.description
+  };
+}
 
 function hexToInt(hex, fallback = 0xf0b232) {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
@@ -37,7 +35,7 @@ function ringFromRow(row) {
   return {
     tier: row.tier, name: String(row.name || '').replace(/^Wedding Ring:\s*/i, ''),
     price: Number(row.price) || 0, iconType: row.icon_type || 'emoji',
-    icon: row.icon || '💍', color: row.color || '#f0b232',
+    icon: row.icon || '', color: row.color || '#f0b232',
     description: row.description || ''
   };
 }
@@ -65,14 +63,14 @@ function ringFromItem(item) {
       name: String(snap.name || tier).replace(/^Wedding Ring:\s*/i, ''),
       price: Number(snap.value) || 0,
       iconType: snap.iconType || 'emoji',
-      icon: snap.icon || '💍',
+      icon: snap.icon || '',
       color: snap.color || '#f0b232',
       description: ''
     };
   }
   return FALLBACK_RINGS[tier] || {
     tier, name: tier.replace(/[-_]+/g, ' '), price: 0,
-    iconType: 'emoji', icon: '💍', color: '#f0b232', description: ''
+    iconType: 'emoji', icon: '', color: '#f0b232', description: ''
   };
 }
 
@@ -88,18 +86,18 @@ function ownedRingItem(u) {
 
 function ringIconText(ring) {
   const type = ring.iconType || 'emoji';
-  if (type === 'image') return '🖼️';
+  if (type === 'image') return '';
   if (type === 'letter') return `[${ring.icon || '?'}]`;
-  return ring.icon || '💍';
+  return ring.icon || '';
 }
 
 function ringMention(ring) {
   const icon = ringIconText(ring);
   const name = ring.name;
   if ((ring.iconType || 'emoji') === 'image' && /^https?:\/\//i.test(ring.icon || '')) {
-    return `[${icon} ${name}](${ring.icon})`;
+    return `[${name}](${ring.icon})`;
   }
-  return `${icon} **${name}**`;
+  return icon ? `${icon} **${name}**` : `**${name}**`;
 }
 
 function ringImageUrl(ring) {
@@ -158,12 +156,12 @@ marriageCommands.marry = async (msg, args) => {
     const img = ringImageUrl(ring);
     if (img) {
       return replies.embed(msg, new EmbedBuilder()
-        .setTitle('💍 Married!')
+        .setTitle('Married!')
         .setColor(hexToInt(ring.color))
         .setDescription(`You married <@${id}> with ${ringMention(ring)}! Congratulations!`)
         .setThumbnail(img));
     }
-    return replies.ok(msg, `💍 You married <@${id}> with ${ringMention(ring)}! Congratulations!`);
+    return replies.ok(msg, `You married <@${id}> with ${ringMention(ring)}! Congratulations!`);
   } catch (e) {
     // Refund the cost and give the ring back if the marriage row could not be saved.
     u.cash += config.marriageCost;
@@ -211,14 +209,14 @@ marriageCommands.spouse = async (msg, args) => {
   const ring = row.ring_tier ? ringFromItem(`ring:${row.ring_tier}`) : null;
   const img = ring ? ringImageUrl(ring) : null;
   const embed = new EmbedBuilder()
-    .setTitle('💍 Your Spouse')
+    .setTitle('Your Spouse')
     .setColor(ring ? hexToInt(ring.color) : 0xf0b232)
     .addFields(
       { name: '👤 Spouse', value: `<@${spouse}>`, inline: true },
       { name: '💵 Cash', value: money(target.cash), inline: true },
       { name: '🏦 Bank', value: money(target.bank), inline: true },
       { name: '💰 Net Worth', value: money(netWorth), inline: true },
-      { name: '💍 Ring', value: ring ? ringMention(ring) : 'Unknown ring', inline: true },
+      { name: 'Ring', value: ring ? ringMention(ring) : 'Unknown ring', inline: true },
       { name: '⏳ Married', value: row.married_at ? `<t:${Math.floor(row.married_at / 1000)}:R>` : 'Since your wedding day', inline: true }
     );
   if (img) embed.setThumbnail(img);

@@ -61,7 +61,7 @@ function parseRingPayload(body, existing) {
   if (!['emoji', 'letter', 'image'].includes(iconType)) return { error: 'Icon type must be emoji, letter or image.' };
   let icon = String(body.icon ?? (existing ? existing.icon : '')).trim();
   if (iconType === 'emoji') {
-    if (!icon) icon = '💍';
+    if (!icon) return { error: 'Enter a custom Discord emoji (e.g. <:simple_band:EMOJI_ID_HERE>) for an emoji ring.' };
     if (icon.length > 100) return { error: 'Emoji is too long.' };
   } else if (iconType === 'letter') {
     const chars = Array.from(icon);

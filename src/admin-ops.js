@@ -253,7 +253,7 @@ function giveItem(userId, body = {}) {
     for (let i = 0; i < n; i++) {
       u.inventory.items.push({
         type: 'ring', tier: ring.tier, ringId: ring.id, name: ringName, value: ring.price,
-        iconType: ring.icon_type || 'emoji', icon: ring.icon || '💍', color: ring.color || '#f0b232'
+        iconType: ring.icon_type || 'emoji', icon: ring.icon || '', color: ring.color || '#f0b232'
       });
     }
     msg = `+${n} ${ringName}`;

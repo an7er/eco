@@ -12,6 +12,8 @@ const runtime = require('./runtime');
 const fair = require('./fair');
 const income = require('./income');
 const profileCard = require('./profile-card');
+const marriageCard = require('./marriage-card');
+const ringAssets = require('./ring-assets');
 const cardRender = require('./card-render');
 const itemEmojis = require('./item-emojis');
 const {
@@ -196,8 +198,15 @@ commands.balance = async (msg, args = []) => {
 };
 commands.bal = commands.balance;
 
+function getMarriageRow(userId) {
+  try {
+    return db.db.prepare('SELECT spouse_id, married_at, ring_tier FROM marriages WHERE user_id = ?').get(userId) || null;
+  } catch (_) { return null; }
+}
+
 // `.profile [@user]` — rendered card (big avatar + name on top, tiles below).
-// Use `.bal` for the classic text + fields breakdown with the banner picture.
+// Married users get the dark-fantasy Marriage Profile Card with their exact
+// cropped ring PNG from assets/rings/. Use `.bal` for the classic text breakdown.
 commands.profile = async (msg, args = []) => {
   const { mentioned, targetId, u, net, propList, propWorth, passive, passiveWorth, ov } = await profileBasics(msg, args);
 
@@ -248,6 +257,59 @@ commands.profile = async (msg, args = []) => {
     }
     weekly = days;
   } catch (e) { weekly = []; }
+
+  // Married users get the dark-fantasy marriage profile card instead.
+  const marriage = getMarriageRow(targetId);
+  if (marriage) {
+    let spouseUser = null;
+    if (msg.client && msg.client.users && msg.client.users.fetch) {
+      try { spouseUser = await msg.client.users.fetch(marriage.spouse_id); } catch (_) { /* fallback below */ }
+    }
+    const spouseName = (spouseUser && (spouseUser.displayName || spouseUser.username))
+      || `USER ${String(marriage.spouse_id).slice(-4)}`;
+    const sp = eco.get(marriage.spouse_id);
+    const mutualVault = (Number(u.cash) || 0) + (Number(u.bank) || 0) + (Number(sp.cash) || 0) + (Number(sp.bank) || 0);
+    const marriedAt = Number(marriage.married_at) || Date.now();
+    const marriageDays = Math.max(0, Math.floor((Date.now() - marriedAt) / 86400000));
+    const loveLevel = marriageCard.loveLevelFor(marriageDays, marriage.ring_tier, mutualVault);
+    const equippedRing = db.getRingByTier(marriage.ring_tier) || ringAssets.ringAsset(marriage.ring_tier);
+    const ownedTiers = [...new Set((u.inventory.items || []).map(it => {
+      if (typeof it === 'string') { const m = /^ring:(.+)$/.exec(it); return m ? m[1] : null; }
+      return it && it.type === 'ring' ? it.tier : null;
+    }).filter(Boolean))];
+    const ownedRings = [];
+    for (const r of [equippedRing, ...ownedTiers.map(t => db.getRingByTier(t) || ringAssets.ringAsset(t))]) {
+      if (r && r.tier && !ownedRings.some(x => x.tier === r.tier)) ownedRings.push(r);
+    }
+    let marriageCardPng = null;
+    try {
+      marriageCardPng = marriageCard.renderMarriageProfileCard({
+        username: (user && (user.displayName || user.username)) || 'Player',
+        title: u.title || '',
+        spouseName,
+        avatar,
+        marriedDate: new Date(marriedAt).toISOString().slice(0, 10),
+        marriageDays,
+        loveLevel,
+        mutualVaultLabel: money(mutualVault),
+        equippedRing,
+        ownedRings
+      });
+    } catch (e) {
+      console.error('marriage profile card render failed:', e.message);
+    }
+    if (marriageCardPng) {
+      const membed = new EmbedBuilder()
+        .setTitle(mentioned ? 'Marriage Profile Card' : 'Your Marriage Profile Card')
+        .setColor(0xe8bf6a)
+        .setFooter({ text: `Married to ${spouseName} · ${marriageDays} days · Love Level ${loveLevel}` })
+        .setTimestamp()
+        .setImage('attachment://marriage-profile-card.png');
+      const payload = { embeds: [membed], files: [new AttachmentBuilder(marriageCardPng, { name: 'marriage-profile-card.png' })] };
+      if (mentioned) payload.content = `<@${targetId}>`;
+      return msg.reply(payload);
+    }
+  }
 
   let card = null;
   try {
@@ -1202,7 +1264,7 @@ const SHOP_CATEGORIES = [
   { id: 'houses', emoji: '🏠', name: 'Houses', desc: 'Passive income houses', types: ['house'] },
   { id: 'farms', emoji: '🌾', name: 'Farms', desc: 'Passive income farms', types: ['farm'] },
   { id: 'properties', emoji: '🏢', name: 'Properties', desc: 'Upgradable properties (own up to 8)', types: ['property'] },
-  { id: 'rings', emoji: '💍', name: 'Wedding Rings', desc: 'Rings for .marry — standard and custom designs', types: ['ring'] }
+  { id: 'rings', emoji: '', name: 'Wedding Rings', desc: 'The 8 rings for .marry — custom Discord icons', types: ['ring'] }
 ];
 const SHOP_PAGE_SIZE = 6;
 // Every shop component id is bound to the player who opened it, e.g.
@@ -1236,25 +1298,25 @@ function shopEntries() {
 function shopCategoryItems(cat) {
   return shopEntries().filter(({ item }) => cat.types.includes(item.type));
 }
-// Visual badge for a ring in the ring-shop listing:
-// - 'emoji'  → any unicode emoji or custom Discord emoji `<:name:id>`
-// - 'letter' → alphabet / initials badge, e.g. `[S]` or `[BH]`
-// - 'image'  → custom picture URL shown as a clickable link
+// Visual badge for a ring in the ring-shop listing. The 8 default rings use
+// custom Discord emoji strings like `<:simple_band:EMOJI_ID_HERE>` — no default
+// Unicode ring emojis are ever substituted in.
 function ringIconText(d) {
   const type = (d && d.iconType) || 'emoji';
-  if (type === 'image') return '🖼️';
+  if (type === 'image') return '';
   if (type === 'letter') return `[${(d && d.icon) || '?'}]`;
-  return (d && d.icon) || '💍';
+  return (d && d.icon) || '';
 }
 function shopItemLine({ item, num }) {
   const d = item.data || {};
   if (item.type === 'ring') {
     const label = String(item.name).replace(/^Wedding Ring:\s*/, '');
-    const icon = ((d.iconType || 'emoji') === 'image' && d.icon)
-      ? `[${ringIconText(d)}](${d.icon})`
-      : ringIconText(d);
     const desc = d.description ? ` · ${String(d.description).replace(/\s+/g, ' ').slice(0, 90)}` : '';
-    return `**${num}.** ${icon} **${label}** — **${money(item.price)}**${desc}`;
+    const icon = ringIconText(d);
+    const display = ((d.iconType || 'emoji') === 'image' && d.icon)
+      ? `[${label}](${d.icon})`
+      : (icon ? `${icon} **${label}**` : `**${label}**`);
+    return `**${num}.** ${display} — **${money(item.price)}**${desc}`;
   }
   const rate = d.rate ? ` · ${money(d.rate)}/h` : '';
   const label = String(item.name).replace(/^(Business|Property|House|Farm|Pet):\s*/, '');
@@ -1268,7 +1330,7 @@ function shopSelectRow(ownerId) {
       .addOptions(SHOP_CATEGORIES.map((c, i) => ({
         label: `${i + 1}. ${c.name}`,
         value: c.id,
-        emoji: c.emoji,
+        ...(c.emoji ? { emoji: c.emoji } : {}),
         description: `${shopCategoryItems(c).length} items`
       })))
   );
@@ -1277,7 +1339,7 @@ function shopCategoriesPayload(ownerId) {
   const total = shopEntries().length;
   const lines = SHOP_CATEGORIES.map((c, i) => {
     const n = shopCategoryItems(c).length;
-    return `**${i + 1}.** ${c.emoji} **${c.name}** — ${n} item${n === 1 ? '' : 's'} · ${c.desc}`;
+    return `**${i + 1}.** ${c.emoji ? c.emoji + ' ' : ''}**${c.name}** — ${n} item${n === 1 ? '' : 's'} · ${c.desc}`;
   });
   const e = baseEmbed('🛒 Bot Store — Categories',
     lines.join('\n') + `\n\n**${total} items** in **${SHOP_CATEGORIES.length} categories**.\n` +
@@ -1294,7 +1356,7 @@ function shopCategoryPayload(cat, page = 1, ownerId) {
   const slice = all.slice((p - 1) * SHOP_PAGE_SIZE, p * SHOP_PAGE_SIZE);
   const catIdx = SHOP_CATEGORIES.findIndex(c => c.id === cat.id);
   const lines = slice.map(shopItemLine);
-  const e = baseEmbed(`${cat.emoji} ${cat.name} — Shop`,
+  const e = baseEmbed(`${cat.emoji ? cat.emoji + ' ' : ''}${cat.name} — Shop`,
     lines.join('\n') + `\n\nBuy with \`.buy <number|name>\` (e.g. \`.buy ${slice[0] ? slice[0].num : 1}\`).\n` +
     `\`.shop\` to go back to all categories.`,
     0x5865f2);
@@ -1469,7 +1531,7 @@ function purchaseItem(msg, item) {
   if (item.type === 'bail') u.jailUntil = 0;
   if (item.type === 'ring') u.inventory.items.push({
     type: 'ring', tier: d.tier, ringId: d.ringId, name: item.name, value: d.value,
-    iconType: d.iconType || 'emoji', icon: d.icon || '💍', color: d.color || '#f0b232'
+    iconType: d.iconType || 'emoji', icon: d.icon || '', color: d.color || '#f0b232'
   });
   if (income.SLOT_KEYS.includes(item.type)) u[item.type] = income.newOwned(item);
   if (item.type === 'property') income.addProperty(u, item);
