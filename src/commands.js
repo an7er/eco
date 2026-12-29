@@ -13,6 +13,7 @@ const fair = require('./fair');
 const income = require('./income');
 const profileCard = require('./profile-card');
 const marriageCard = require('./marriage-card');
+const ringShopCard = require('./ring-shop-card');
 const ringAssets = require('./ring-assets');
 const cardRender = require('./card-render');
 const itemEmojis = require('./item-emojis');
@@ -1264,10 +1265,10 @@ const SHOP_CATEGORIES = [
   { id: 'houses', emoji: '🏠', name: 'Houses', desc: 'Passive income houses', types: ['house'] },
   { id: 'farms', emoji: '🌾', name: 'Farms', desc: 'Passive income farms', types: ['farm'] },
   { id: 'properties', emoji: '🏢', name: 'Properties', desc: 'Upgradable properties (own up to 8)', types: ['property'] },
-  { id: 'rings', emoji: '', name: 'Wedding Rings', desc: 'All 24 rings from the sheet — 8 per page', types: ['ring'] }
+  { id: 'rings', emoji: '', name: 'Wedding Rings', desc: 'All 24 rings on one page — with ring pictures', types: ['ring'] }
 ];
 const SHOP_PAGE_SIZE = 6;
-const RING_PAGE_SIZE = 8;
+const RING_PAGE_SIZE = 50; // all rings on one page
 // Every shop component id is bound to the player who opened it, e.g.
 // `shop_category:<userId>`, `shop_page:<userId>:<cat>:<page>`,
 // `shop_back:<userId>`. Other players clicking someone else's shop get a
@@ -1354,32 +1355,17 @@ function shopCategoriesPayload(ownerId) {
   e.setFooter({ text: `Page 1/1 · ${SHOP_CATEGORIES.length} categories · ${total} items` });
   return { embeds: [e], components: [shopSelectRow(ownerId)] };
 }
-// The ring shop uses one compact embed per ring: a small cropped ring PNG as
-// the author icon at the start of the line, followed by the number, name and
-// price. No big rendered card, and no raw `<:name:EMOJI_ID_HERE>` text.
-function ringItemEmbeds(slice, p, pages, total, catIdx) {
-  const out = slice.map(({ item, num }) => {
-    const d = item.data || {};
-    const def = ringAssets.ringAsset(d.tier);
-    const color = /^#[0-9a-f]{6}$/i.test(String(d.color || '')) ? d.color : (def && def.color) || '#e8bf6a';
-    const name = String(item.name).replace(/^Wedding Ring:\s*/, '');
-    const iconUrl = ringAssets.ringPublicUrl(d.tier)
-      || ((d.iconType || 'emoji') === 'image' && /^https?:\/\//i.test(String(d.icon || '')) ? d.icon : null);
-    const e = new EmbedBuilder()
-      .setColor(parseInt(color.slice(1), 16))
-      .setAuthor({ name: `#${num}  ${name} — ${money(item.price)}`, ...(iconUrl ? { iconURL: iconUrl } : {}) });
-    const desc = String(d.description || (def && def.description) || '').replace(/\s+/g, ' ').trim();
-    if (desc) e.setDescription(desc);
-    return e;
-  });
-  const firstNum = slice[0] ? slice[0].num : 51;
-  const info = baseEmbed('Wedding Rings — Shop',
-    `Buy with \`.buy <number|name>\` (e.g. \`.buy ${firstNum}\`).\n` +
-    `\`.shop\` to go back to all categories.`,
-    0x5865f2);
-  info.setFooter({ text: `Page ${p}/${pages} · Category ${catIdx + 1}/${SHOP_CATEGORIES.length} · ${total} rings` });
-  out.push(info);
-  return out;
+// One-page ring shop sheet cached by its contents so clicking Rings never
+// blocks Discord's 3-second interaction deadline.
+const ringCardCache = new Map();
+function getRingShopCard(slice) {
+  const sig = JSON.stringify(slice.map(x => [x.num, x.item.name, x.item.price,
+    x.item.data && x.item.data.tier, x.item.data && x.item.data.description]));
+  if (ringCardCache.has(sig)) return ringCardCache.get(sig);
+  const png = ringShopCard.renderRingShopCard(slice);
+  if (ringCardCache.size >= 12) ringCardCache.delete(ringCardCache.keys().next().value);
+  ringCardCache.set(sig, png);
+  return png;
 }
 
 function shopCategoryPayload(cat, page = 1, ownerId) {
@@ -1395,7 +1381,12 @@ function shopCategoryPayload(cat, page = 1, ownerId) {
     `\`.shop\` to go back to all categories.`,
     0x5865f2);
   e.setFooter({ text: `Page ${p}/${pages} · Category ${catIdx + 1}/${SHOP_CATEGORIES.length} · ${all.length} items` });
-  const embeds = cat.id === 'rings' ? ringItemEmbeds(slice, p, pages, all.length, catIdx) : [e];
+  let files;
+  if (cat.id === 'rings') {
+    // All rings on one page, with a bigger cropped PNG at the start of each line.
+    e.setImage('attachment://rings-shop.png');
+    files = [new AttachmentBuilder(getRingShopCard(slice), { name: 'rings-shop.png' })];
+  }
   const nav = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`shop_page:${ownerId}:${cat.id}:${p - 1}`)
@@ -1412,7 +1403,7 @@ function shopCategoryPayload(cat, page = 1, ownerId) {
       .setLabel('🗂️ Categories')
       .setStyle(ButtonStyle.Primary)
   );
-  return { embeds, components: [nav, shopSelectRow(ownerId)] };
+  return { embeds: [e], components: [nav, shopSelectRow(ownerId)], ...(files ? { files } : {}) };
 }
 function findShopCategory(raw) {
   const q = String(raw || '').trim().toLowerCase();
