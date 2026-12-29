@@ -1,5 +1,7 @@
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
 const { EmbedBuilder } = require('discord.js');
 const config = require('./config');
 const db = require('./db');
@@ -16,6 +18,64 @@ const cardStore = require('./card-store');
 // are split across a few messages instead of failing.
 const MENTIONS_PER_MESSAGE = 60;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ---------- Custom ring icon uploads ----------
+// Uploaded ring pictures are stored as small PNGs next to the SQLite DB and
+// served publicly at /ring-icons/<token>.png so Discord embeds can load them.
+const RING_ICON_MAX_BYTES = 512 * 1024;
+function ringIconsDir() {
+  const dbFile = path.resolve(config.dbFile || process.env.DB_FILE || './data/economy.db');
+  return path.join(path.dirname(dbFile), 'ring-icons');
+}
+function saveRingIconPng(dataUrl) {
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/=\s]+)$/.exec(String(dataUrl || ''));
+  if (!m) return { error: 'Uploaded picture must be a PNG (the panel converts it automatically).' };
+  let buf;
+  try { buf = Buffer.from(m[1].replace(/\s+/g, ''), 'base64'); }
+  catch (_) { return { error: 'Invalid image data.' }; }
+  if (!buf.length) return { error: 'Empty image.' };
+  if (buf.length > RING_ICON_MAX_BYTES) return { error: 'Image is too large (max 512 KB after resizing).' };
+  const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (buf.length < 8 || !buf.subarray(0, 8).equals(pngSig)) return { error: 'Uploaded file is not a valid PNG image.' };
+  const token = crypto.randomBytes(12).toString('hex');
+  try {
+    fs.mkdirSync(ringIconsDir(), { recursive: true });
+    fs.writeFileSync(path.join(ringIconsDir(), token + '.png'), buf);
+  } catch (err) {
+    return { error: 'Could not save the picture on the server.' };
+  }
+  return { token };
+}
+function panelBaseUrl(req) {
+  const raw = process.env.RING_PUBLIC_URL || process.env.CARD_PUBLIC_URL || process.env.PANEL_PUBLIC_URL || '';
+  if (raw) return String(raw).trim().replace(/\/+$/, '').replace(/^(?!https?:\/\/)/i, 'https://');
+  return `${req.protocol || 'http'}://${req.get('host') || 'localhost'}`;
+}
+function parseRingPayload(body, existing) {
+  const name = String(body.name ?? (existing ? existing.name : '')).replace(/^Wedding Ring:\s*/i, '').trim();
+  if (!name) return { error: 'Ring name is required.' };
+  if (name.length > 50) return { error: 'Ring name must be 50 characters or less.' };
+  const price = Math.floor(Number(body.price ?? (existing ? existing.price : 0)));
+  if (!Number.isFinite(price) || price < 0 || price > 1e15) return { error: 'Price must be 0 or a positive whole number.' };
+  const iconType = String(body.iconType ?? (existing ? existing.icon_type : 'emoji')).toLowerCase();
+  if (!['emoji', 'letter', 'image'].includes(iconType)) return { error: 'Icon type must be emoji, letter or image.' };
+  let icon = String(body.icon ?? (existing ? existing.icon : '')).trim();
+  if (iconType === 'emoji') {
+    if (!icon) icon = '💍';
+    if (icon.length > 100) return { error: 'Emoji is too long.' };
+  } else if (iconType === 'letter') {
+    const chars = Array.from(icon);
+    if (chars.length < 1 || chars.length > 4) return { error: 'Alphabet badge must be 1 to 4 characters (e.g. S, BH or ♛).' };
+    if (/[\r\n\u0000-\u001f]/.test(icon)) return { error: 'Invalid characters in the badge.' };
+  } else if (icon && !/^https?:\/\/[^\s]+$/i.test(icon)) {
+    return { error: 'Picture must be a full http(s) image URL, or upload a PNG.' };
+  }
+  const cm = /^#?([0-9a-f]{6})$/i.exec(String(body.color ?? (existing ? existing.color : '#f0b232')).trim());
+  const color = cm ? '#' + cm[1].toLowerCase() : '#f0b232';
+  const description = String(body.description ?? (existing ? existing.description : '')).replace(/\s+/g, ' ').trim().slice(0, 120);
+  const active = body.active !== undefined ? !!body.active : (existing ? !!existing.active : true);
+  return { name, price, icon_type: iconType, icon, color, description, active };
+}
 
 function requireAuth(req, res, next) {
   if (!config.panelPassword) return res.status(500).json({ error: 'PANEL_PASSWORD is not set' });
@@ -66,6 +126,19 @@ function startPanel(client) {
     res.set('Cache-Control', 'public, max-age=31536000, immutable');
     res.set('X-Content-Type-Options', 'nosniff');
     return res.status(200).end(buf);
+  });
+
+  // Public custom ring pictures (uploaded from the Ring Shop tab). Random
+  // 96-bit filenames are unguessable; only valid PNG files are served.
+  app.get('/ring-icons/:file', (req, res) => {
+    const m = /^([a-f0-9]{24})\.png$/.exec(String(req.params.file || ''));
+    if (!m) return res.status(404).type('text/plain').send('Not found');
+    const file = path.join(ringIconsDir(), m[1] + '.png');
+    if (!fs.existsSync(file)) return res.status(404).type('text/plain').send('Not found');
+    res.set('Content-Type', 'image/png');
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.set('X-Content-Type-Options', 'nosniff');
+    return res.sendFile(file);
   });
 
   app.get('/admin', (req, res) => {
@@ -563,6 +636,246 @@ function startPanel(client) {
     }
   });
 
+  // ---------- Ring Shop ----------
+  admin.get('/rings', (req, res) => {
+    try {
+      const counts = {};
+      for (const id of db.allUsers()) {
+        const u = eco.get(id);
+        for (const it of ((u.inventory && u.inventory.items) || [])) {
+          let tier = null;
+          if (it && typeof it === 'object' && it.type === 'ring') tier = it.tier;
+          else if (typeof it === 'string' && it.startsWith('ring:')) tier = it.slice(5);
+          if (tier) counts[tier] = (counts[tier] || 0) + 1;
+        }
+      }
+      const rings = db.getRings(true).map(r => ({ ...r, owned: counts[r.tier] || 0 }));
+      res.json({ rings });
+    } catch (err) {
+      console.error('[panel] rings failed:', err && err.message ? err.message : err);
+      res.status(500).json({ error: 'Could not load rings.' });
+    }
+  });
+
+  admin.post('/rings', (req, res) => {
+    try {
+      const body = req.body || {};
+      const action = String(body.action || (body.id ? 'update' : 'create'));
+      if (action === 'delete') {
+        const cur = db.getRingById(Number(body.id));
+        if (!cur) return res.status(404).json({ error: 'Ring not found.' });
+        db.deleteRing(cur.id);
+        db.logAdmin('panel', 'ring_delete', `${cur.name} [${cur.tier}]`);
+        return res.json({ ok: true, deleted: cur.id });
+      }
+      if (action === 'toggle') {
+        const cur = db.getRingById(Number(body.id));
+        if (!cur) return res.status(404).json({ error: 'Ring not found.' });
+        const ring = db.updateRing(cur.id, { active: !cur.active });
+        db.logAdmin('panel', 'ring_toggle', `${ring.name} active=${ring.active ? 1 : 0}`);
+        return res.json({ ok: true, ring });
+      }
+      if (body.imageData && !body.iconType) body.iconType = 'image';
+      const existing = body.id ? db.getRingById(Number(body.id)) : null;
+      if (body.id && !existing) return res.status(404).json({ error: 'Ring not found.' });
+      const parsed = parseRingPayload(body, existing);
+      if (parsed.error) return res.status(400).json({ error: parsed.error });
+      if (body.imageData) {
+        const saved = saveRingIconPng(body.imageData);
+        if (saved.error) return res.status(400).json({ error: saved.error });
+        parsed.icon_type = 'image';
+        parsed.icon = `${panelBaseUrl(req)}/ring-icons/${saved.token}.png`;
+      }
+      if (parsed.icon_type === 'image' && !parsed.icon) {
+        return res.status(400).json({ error: 'Add a picture URL or upload a PNG for an image ring.' });
+      }
+      const ring = existing ? db.updateRing(existing.id, parsed) : db.createRing(parsed);
+      db.logAdmin('panel', existing ? 'ring_update' : 'ring_create',
+        `${ring.name} [${ring.tier}] price=${ring.price} icon=${ring.icon_type}:${ring.icon}`);
+      return res.json({ ok: true, ring });
+    } catch (err) {
+      console.error('[panel] ring save failed:', err && err.message ? err.message : err);
+      res.status(500).json({ error: 'Ring save failed.' });
+    }
+  });
+
+  // ---------- Clan Wars ----------
+  admin.get('/clan-wars', async (req, res) => {
+    try {
+      const clans = db.db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM clan_members cm WHERE cm.clan_id = c.id) AS members
+        FROM clans c ORDER BY c.name COLLATE NOCASE`).all();
+      const ownerNames = await resolveNames(clans.map(c => String(c.owner_id)));
+      for (const c of clans) c.owner_name = ownerNames.get(String(c.owner_id)) || null;
+      const wars = db.db.prepare(`SELECT w.*, a.name AS a_name, a.tag AS a_tag, b.name AS b_name, b.tag AS b_tag,
+          wc.name AS winner_name, wc.tag AS winner_tag
+        FROM clan_wars w
+        JOIN clans a ON a.id = w.clan_a_id
+        JOIN clans b ON b.id = w.clan_b_id
+        LEFT JOIN clans wc ON wc.id = w.winner_clan_id
+        ORDER BY CASE w.status WHEN 'active' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, w.id DESC`).all();
+      const counts = { total: wars.length, active: 0, pending: 0, finished: 0, cancelled: 0 };
+      for (const w of wars) counts[w.status] = (counts[w.status] || 0) + 1;
+      res.json({ wars, clans, counts });
+    } catch (err) {
+      console.error('[panel] clan-wars failed:', err && err.message ? err.message : err);
+      res.status(500).json({ error: 'Could not load clan wars.' });
+    }
+  });
+
+  admin.post('/clan-wars', (req, res) => {
+    try {
+      const body = req.body || {};
+      const action = String(body.action || '');
+      const getWar = id => db.db.prepare('SELECT * FROM clan_wars WHERE id = ?').get(Number(id));
+      if (action === 'declare') {
+        const a = Number(body.clanAId), b = Number(body.clanBId);
+        if (!a || !b || a === b) return res.status(400).json({ error: 'Pick two different clans.' });
+        const ca = db.db.prepare('SELECT * FROM clans WHERE id = ?').get(a);
+        const cb = db.db.prepare('SELECT * FROM clans WHERE id = ?').get(b);
+        if (!ca || !cb) return res.status(404).json({ error: 'Clan not found.' });
+        const existing = db.db.prepare(`SELECT * FROM clan_wars
+          WHERE status IN ('pending','active') AND ((clan_a_id = ? AND clan_b_id = ?) OR (clan_a_id = ? AND clan_b_id = ?))`)
+          .get(a, b, b, a);
+        if (existing) return res.status(400).json({ error: `These clans already have a ${existing.status} war.` });
+        const status = body.status === 'pending' ? 'pending' : 'active';
+        const info = db.db.prepare(`INSERT INTO clan_wars (clan_a_id, clan_b_id, status, started_at) VALUES (?, ?, ?, ?)`)
+          .run(a, b, status, Date.now());
+        db.logAdmin('panel', 'clan_war_declare', `${ca.tag} vs ${cb.tag} status=${status}`);
+        return res.json({ ok: true, war: getWar(info.lastInsertRowid) });
+      }
+      if (action === 'finish') {
+        const war = getWar(body.id);
+        if (!war) return res.status(404).json({ error: 'War not found.' });
+        if (!['pending', 'active'].includes(war.status)) return res.status(400).json({ error: 'That war is already over.' });
+        const rawWinner = body.winnerClanId;
+        const winner = rawWinner === '' || rawWinner === null || rawWinner === undefined ? null : Number(rawWinner);
+        if (winner !== null && winner !== war.clan_a_id && winner !== war.clan_b_id) {
+          return res.status(400).json({ error: 'Winner must be one of the two clans, or leave it empty for a draw.' });
+        }
+        const loot = Math.max(0, Math.floor(Number(body.loot) || 0));
+        db.db.prepare(`UPDATE clan_wars SET status = 'finished', ended_at = ?, winner_clan_id = ?, loot = ? WHERE id = ?`)
+          .run(Date.now(), winner, loot, war.id);
+        db.logAdmin('panel', 'clan_war_finish', `war=${war.id} winner=${winner ?? 'draw'} loot=${loot}`);
+        return res.json({ ok: true, war: getWar(war.id) });
+      }
+      if (action === 'cancel') {
+        const war = getWar(body.id);
+        if (!war) return res.status(404).json({ error: 'War not found.' });
+        if (!['pending', 'active'].includes(war.status)) return res.status(400).json({ error: 'That war is already over.' });
+        db.db.prepare(`UPDATE clan_wars SET status = 'cancelled', ended_at = ? WHERE id = ?`).run(Date.now(), war.id);
+        db.logAdmin('panel', 'clan_war_cancel', `war=${war.id}`);
+        return res.json({ ok: true });
+      }
+      if (action === 'delete') {
+        const war = getWar(body.id);
+        if (!war) return res.status(404).json({ error: 'War not found.' });
+        db.db.prepare('DELETE FROM clan_wars WHERE id = ?').run(war.id);
+        db.logAdmin('panel', 'clan_war_delete', `war=${war.id} ${war.clan_a_id} vs ${war.clan_b_id} status=${war.status}`);
+        return res.json({ ok: true });
+      }
+      return res.status(400).json({ error: 'Unknown war action.' });
+    } catch (err) {
+      console.error('[panel] clan-wars save failed:', err && err.message ? err.message : err);
+      res.status(500).json({ error: 'Clan war action failed.' });
+    }
+  });
+
+  // ---------- Marriages ----------
+  admin.get('/marriages', async (req, res) => {
+    try {
+      const rows = db.db.prepare('SELECT * FROM marriages ORDER BY married_at ASC').all();
+      const byPair = new Map();
+      for (const r of rows) {
+        const pair = [String(r.user_id), String(r.spouse_id)].sort();
+        const key = pair.join(':');
+        const cur = byPair.get(key);
+        if (!cur) byPair.set(key, { user_id: pair[0], spouse_id: pair[1], married_at: Number(r.married_at) || 0, ring_tier: r.ring_tier || '' });
+        else if (!cur.ring_tier && r.ring_tier) cur.ring_tier = r.ring_tier;
+      }
+      const couplesRaw = [...byPair.values()];
+      const ids = [...new Set(couplesRaw.flatMap(c => [c.user_id, c.spouse_id]))];
+      const names = await resolveNames(ids);
+      const ringMap = new Map(db.getRings(true).map(r => [r.tier, r]));
+      const couples = couplesRaw.map(c => {
+        const r = ringMap.get(c.ring_tier);
+        return {
+          ...c,
+          user_name: names.get(c.user_id) || null,
+          spouse_name: names.get(c.spouse_id) || null,
+          ring: r ? { tier: r.tier, name: r.name, icon_type: r.icon_type, icon: r.icon, color: r.color } : null
+        };
+      }).sort((a, b) => b.married_at - a.married_at);
+      const ringCounts = {};
+      for (const c of couplesRaw) { const k = c.ring_tier || '(none)'; ringCounts[k] = (ringCounts[k] || 0) + 1; }
+      const recent = db.db.prepare(`SELECT * FROM admin_log WHERE action IN ('marry','divorce','marriage_force','marriage_force_divorce','marriage_set_ring')
+        ORDER BY id DESC LIMIT 50`).all();
+      res.json({
+        couples, rings: db.getRings(true), ringCounts, recent,
+        stats: { couples: couples.length, people: ids.length, activeRings: db.getRings(false).length }
+      });
+    } catch (err) {
+      console.error('[panel] marriages failed:', err && err.message ? err.message : err);
+      res.status(500).json({ error: 'Could not load marriages.' });
+    }
+  });
+
+  admin.post('/marriages', (req, res) => {
+    try {
+      const body = req.body || {};
+      const action = String(body.action || '');
+      const userId = String(body.userId || '').trim();
+      const spouseId = String(body.spouseId || '').trim();
+      if (!/^\d{5,25}$/.test(userId)) return res.status(400).json({ error: 'Invalid first Discord user ID.' });
+      if (action === 'divorce') {
+        let other = spouseId;
+        if (!other) {
+          const row = db.db.prepare('SELECT spouse_id FROM marriages WHERE user_id = ?').get(userId);
+          other = row ? String(row.spouse_id) : '';
+        }
+        if (!other) return res.status(404).json({ error: 'That player is not married.' });
+        db.db.prepare('DELETE FROM marriages WHERE (user_id = ? AND spouse_id = ?) OR (user_id = ? AND spouse_id = ?)')
+          .run(userId, other, other, userId);
+        db.logAdmin('panel', 'marriage_force_divorce', `${userId} + ${other}`);
+        return res.json({ ok: true });
+      }
+      if (!/^\d{5,25}$/.test(spouseId)) return res.status(400).json({ error: 'Invalid second Discord user ID.' });
+      if (userId === spouseId) return res.status(400).json({ error: 'Pick two different players.' });
+      const ringTier = String(body.ringTier || '').trim().slice(0, 60);
+      if (ringTier && !db.getRingByTier(ringTier)) return res.status(400).json({ error: 'Ring not found.' });
+      if (action === 'marry') {
+        const curA = db.db.prepare('SELECT spouse_id FROM marriages WHERE user_id = ?').get(userId);
+        if (curA && String(curA.spouse_id) !== spouseId) {
+          return res.status(400).json({ error: `<@${userId}> is already married to ${curA.spouse_id}. Divorce them first.` });
+        }
+        const curB = db.db.prepare('SELECT spouse_id FROM marriages WHERE user_id = ?').get(spouseId);
+        if (curB && String(curB.spouse_id) !== userId) {
+          return res.status(400).json({ error: `<@${spouseId}> is already married to ${curB.spouse_id}. Divorce them first.` });
+        }
+        const prev = db.db.prepare('SELECT married_at FROM marriages WHERE user_id = ? AND spouse_id = ?').get(userId, spouseId);
+        const at = prev ? prev.married_at : Date.now();
+        const tx = db.db.transaction(() => {
+          db.db.prepare(`INSERT OR REPLACE INTO marriages (user_id, spouse_id, married_at, ring_tier) VALUES (?, ?, ?, ?)`).run(userId, spouseId, at, ringTier);
+          db.db.prepare(`INSERT OR REPLACE INTO marriages (user_id, spouse_id, married_at, ring_tier) VALUES (?, ?, ?, ?)`).run(spouseId, userId, at, ringTier);
+        });
+        tx();
+        db.logAdmin('panel', 'marriage_force', `${userId} + ${spouseId} ring=${ringTier || 'none'}`);
+        return res.json({ ok: true });
+      }
+      if (action === 'setring') {
+        const info = db.db.prepare(`UPDATE marriages SET ring_tier = ?
+          WHERE (user_id = ? AND spouse_id = ?) OR (user_id = ? AND spouse_id = ?)`)
+          .run(ringTier, userId, spouseId, spouseId, userId);
+        if (!info.changes) return res.status(404).json({ error: 'Marriage not found.' });
+        db.logAdmin('panel', 'marriage_set_ring', `${userId} + ${spouseId} ring=${ringTier || 'none'}`);
+        return res.json({ ok: true });
+      }
+      return res.status(400).json({ error: 'Unknown marriage action.' });
+    } catch (err) {
+      console.error('[panel] marriages save failed:', err && err.message ? err.message : err);
+      res.status(500).json({ error: 'Marriage action failed.' });
+    }
+  });
+
   admin.post('/economy', (req, res) => {
     const body = req.body || {};
     if (body.action === 'shop') {
@@ -571,6 +884,14 @@ function startPanel(client) {
       if (!name || price <= 0) return res.status(400).json({ error: 'Missing item or invalid price.' });
       const item = db.getShop().find(i => i.name === name);
       if (!item) return res.status(404).json({ error: 'Shop item not found.' });
+      if (item.type === 'ring') {
+        // Ring prices live in the `rings` table (seedShop would overwrite shop_items).
+        const ring = item.data && item.data.ringId ? db.getRingById(item.data.ringId) : (item.data && item.data.tier ? db.getRingByTier(item.data.tier) : null);
+        if (!ring) return res.status(404).json({ error: 'Ring not found.' });
+        db.updateRing(ring.id, { price });
+        db.logAdmin('panel', 'shop_price', `${name}=${price}`);
+        return res.json({ ok: true });
+      }
       db.setShopItem(item.name, price, item.type, item.data);
       db.logAdmin('panel', 'shop_price', `${name}=${price}`);
       return res.json({ ok: true });

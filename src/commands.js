@@ -119,7 +119,7 @@ commands.help = async (msg) => {
     `**Gamble:** \`.coinflip amt\` \`.gamble amt|all\` (100$+) \`.dice amt\` \`.slots amt\` \`.roulette red|black|num amt\` \`.pray gamble|dice|slots|coinflip\` (+15% win chance 15 min) \`.duel @user amt\` \`.lottery buy\`\n` +
     `**Bank:** \`.dep\`/\`.deposit\` amt|all, \`.wit\`/\`.withdraw\` amt|all, \`.treasury\`\n` +
     `**Info:** \`.bank\` \`.event\` \`.econ\` \`.econ prices\` (view only — all admin actions are panel-only at \`/admin\`)\n` +
-    `**Shop:** \`.shop [category|#]\` (category pages: loot, axes, rods, books, protection, businesses, pets, houses, farms, properties) \`.buy name|#\` \`.buyproperty name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
+    `**Shop:** \`.shop [category|#]\` (category pages: loot, axes, rods, books, protection, businesses, pets, houses, farms, properties, rings) \`.rings\` \`.buy name|#\` \`.buyproperty name|#\` \`.craft diamond|netherite\` \`.sell mat amt\` \`.sellall\` \`.inventory\` \`.buyrole @role\`\n` +
     `**Gear:** \`.equip axe|rod name|#\` \`.repair name|#\` \`.durability axe|rod name|#\` \`.combine # #\` \`.upgrade axe|rod name|#\` \`.enchant kind item book\` \`.open\` \`.inv\`\n` +
     `**Passive:** \`.income\` \`.collect\` \`.properties\` \`.sellproperty name|#\` \`.sellpassive all\` \`.upgrade business|pet|house|farm\` \`.upgrade property name|#\` \`.title text\` \`.nickname text\` \`.gift @user amt\` \`.give @user money|material|item amt\`\n` +
     `**Grow House:** \`.grow\` \`.hood\` (basement + 🔄 Refresh button) \`.hideout\` \`.products\` \`.plant name [n]\` \`.plots\` \`.harvest\` \`.stock\` \`.sellstock name|all [qty]\` \`.orders\` \`.serve #\` \`.cosmetics\` \`.buycosmetic id|#\` \`.equipcos id|#\` \`.design\` \`.routes\` \`.dispatch name|#\` \`.deliveries\` \`.crew\` \`.recruit\` \`.train #\` \`.fronts\` \`.buyfront name|#\` \`.upgradefront name|#\` \`.collectfronts\` \`.heat\` \`.notices\` \`.coop\` \`.glb\` \`.slb\` \`.pass\` \`.guide [1-8]\` (full guide)\n` +
@@ -1201,7 +1201,8 @@ const SHOP_CATEGORIES = [
   { id: 'pets', emoji: '🐾', name: 'Pets', desc: 'Passive income pets', types: ['pet'] },
   { id: 'houses', emoji: '🏠', name: 'Houses', desc: 'Passive income houses', types: ['house'] },
   { id: 'farms', emoji: '🌾', name: 'Farms', desc: 'Passive income farms', types: ['farm'] },
-  { id: 'properties', emoji: '🏢', name: 'Properties', desc: 'Upgradable properties (own up to 8)', types: ['property'] }
+  { id: 'properties', emoji: '🏢', name: 'Properties', desc: 'Upgradable properties (own up to 8)', types: ['property'] },
+  { id: 'rings', emoji: '💍', name: 'Wedding Rings', desc: 'Rings for .marry — standard and custom designs', types: ['ring'] }
 ];
 const SHOP_PAGE_SIZE = 6;
 // Every shop component id is bound to the player who opened it, e.g.
@@ -1235,8 +1236,27 @@ function shopEntries() {
 function shopCategoryItems(cat) {
   return shopEntries().filter(({ item }) => cat.types.includes(item.type));
 }
+// Visual badge for a ring in the ring-shop listing:
+// - 'emoji'  → any unicode emoji or custom Discord emoji `<:name:id>`
+// - 'letter' → alphabet / initials badge, e.g. `[S]` or `[BH]`
+// - 'image'  → custom picture URL shown as a clickable link
+function ringIconText(d) {
+  const type = (d && d.iconType) || 'emoji';
+  if (type === 'image') return '🖼️';
+  if (type === 'letter') return `[${(d && d.icon) || '?'}]`;
+  return (d && d.icon) || '💍';
+}
 function shopItemLine({ item, num }) {
-  const rate = item.data && item.data.rate ? ` · ${money(item.data.rate)}/h` : '';
+  const d = item.data || {};
+  if (item.type === 'ring') {
+    const label = String(item.name).replace(/^Wedding Ring:\s*/, '');
+    const icon = ((d.iconType || 'emoji') === 'image' && d.icon)
+      ? `[${ringIconText(d)}](${d.icon})`
+      : ringIconText(d);
+    const desc = d.description ? ` · ${String(d.description).replace(/\s+/g, ' ').slice(0, 90)}` : '';
+    return `**${num}.** ${icon} **${label}** — **${money(item.price)}**${desc}`;
+  }
+  const rate = d.rate ? ` · ${money(d.rate)}/h` : '';
   const label = String(item.name).replace(/^(Business|Property|House|Farm|Pet):\s*/, '');
   return `**${num}.** ${label} — **${money(item.price)}**${rate}`;
 }
@@ -1279,6 +1299,11 @@ function shopCategoryPayload(cat, page = 1, ownerId) {
     `\`.shop\` to go back to all categories.`,
     0x5865f2);
   e.setFooter({ text: `Page ${p}/${pages} · Category ${catIdx + 1}/${SHOP_CATEGORIES.length} · ${all.length} items` });
+  if (cat.id === 'rings') {
+    // Preview the first custom picture ring (if any) as the embed thumbnail.
+    const pic = all.map(x => x.item.data || {}).find(d => (d.iconType || 'emoji') === 'image' && /^https?:\/\//i.test(String(d.icon || '')));
+    if (pic) e.setThumbnail(pic.icon);
+  }
   const nav = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`shop_page:${ownerId}:${cat.id}:${p - 1}`)
@@ -1327,6 +1352,14 @@ commands.shop = async (msg, args = []) => {
     return replies.err(msg, `Unknown category. Type \`.shop\` to see the category list (or \`.shop <name|#>\`).`);
   }
   return msg.reply(shopCategoryPayload(cat, page, ownerId));
+};
+
+// `.rings` — quick shortcut to the wedding ring shop page.
+commands.rings = async (msg, args = []) => {
+  const cat = SHOP_CATEGORIES.find(c => c.id === 'rings');
+  if (!cat) return replies.err(msg, 'The ring shop is unavailable right now.');
+  const page = Math.max(1, parseInt(args[0], 10) || 1);
+  return msg.reply(shopCategoryPayload(cat, page, msg.author.id));
 };
 
 // Component handlers (wired in index.js InteractionCreate).
@@ -1382,6 +1415,22 @@ function findShopItem(raw) {
     || (name.length >= 3 ? items.find(i => i.name.toLowerCase().includes(name)) : null);
 }
 
+// Human-friendly duration for protection timers, e.g. "6 days" or "12 hours".
+function fmtProtectTime(ms) {
+  const mins = Math.max(0, Math.round(ms / 60000));
+  if (mins >= 1440) {
+    const d = mins / 1440;
+    const label = Number.isInteger(d) ? String(d) : d.toFixed(1);
+    return `${label} day${d === 1 ? '' : 's'}`;
+  }
+  if (mins >= 60) {
+    const h = mins / 60;
+    const label = Number.isInteger(h) ? String(h) : h.toFixed(1);
+    return `${label} hour${h === 1 ? '' : 's'}`;
+  }
+  return `${Math.max(1, mins)} minute${mins === 1 ? '' : 's'}`;
+}
+
 function purchaseItem(msg, item) {
   if (eco.get(msg.author.id).cash < item.price) return replies.err(msg, `Need ${money(item.price)}.`);
   if (item.type === 'property' && income.propertiesOf(eco.get(msg.author.id)).length >= income.MAX_PROPERTIES) {
@@ -1391,6 +1440,7 @@ function purchaseItem(msg, item) {
   const u = eco.get(msg.author.id);
   const d = item.data || {};
   let autoEquipped = '';
+  let extra = '';
   const addGear = (kind, gearItem) => {
     u.inventory[kind + 's'].push(gearItem);
     const current = u.inventory[kind + 's'].find(x => x.id === u.gear[kind]);
@@ -1406,14 +1456,27 @@ function purchaseItem(msg, item) {
   if (item.type === 'rod_buy') addGear('rod', gear.newRod(d.tier));
   if (item.type === 'book') u.inventory.books.push(gear.newBook(d.type));
   if (item.type === 'insurance') u.insuranceUntil = Date.now() + 60 * 60 * 1000;
-  if (item.type === 'bankprotect') u.cooldowns.bankProtectUntil = Date.now() + config.bankProtectMs;
+  if (item.type === 'bankprotect') {
+    // Buying Bank Protection while one is already active STACKS the duration:
+    // 3 days left + buying 3 more days = 6 days left. Buying after it expired
+    // starts fresh from now.
+    const now = Date.now();
+    u.cooldowns = u.cooldowns || {};
+    const base = Math.max(now, Number(u.cooldowns.bankProtectUntil) || 0);
+    u.cooldowns.bankProtectUntil = base + config.bankProtectMs;
+    extra += ` 🛡️ Bank Protection is now active for **${fmtProtectTime(u.cooldowns.bankProtectUntil - now)}** (until <t:${Math.floor(u.cooldowns.bankProtectUntil / 1000)}:R>).`;
+  }
   if (item.type === 'bail') u.jailUntil = 0;
-  if (item.type === 'ring') u.inventory.items.push({ type: 'ring', tier: d.tier, name: item.name, value: d.value });
+  if (item.type === 'ring') u.inventory.items.push({
+    type: 'ring', tier: d.tier, ringId: d.ringId, name: item.name, value: d.value,
+    iconType: d.iconType || 'emoji', icon: d.icon || '💍', color: d.color || '#f0b232'
+  });
   if (income.SLOT_KEYS.includes(item.type)) u[item.type] = income.newOwned(item);
   if (item.type === 'property') income.addProperty(u, item);
   eco.save(u);
-  const extra = income.SLOT_KEYS.includes(item.type) || item.type === 'property'
-    ? ` It pays **${money(income.normalize(u[item.type] || income.propertiesOf(u)[income.propertiesOf(u).length - 1]).rate)}/hour** with \`.collect\`.` : '';
+  if (income.SLOT_KEYS.includes(item.type) || item.type === 'property') {
+    extra += ` It pays **${money(income.normalize(u[item.type] || income.propertiesOf(u)[income.propertiesOf(u).length - 1]).rate)}/hour** with \`.collect\`.`;
+  }
   replies.ok(msg, `🛒 You bought **${item.name}** for **${money(item.price)}**!${extra}${autoEquipped}`);
 }
 

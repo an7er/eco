@@ -103,7 +103,21 @@ CREATE TABLE IF NOT EXISTS marriages (
   user_id TEXT NOT NULL,
   spouse_id TEXT NOT NULL,
   married_at INTEGER NOT NULL,
+  ring_tier TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (user_id, spouse_id)
+);
+CREATE TABLE IF NOT EXISTS rings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tier TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  price INTEGER NOT NULL DEFAULT 0,
+  icon_type TEXT NOT NULL DEFAULT 'emoji',
+  icon TEXT NOT NULL DEFAULT '💍',
+  color TEXT NOT NULL DEFAULT '#f0b232',
+  description TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1,
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS clan_wars (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -131,6 +145,120 @@ try {
   if (!userCols.includes('properties')) db.exec('ALTER TABLE users ADD COLUMN properties TEXT');
   if (!userCols.includes('criminalLevel')) db.exec('ALTER TABLE users ADD COLUMN criminalLevel INTEGER NOT NULL DEFAULT 0');
 } catch (e) { console.error('[db] properties migration failed:', e.message); }
+
+try {
+  const marriageCols = db.prepare('PRAGMA table_info(marriages)').all().map(c => c.name);
+  if (!marriageCols.includes('ring_tier')) db.exec("ALTER TABLE marriages ADD COLUMN ring_tier TEXT NOT NULL DEFAULT ''");
+} catch (e) { console.error('[db] marriages migration failed:', e.message); }
+
+// ---------- Wedding rings catalog ----------
+// Rings were previously hard-coded shop items. They now live in their own
+// table so the admin panel can add/edit custom rings (emoji, letter/alphabet
+// badge, or custom picture URL / uploaded PNG) and `.shop` shows them live.
+const DEFAULT_RINGS = [
+  ['simple', 'Simple Band', 50000, 'emoji', '💍', '#f0b232', 'A classic band for your first promise.'],
+  ['silver', 'Silver Band', 100000, 'emoji', '🥈', '#c0c0c0', ''],
+  ['gold', 'Gold Band', 500000, 'emoji', '🏆', '#ffd700', ''],
+  ['diamond', 'Diamond Ring', 2000000, 'emoji', '💎', '#7dd3fc', ''],
+  ['emerald', 'Emerald Ring', 10000000, 'emoji', '🟢', '#2ecc71', ''],
+  ['ruby', 'Ruby Ring', 25000000, 'emoji', '🔴', '#e74c3c', ''],
+  ['sapphire', 'Sapphire Ring', 50000000, 'emoji', '🔵', '#3b82f6', ''],
+  ['eternal', 'Eternal Ring', 100000000, 'emoji', '♾️', '#a78bfa', 'Forever and always.']
+];
+
+function ringRowOut(r) {
+  if (!r) return null;
+  return {
+    id: r.id, tier: r.tier, name: r.name, price: Number(r.price) || 0,
+    icon_type: r.icon_type || 'emoji', icon: r.icon || '💍',
+    color: r.color || '#f0b232', description: r.description || '',
+    active: r.active ? 1 : 0, sort: Number(r.sort) || 0, created_at: r.created_at || 0
+  };
+}
+
+function seedDefaultRings() {
+  try {
+    const count = db.prepare('SELECT COUNT(*) AS c FROM rings').get().c;
+    if (count > 0) return;
+    const ins = db.prepare(`INSERT INTO rings (tier, name, price, icon_type, icon, color, description, active, sort, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`);
+    const now = Date.now();
+    DEFAULT_RINGS.forEach((r, i) => ins.run(r[0], r[1], r[2], r[3], r[4], r[5], r[6], i, now));
+  } catch (e) { console.error('[db] ring seed failed:', e.message); }
+}
+seedDefaultRings();
+
+function getRings(includeInactive = false) {
+  const sql = includeInactive
+    ? 'SELECT * FROM rings ORDER BY sort ASC, id ASC'
+    : 'SELECT * FROM rings WHERE active = 1 ORDER BY sort ASC, id ASC';
+  return db.prepare(sql).all().map(ringRowOut);
+}
+
+function getRingById(id) {
+  const n = Number(id);
+  if (!Number.isFinite(n)) return null;
+  return ringRowOut(db.prepare('SELECT * FROM rings WHERE id = ?').get(n));
+}
+
+function getRingByTier(tier) {
+  const t = String(tier || '').trim();
+  if (!t) return null;
+  return ringRowOut(db.prepare('SELECT * FROM rings WHERE tier = ?').get(t))
+    || ringRowOut(db.prepare('SELECT * FROM rings WHERE lower(tier) = lower(?)').get(t));
+}
+
+function makeRingTier(name, excludeId = null) {
+  let base = String(name || '').replace(/^Wedding Ring:\s*/i, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36);
+  if (!base) base = 'ring';
+  let tier = base;
+  let i = 2;
+  for (;;) {
+    const row = db.prepare('SELECT id FROM rings WHERE tier = ?').get(tier);
+    if (!row || (excludeId !== null && row.id === Number(excludeId))) return tier;
+    tier = `${base}-${i++}`;
+  }
+}
+
+function createRing(d) {
+  const now = Date.now();
+  const name = String(d.name || '').replace(/^Wedding Ring:\s*/i, '').trim();
+  const tier = makeRingTier(name);
+  const nextSort = (db.prepare('SELECT COALESCE(MAX(sort), -1) AS m FROM rings').get().m || 0) + 1;
+  const res = db.prepare(`INSERT INTO rings (tier, name, price, icon_type, icon, color, description, active, sort, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    tier, name, Math.floor(Number(d.price) || 0),
+    d.icon_type || 'emoji', d.icon || '💍', d.color || '#f0b232',
+    d.description || '', d.active ? 1 : 0, nextSort, now
+  );
+  return getRingById(res.lastInsertRowid);
+}
+
+function updateRing(id, d) {
+  const cur = getRingById(id);
+  if (!cur) return null;
+  const name = d.name !== undefined ? String(d.name).replace(/^Wedding Ring:\s*/i, '').trim() : cur.name;
+  db.prepare(`UPDATE rings SET name=?, price=?, icon_type=?, icon=?, color=?, description=?, active=?, sort=? WHERE id=?`).run(
+    name,
+    d.price !== undefined ? Math.floor(Number(d.price) || 0) : cur.price,
+    d.icon_type !== undefined ? d.icon_type : cur.icon_type,
+    d.icon !== undefined ? d.icon : cur.icon,
+    d.color !== undefined ? d.color : cur.color,
+    d.description !== undefined ? String(d.description) : cur.description,
+    d.active !== undefined ? (d.active ? 1 : 0) : cur.active,
+    d.sort !== undefined ? Math.floor(Number(d.sort) || 0) : cur.sort,
+    cur.id
+  );
+  return getRingById(cur.id);
+}
+
+function deleteRing(id) {
+  const cur = getRingById(id);
+  if (!cur) return false;
+  db.prepare('DELETE FROM rings WHERE id = ?').run(cur.id);
+  return true;
+}
 
 // Full player activity log (.mine, .buy, .gamble, ...). Kept for 60 days.
 try {
@@ -284,22 +412,31 @@ const SHOP_ITEMS = [
   ['Property: Shopping Mall', 12000000, 'property', { rate: 90000 }],
   ['Property: Luxury Villa', 24000000, 'property', { rate: 200000 }],
   ['Property: Private Island', 60000000, 'property', { rate: 550000 }],
-  ['Wedding Ring: Simple Band', 50000, 'ring', { tier: 'simple', value: 50000 }],
-  ['Wedding Ring: Silver Band', 100000, 'ring', { tier: 'silver', value: 100000 }],
-  ['Wedding Ring: Gold Band', 500000, 'ring', { tier: 'gold', value: 500000 }],
-  ['Wedding Ring: Diamond Ring', 2000000, 'ring', { tier: 'diamond', value: 2000000 }],
-  ['Wedding Ring: Emerald Ring', 10000000, 'ring', { tier: 'emerald', value: 10000000 }],
-  ['Wedding Ring: Ruby Ring', 25000000, 'ring', { tier: 'ruby', value: 25000000 }],
-  ['Wedding Ring: Sapphire Ring', 50000000, 'ring', { tier: 'sapphire', value: 50000000 }],
-  ['Wedding Ring: Eternal Ring', 100000000, 'ring', { tier: 'eternal', value: 100000000 }],
   ['Bank Protection (3d)', 10000, 'bankprotect', {}]
 ];
 
 function getShop() {
   const order = new Map(SHOP_ITEMS.map((i, n) => [i[0], n]));
-  return db.prepare('SELECT * FROM shop_items').all()
+  const base = db.prepare('SELECT * FROM shop_items').all()
+    .filter(r => r.type !== 'ring') // rings now come from the `rings` table
     .map(r => ({ ...r, data: parse(r.data) }))
     .sort((a, b) => (order.get(a.name) ?? 999) - (order.get(b.name) ?? 999));
+  // Rings are exposed as shop items (type 'ring') at their old spot just
+  // before Bank Protection so existing `.buy <number>` ordering stays stable.
+  const ringItems = getRings(false).map(r => ({
+    name: `Wedding Ring: ${r.name}`,
+    price: r.price,
+    type: 'ring',
+    data: {
+      ringId: r.id, tier: r.tier, value: r.price,
+      iconType: r.icon_type, icon: r.icon, color: r.color, description: r.description
+    },
+    ring: r
+  }));
+  const bankIdx = base.findIndex(i => i.type === 'bankprotect');
+  if (bankIdx >= 0) base.splice(bankIdx, 0, ...ringItems);
+  else base.push(...ringItems);
+  return base;
 }
 
 function setShopItem(name, price, type, data) {
@@ -459,5 +596,6 @@ module.exports = {
   allUsers, getShop, setShopItem,
   getTreasury, addToTreasury, takeFromTreasury,
   getSetting, setSetting, deleteSetting,
-  logAdmin, getAdminLog, logActivity, resetUser, resetEconomy
+  logAdmin, getAdminLog, logActivity, resetUser, resetEconomy,
+  getRings, getRingById, getRingByTier, createRing, updateRing, deleteRing
 };

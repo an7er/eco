@@ -72,7 +72,7 @@
   .logo svg{width:21px;height:21px;color:#1c1403}
   .brand .bname{font-weight:800;font-size:15px;letter-spacing:-.2px;color:#f4f6fb}
   .brand .bsub{font-size:10.5px;color:var(--muted);letter-spacing:.9px;text-transform:uppercase;margin-top:1px;font-weight:600}
-  #tabs{display:flex;flex-direction:column;gap:3px}
+  #tabs{display:flex;flex-direction:column;gap:3px;min-height:0;overflow-y:auto;scrollbar-width:thin}
   #tabs button{display:flex;align-items:center;gap:11px;width:100%;padding:10px 12px;border-radius:10px;border:0;background:transparent;color:var(--muted);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;text-align:left;transition:background .15s,color .15s;position:relative}
   #tabs button svg{width:18px;height:18px;flex-shrink:0}
   #tabs button:hover{background:rgba(255,255,255,.045);color:var(--text)}
@@ -347,6 +347,18 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
           <span>Economy</span>
         </button>
+        <button data-tab="clans" title="Clan Wars">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l12 12M20 4L8 16"/><path d="M4 4h4M4 4v4M20 4h-4M20 4v4"/><path d="M6 16l-2 2M18 16l2 2"/></svg>
+          <span>Clan Wars</span>
+        </button>
+        <button data-tab="marriage" title="Marriage">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/></svg>
+          <span>Marriage</span>
+        </button>
+        <button data-tab="rings" title="Ring Shop">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10l4 5-9 11L3 9l4-5z"/><path d="M3 9h18M12 20L8.5 9 12 4l3.5 5L12 20z"/></svg>
+          <span>Ring Shop</span>
+        </button>
         <button data-tab="players" title="Players">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5.5 6.5-5.5s5.7 2.1 6.5 5.5"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.6c2.3.4 4 2 4.5 4.9"/></svg>
           <span>Players</span>
@@ -548,6 +560,100 @@
           </div>
         </section>
 
+        <!-- ============ CLAN WARS ============ -->
+        <section id="tab-clans">
+          <div class="stats four" id="cwCards"></div>
+          <div class="cols2">
+            <div class="card">
+              <div class="card-h"><h2>⚔️ Declare a clan war</h2><span class="hint">admin declared — visible in .clan wars</span></div>
+              <div class="row">
+                <div class="field" style="flex:1;min-width:160px"><label>Challenger clan</label><select id="cwClanA"><option value="">Loading…</option></select></div>
+                <div class="field" style="flex:1;min-width:160px"><label>Opponent clan</label><select id="cwClanB"><option value="">Loading…</option></select></div>
+              </div>
+              <div class="row">
+                <div class="field" style="width:190px"><label>Status</label><select id="cwStatus"><option value="active">Active — starts now</option><option value="pending">Pending</option></select></div>
+                <button class="btn primary sm" id="cwDeclare" style="align-self:flex-end">⚔️ Declare war</button>
+              </div>
+              <div class="note">Players declare with <code>.clan wars &lt;tag&gt;</code> (owner/officer). Two clans cannot have more than one open war against each other at the same time.</div>
+            </div>
+            <div class="card">
+              <div class="card-h"><h2>🏛️ Clans</h2><span class="hint" id="cwClanHint"></span></div>
+              <div id="cwClansBox" class="muted">Loading…</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>📜 All clan wars</h2><button class="btn grey sm" id="cwRefresh">↻ Refresh</button></div>
+            <div id="cwBox" class="muted">Loading…</div>
+          </div>
+        </section>
+
+        <!-- ============ MARRIAGE ============ -->
+        <section id="tab-marriage">
+          <div class="stats" id="mrCards"></div>
+          <div class="card">
+            <div class="card-h"><h2>💍 Marry two players</h2><span class="hint">admin override — no fee and no ring item needed</span></div>
+            <div class="row">
+              <div class="field" style="width:210px"><label>First Discord user ID</label><input id="mrUserA" type="text" inputmode="numeric" placeholder="e.g. 1210232918841102337"></div>
+              <div class="field" style="width:210px"><label>Second Discord user ID</label><input id="mrUserB" type="text" inputmode="numeric" placeholder="e.g. 1001301983958937671"></div>
+              <div class="field" style="width:220px"><label>Ring (optional)</label><select id="mrRing"><option value="">No ring</option></select></div>
+              <button class="btn gold sm" id="mrMarry" style="align-self:flex-end">💍 Marry</button>
+            </div>
+            <div class="note">Both players must be unmarried. Use the couple table below to change a ring or force a divorce (no divorce fee). Players normally buy a ring with <code>.rings</code> (or <code>.shop rings</code>) and marry with <code>.marry @user</code>.</div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>💞 Married couples</h2><span class="hint" id="mrHint"></span></div>
+            <div class="row">
+              <div class="search" style="max-width:340px">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <input id="mrSearch" type="text" placeholder="Search by name or ID…">
+              </div>
+              <button class="btn grey sm" id="mrRefresh">↻ Refresh</button>
+            </div>
+            <div id="mrBox" class="muted">Loading…</div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>🗂️ Recent marriage activity</h2><span class="hint">latest 50 marries, divorces and admin changes</span></div>
+            <div id="mrRecentBox" class="muted">Loading…</div>
+          </div>
+        </section>
+
+        <!-- ============ RING SHOP ============ -->
+        <section id="tab-rings">
+          <div class="card">
+            <div class="card-h"><h2 id="ringFormTitle">💎 Add a ring</h2><span class="hint">appears in .rings / .shop rings and works with .buy &amp; .marry</span></div>
+            <input id="ringId" type="hidden">
+            <div class="fieldgrid">
+              <div class="field"><label>Ring name</label><input id="ringName" type="text" maxlength="50" placeholder="e.g. Crown of the Moon"></div>
+              <div class="field"><label>Price ($)</label><input id="ringPrice" type="number" min="0" step="1" placeholder="500000"></div>
+              <div class="field"><label>Icon style</label><select id="ringIconType">
+                <option value="emoji">Emoji / custom emoji</option>
+                <option value="letter">Alphabet badge (letters/initials)</option>
+                <option value="image">Custom picture (URL or upload)</option>
+              </select></div>
+              <div class="field" id="ringIconField"><label id="ringIconLabel">Emoji</label><input id="ringIcon" type="text" maxlength="100" placeholder="💍"></div>
+              <div class="field"><label>Accent colour (hex)</label><input id="ringColor" type="text" maxlength="7" value="#f0b232" placeholder="#f0b232"></div>
+              <div class="field"><label>Short description (optional)</label><input id="ringDesc" type="text" maxlength="120" placeholder="Shown in the ring shop"></div>
+            </div>
+            <div id="ringImageFields" style="display:none">
+              <div class="fieldgrid" style="margin-top:12px">
+                <div class="field"><label>Picture URL</label><input id="ringImageUrl" type="text" placeholder="https://…/ring.png"></div>
+                <div class="field"><label>…or upload a picture (converted to PNG)</label><input id="ringImageFile" type="file" accept="image/*"></div>
+                <div class="field"><label>Preview</label><div style="display:flex;align-items:center;gap:10px;min-height:38px"><img id="ringImagePreview" alt="" style="display:none;width:44px;height:44px;border-radius:10px;object-fit:cover;border:1px solid var(--border2)"><span id="ringImageHint" class="muted">No picture selected — upload one or paste a URL.</span></div></div>
+              </div>
+            </div>
+            <div class="row" style="margin-top:14px">
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer"><input id="ringActive" type="checkbox" checked> Active (visible in the shop)</label>
+              <button class="btn primary" id="ringSave">💾 Save ring</button>
+              <button class="btn grey" id="ringReset" type="button">Reset form</button>
+            </div>
+            <div class="note">Custom pictures: paste an https image URL or upload an image (resized to 128×128 PNG in your browser). Uploaded pictures are served from this panel at <code>/ring-icons/…</code> so Discord can display them. Alphabet badges show up to 4 characters (for example <code>S</code>, <code>BH</code> or <code>♛</code>).</div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>💍 Rings in the shop</h2><span class="hint" id="ringsHint"></span><button class="btn grey sm" id="ringsRefresh">↻ Refresh</button></div>
+            <div id="ringsBox" class="muted">Loading…</div>
+          </div>
+        </section>
+
         <!-- ============ PLAYERS ============ -->
         <section id="tab-players">
           <div class="card">
@@ -691,6 +797,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US') + '$';
 const fmtTime = t => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 const fmtInt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
+const fmtProtectLeft = ms => {
+  const mins = Math.max(0, Math.round(Number(ms) / 60000));
+  if (mins >= 1440) { const d = mins / 1440; return `${Number.isInteger(d) ? d : d.toFixed(1)} day${d === 1 ? '' : 's'}`; }
+  if (mins >= 60) { const h = mins / 60; return `${Number.isInteger(h) ? h : h.toFixed(1)} hour${h === 1 ? '' : 's'}`; }
+  return `${Math.max(1, mins)} min`;
+};
 const EVENT_KINDS = ['mining', 'fishing', 'income', 'sell'];
 const EVENT_META = {
   mining: { desc: 'Double ore yield, special ore unlocked and rare ore odds boosted. Weekly: Thu & Sat.' },
@@ -755,6 +867,9 @@ const TITLES = {
   treasury: ['Treasury', 'Casino bankroll, player banks and money controls'],
   rob: ['Rob Settings', 'Configure rob chances, gear, PINs, and view robbery logs'],
   economy: ['Economy', 'Reward settings, sell prices and shop prices'],
+  clans: ['Clan Wars', 'View, declare and settle clan wars'],
+  marriage: ['Marriage', 'Married couples, rings and admin overrides'],
+  rings: ['Ring Shop', 'Create and edit wedding rings for .rings / .shop'],
   players: ['Players', 'Look up and fully edit any player account'],
   announce: ['Announce', 'Send an embed to any channel and tag players'],
   logs: ['Logs', 'Player activity, money transactions and admin audit']
@@ -773,6 +888,9 @@ function switchTab(name) {
   if (name === 'treasury') loadTreasury();
   if (name === 'rob') loadRob();
 if (name === 'economy') loadEconomy();
+  if (name === 'clans') loadClanWars();
+  if (name === 'marriage') loadMarriage();
+  if (name === 'rings') loadRings();
   if (name === 'players') loadPlayers();
   if (name === 'announce') { loadChannels(); updateAnnouncePreview(); }
   if (name === 'logs') loadLogs();
@@ -1051,6 +1169,397 @@ async function loadRob() {
   }
 }
 
+// ---------- Shared ring helpers (Ring Shop + Marriage tabs) ----------
+const RING_TYPE_LABEL = { emoji: 'Emoji', letter: 'Alphabet', image: 'Picture' };
+function ringAdminIconHtml(r) {
+  const icon = String((r && r.icon) || '💍');
+  const type = (r && (r.icon_type || r.iconType)) || 'emoji';
+  if (type === 'image') {
+    return /^https?:\/\//i.test(icon)
+      ? `<img src="${esc(icon)}" alt="" style="width:30px;height:30px;border-radius:8px;object-fit:cover;vertical-align:middle;border:1px solid var(--border2);background:#0b0f18">`
+      : '<span style="font-size:20px;vertical-align:middle">🖼️</span>';
+  }
+  if (type === 'letter') {
+    return `<span style="display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid var(--border2);font-weight:800;color:${esc((r && r.color) || '#f0b232')};vertical-align:middle;letter-spacing:.5px">${esc(icon)}</span>`;
+  }
+  return `<span style="font-size:20px;line-height:1;vertical-align:middle">${esc(icon)}</span>`;
+}
+function ringSelectOptions(rings, selected, includeNone = true) {
+  const opts = (rings || []).map(r => `<option value="${esc(r.tier)}"${r.tier === selected ? ' selected' : ''}>${esc(r.name)}${r.active ? '' : ' (hidden)'}</option>`).join('');
+  return (includeNone ? `<option value=""${selected ? '' : ' selected'}>No ring</option>` : '') + opts;
+}
+
+// ---------- Clan Wars ----------
+async function clanWarPost(payload, okText) {
+  try {
+    await api('/api/admin/clan-wars', { method: 'POST', body: JSON.stringify(payload) });
+    toast(okText);
+    await loadClanWars();
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function loadClanWars() {
+  try {
+    const d = await api('/api/admin/clan-wars');
+    const c = d.counts || {};
+    $('cwCards').innerHTML =
+      statCard('Total wars', fmtInt(c.total || 0), 'declared by players + panel', 'violet') +
+      statCard('Active', fmtInt(c.active || 0), 'currently running', 'red') +
+      statCard('Pending', fmtInt(c.pending || 0), 'waiting to start', 'gold') +
+      statCard('Clans', fmtInt((d.clans || []).length), `${fmtInt(c.finished || 0)} finished · ${fmtInt(c.cancelled || 0)} cancelled`, 'blue');
+    const clanOpts = (d.clans || []).map(cl => `<option value="${cl.id}">${esc(cl.name)} [${esc(cl.tag)}] — ${cl.members} member${cl.members === 1 ? '' : 's'}</option>`).join('');
+    const aSel = $('cwClanA'), bSel = $('cwClanB');
+    const prevA = aSel.value, prevB = bSel.value;
+    aSel.innerHTML = clanOpts || '<option value="">No clans yet</option>';
+    bSel.innerHTML = clanOpts || '<option value="">No clans yet</option>';
+    if ([...aSel.options].some(o => o.value === prevA)) aSel.value = prevA;
+    if ([...bSel.options].some(o => o.value === prevB)) bSel.value = prevB;
+    if (d.clans.length === 1) bSel.value = aSel.value;
+    else if (d.clans.length > 1 && aSel.value === bSel.value) {
+      const alt = d.clans.find(x => String(x.id) !== aSel.value);
+      if (alt) bSel.value = String(alt.id);
+    }
+    $('cwClanHint').textContent = `${(d.clans || []).length} clan(s) · ${fmtInt((d.clans || []).reduce((s, x) => s + (Number(x.members) || 0), 0))} members`;
+    const clanRows = (d.clans || []).map(cl => {
+      const cd = Number(cl.war_cooldown_until) > Date.now();
+      return `<tr>
+        <td><span class="tag gold">${esc(cl.tag)}</span></td>
+        <td><b>${esc(cl.name)}</b></td>
+        <td>${playerCell(cl.owner_name, String(cl.owner_id), 24)}</td>
+        <td class="num">Lv ${cl.level}</td>
+        <td class="num">${fmtInt(cl.members || 0)}</td>
+        <td class="num">${fmt(cl.bank)}</td>
+        <td>${cd ? '⏳ ' + fmtTime(cl.war_cooldown_until) : '<span class="badge on">READY</span>'}</td>
+      </tr>`;
+    }).join('');
+    $('cwClansBox').innerHTML = table('<th>Tag</th><th>Clan</th><th>Owner</th><th class="num">Level</th><th class="num">Members</th><th class="num">Bank</th><th>War cooldown</th>',
+      clanRows, 'No clans yet — players create one with .clan create <name> [tag].');
+    const statusBadge = s => s === 'active' ? '<span class="badge on">ACTIVE</span>'
+      : s === 'pending' ? '<span class="badge warn">PENDING</span>'
+        : s === 'finished' ? '<span class="badge blue">FINISHED</span>'
+          : '<span class="badge off">CANCELLED</span>';
+    const warRows = (d.wars || []).map(w => {
+      const open = w.status === 'pending' || w.status === 'active';
+      const winner = w.winner_tag ? `<span class="tag gold">${esc(w.winner_tag)}</span> ${esc(w.winner_name || '')}`
+        : (w.status === 'finished' ? 'Draw' : '—');
+      const actions = open
+        ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <select data-cw-winner="${w.id}" style="padding:5px 26px 5px 8px;font-size:12px"><option value="">Draw</option><option value="${w.clan_a_id}">${esc(w.a_tag)} wins</option><option value="${w.clan_b_id}">${esc(w.b_tag)} wins</option></select>
+            <input data-cw-loot="${w.id}" type="number" min="0" placeholder="Loot $" style="width:96px;padding:5px 8px;font-size:12px">
+            <button class="btn green xs" data-cw-finish="${w.id}">Finish</button>
+            <button class="btn grey xs" data-cw-cancel="${w.id}">Cancel</button>
+            <button class="btn red xs" data-cw-delete="${w.id}">Delete</button>
+          </div>`
+        : `<button class="btn red xs" data-cw-delete="${w.id}">Delete</button>`;
+      return `<tr>
+        <td class="muted">#${w.id}</td>
+        <td>${statusBadge(w.status)}</td>
+        <td><b>${esc(w.a_name)}</b> <span class="tag">${esc(w.a_tag)}</span> <span class="muted">vs</span> <b>${esc(w.b_name)}</b> <span class="tag">${esc(w.b_tag)}</span></td>
+        <td class="muted" style="white-space:nowrap">${w.started_at ? fmtTime(w.started_at) : '—'}</td>
+        <td class="muted" style="white-space:nowrap">${w.ended_at ? fmtTime(w.ended_at) : '—'}</td>
+        <td>${winner}</td>
+        <td class="num">${w.loot ? fmt(w.loot) : '—'}</td>
+        <td>${actions}</td>
+      </tr>`;
+    }).join('');
+    $('cwBox').innerHTML = table('<th>ID</th><th>Status</th><th>Clans</th><th>Started</th><th>Ended</th><th>Winner</th><th class="num">Loot</th><th>Actions</th>',
+      warRows, 'No clan wars yet.');
+    $('cwBox').querySelectorAll('[data-cw-finish]').forEach(b => b.onclick = () => {
+      const id = Number(b.dataset.cwFinish);
+      const winSel = document.querySelector(`[data-cw-winner="${id}"]`);
+      const lootInp = document.querySelector(`[data-cw-loot="${id}"]`);
+      clanWarPost({ action: 'finish', id, winnerClanId: winSel ? winSel.value || null : null, loot: lootInp ? Number(lootInp.value) || 0 : 0 }, 'Clan war finished');
+    });
+    $('cwBox').querySelectorAll('[data-cw-cancel]').forEach(b => b.onclick = () => {
+      if (confirm('Cancel this clan war?')) clanWarPost({ action: 'cancel', id: Number(b.dataset.cwCancel) }, 'Clan war cancelled');
+    });
+    $('cwBox').querySelectorAll('[data-cw-delete]').forEach(b => b.onclick = () => {
+      if (confirm('Delete this clan war record? This cannot be undone.')) clanWarPost({ action: 'delete', id: Number(b.dataset.cwDelete) }, 'Clan war deleted');
+    });
+  } catch (e) {
+    $('cwBox').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    toast(e.message, 'err');
+  }
+}
+$('cwDeclare').onclick = () => {
+  const clanAId = Number($('cwClanA').value), clanBId = Number($('cwClanB').value);
+  if (!clanAId || !clanBId) return toast('Pick two clans first.', 'err');
+  if (clanAId === clanBId) return toast('Pick two different clans.', 'err');
+  clanWarPost({ action: 'declare', clanAId, clanBId, status: $('cwStatus').value }, 'Clan war declared');
+};
+$('cwRefresh').onclick = loadClanWars;
+
+// ---------- Marriage ----------
+let mrCache = null;
+async function marriagePost(payload, okText) {
+  try {
+    await api('/api/admin/marriages', { method: 'POST', body: JSON.stringify(payload) });
+    toast(okText);
+    await loadMarriage();
+  } catch (e) { toast(e.message, 'err'); }
+}
+function renderMarriage(d) {
+  const st = d.stats || {};
+  const counts = d.ringCounts || {};
+  const topTier = Object.keys(counts).filter(k => k !== '(none)').sort((a, b) => counts[b] - counts[a])[0];
+  const topRing = topTier ? (d.rings || []).find(r => r.tier === topTier) : null;
+  $('mrCards').innerHTML =
+    statCard('Married couples', fmtInt(st.couples || 0), `${fmtInt(st.people || 0)} married player(s)`, 'gold') +
+    statCard('Ring designs', fmtInt(st.activeRings || 0), `${(d.rings || []).length} total in catalog`, 'violet') +
+    statCard('Most popular ring', topRing ? esc(topRing.name) : '—', topRing ? `${fmtInt(counts[topTier])} couple(s)` : 'No rings used yet', 'blue');
+  const ringSel = $('mrRing');
+  const prevRing = ringSel.value;
+  ringSel.innerHTML = ringSelectOptions(d.rings, '');
+  if ([...ringSel.options].some(o => o.value === prevRing)) ringSel.value = prevRing;
+  const q = ($('mrSearch').value || '').trim().toLowerCase();
+  const couples = (d.couples || []).filter(c => !q
+    || c.user_id.includes(q) || c.spouse_id.includes(q)
+    || String(c.user_name || '').toLowerCase().includes(q)
+    || String(c.spouse_name || '').toLowerCase().includes(q));
+  const rows = couples.map(c => {
+    const ringCell = c.ring
+      ? `${ringAdminIconHtml(c.ring)} <b>${esc(c.ring.name)}</b>`
+      : (c.ring_tier ? `<span class="tag">${esc(c.ring_tier)}</span>` : '<span class="muted">No ring</span>');
+    const pairKey = `${c.user_id}|${c.spouse_id}`;
+    return `<tr>
+      <td>${playerCell(c.user_name, c.user_id, 24)}</td>
+      <td>${playerCell(c.spouse_name, c.spouse_id, 24)}</td>
+      <td>${ringCell}</td>
+      <td class="muted" style="white-space:nowrap">${fmtTime(c.married_at)}</td>
+      <td><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <select data-mr-ring="${esc(pairKey)}" style="padding:5px 26px 5px 8px;font-size:12px;max-width:190px">${ringSelectOptions(d.rings, c.ring_tier || '')}</select>
+        <button class="btn primary xs" data-mr-setring="${esc(pairKey)}">Set ring</button>
+        <button class="btn red xs" data-mr-divorce="${esc(pairKey)}">Force divorce</button>
+      </div></td>
+    </tr>`;
+  }).join('');
+  $('mrBox').innerHTML = table('<th>Player A</th><th>Player B</th><th>Ring</th><th>Married</th><th>Admin actions</th>',
+    rows, q ? 'No couples match this search.' : 'No married couples yet.');
+  $('mrHint').textContent = `${(d.couples || []).length} couple(s)${q ? ` · showing ${couples.length}` : ''}`;
+  $('mrBox').querySelectorAll('[data-mr-setring]').forEach(b => b.onclick = () => {
+    const [userId, spouseId] = b.dataset.mrSetring.split('|');
+    const sel = document.querySelector(`[data-mr-ring="${b.dataset.mrSetring}"]`);
+    marriagePost({ action: 'setring', userId, spouseId, ringTier: sel ? sel.value : '' }, 'Ring updated');
+  });
+  $('mrBox').querySelectorAll('[data-mr-divorce]').forEach(b => b.onclick = () => {
+    const [userId, spouseId] = b.dataset.mrDivorce.split('|');
+    if (!confirm(`Force divorce ${userId} and ${spouseId}? No fee will be charged.`)) return;
+    marriagePost({ action: 'divorce', userId, spouseId }, 'Couple divorced');
+  });
+  const recentRows = (d.recent || []).map(r =>
+    `<tr><td class="muted" style="white-space:nowrap">${fmtTime(r.time)}</td><td><span class="tag">${esc(r.action)}</span></td><td class="muted">${esc(r.details)}</td></tr>`).join('');
+  $('mrRecentBox').innerHTML = table('<th>Time</th><th>Action</th><th>Details</th>', recentRows, 'No marriage activity yet.');
+}
+async function loadMarriage() {
+  try {
+    mrCache = await api('/api/admin/marriages');
+    renderMarriage(mrCache);
+  } catch (e) {
+    $('mrBox').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    toast(e.message, 'err');
+  }
+}
+$('mrMarry').onclick = () => {
+  const userId = $('mrUserA').value.trim(), spouseId = $('mrUserB').value.trim();
+  if (!/^\d{5,25}$/.test(userId) || !/^\d{5,25}$/.test(spouseId)) return toast('Enter two Discord user IDs (numbers only).', 'err');
+  if (userId === spouseId) return toast('Pick two different players.', 'err');
+  marriagePost({ action: 'marry', userId, spouseId, ringTier: $('mrRing').value }, 'Players married');
+};
+$('mrRefresh').onclick = loadMarriage;
+$('mrSearch').oninput = () => { if (mrCache) renderMarriage(mrCache); };
+
+// ---------- Ring Shop ----------
+let ringsAdminCache = [];
+let ringImageData = null;
+function ringSyncImagePreview() {
+  const img = $('ringImagePreview'), hint = $('ringImageHint');
+  const url = ($('ringImageUrl').value || '').trim();
+  const src = ringImageData || url;
+  if (src && (ringImageData || /^https?:\/\//i.test(src))) {
+    img.src = src;
+    img.style.display = '';
+    hint.textContent = ringImageData ? 'Uploaded picture ready (PNG, 128×128).' : 'Preview from URL.';
+  } else {
+    img.style.display = 'none';
+    img.removeAttribute('src');
+    hint.textContent = 'No picture selected — upload one or paste a URL.';
+  }
+}
+function ringSyncIconFields() {
+  const type = $('ringIconType').value;
+  const isImage = type === 'image';
+  $('ringIconField').style.display = isImage ? 'none' : '';
+  $('ringImageFields').style.display = isImage ? '' : 'none';
+  if (type === 'letter') {
+    $('ringIconLabel').textContent = 'Alphabet badge (1–4 chars, e.g. S, BH, ♛)';
+    $('ringIcon').placeholder = 'S';
+    $('ringIcon').maxLength = 4;
+  } else {
+    $('ringIconLabel').textContent = 'Emoji (unicode emoji or <:name:id> custom emoji)';
+    $('ringIcon').placeholder = '💍';
+    $('ringIcon').maxLength = 100;
+  }
+  ringSyncImagePreview();
+}
+function resetRingForm() {
+  $('ringId').value = '';
+  $('ringName').value = '';
+  $('ringPrice').value = '';
+  $('ringIconType').value = 'emoji';
+  $('ringIcon').value = '';
+  $('ringColor').value = '#f0b232';
+  $('ringDesc').value = '';
+  $('ringActive').checked = true;
+  $('ringImageUrl').value = '';
+  $('ringImageFile').value = '';
+  ringImageData = null;
+  $('ringFormTitle').textContent = '💎 Add a ring';
+  $('ringSave').textContent = '💾 Save ring';
+  ringSyncIconFields();
+}
+function editRing(id) {
+  const r = ringsAdminCache.find(x => x.id === Number(id));
+  if (!r) return;
+  resetRingForm();
+  $('ringId').value = r.id;
+  $('ringName').value = r.name;
+  $('ringPrice').value = r.price;
+  $('ringIconType').value = r.icon_type || 'emoji';
+  if ((r.icon_type || 'emoji') === 'image') $('ringImageUrl').value = r.icon || '';
+  else $('ringIcon').value = r.icon || '';
+  $('ringColor').value = r.color || '#f0b232';
+  $('ringDesc').value = r.description || '';
+  $('ringActive').checked = !!r.active;
+  $('ringFormTitle').textContent = `✏️ Edit ring — ${r.name}`;
+  $('ringSave').textContent = '💾 Save changes';
+  ringSyncIconFields();
+  $('ringName').focus();
+  $('ringName').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function ringFileToPng(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\//i.test(file.type || '')) return reject(new Error('Pick an image file (PNG/JPG/GIF/WebP).'));
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const size = 128;
+        const c = document.createElement('canvas');
+        c.width = size; c.height = size;
+        const ctx = c.getContext('2d');
+        const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        const side = Math.min(w, h);
+        ctx.clearRect(0, 0, size, size);
+        ctx.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, size, size);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/png'));
+      } catch (err) { URL.revokeObjectURL(url); reject(err); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read that image.')); };
+    img.src = url;
+  });
+}
+async function ringPost(payload, okText) {
+  try {
+    await api('/api/admin/rings', { method: 'POST', body: JSON.stringify(payload) });
+    toast(okText);
+    await loadRings();
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function saveRingForm() {
+  const id = $('ringId').value ? Number($('ringId').value) : undefined;
+  const iconType = $('ringIconType').value;
+  const payload = {
+    id,
+    name: $('ringName').value.trim(),
+    price: Number($('ringPrice').value),
+    iconType,
+    color: $('ringColor').value.trim(),
+    description: $('ringDesc').value.trim(),
+    active: $('ringActive').checked
+  };
+  if (!payload.name) return toast('Enter a ring name.', 'err');
+  if ($('ringPrice').value === '' || !Number.isFinite(payload.price) || payload.price < 0) return toast('Enter a valid price (0 or more).', 'err');
+  if (iconType === 'image') {
+    if (ringImageData) payload.imageData = ringImageData;
+    else {
+      const url = $('ringImageUrl').value.trim();
+      if (!url) return toast('Paste an image URL or upload a picture.', 'err');
+      if (!/^https?:\/\/[^\s]+$/i.test(url)) return toast('Picture URL must start with http:// or https://.', 'err');
+      payload.icon = url;
+    }
+  } else {
+    const icon = $('ringIcon').value.trim();
+    if (!icon) return toast(iconType === 'letter' ? 'Enter 1–4 characters for the badge.' : 'Enter an emoji (e.g. 💍) for the icon.', 'err');
+    if (iconType === 'letter' && Array.from(icon).length > 4) return toast('Alphabet badge can be at most 4 characters.', 'err');
+    payload.icon = icon;
+  }
+  try {
+    const res = await api('/api/admin/rings', { method: 'POST', body: JSON.stringify(payload) });
+    toast(id ? `Ring updated — ${res.ring.name}` : `Ring added — ${res.ring.name}`);
+    catalog = null;
+    resetRingForm();
+    await loadRings();
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function loadRings() {
+  try {
+    const d = await api('/api/admin/rings');
+    ringsAdminCache = d.rings || [];
+    const active = ringsAdminCache.filter(r => r.active).length;
+    $('ringsHint').textContent = `${ringsAdminCache.length} ring(s) · ${active} active · shown in .rings / .shop rings`;
+    const rows = ringsAdminCache.map(r => {
+      const detail = r.icon_type === 'letter' ? `[${esc(r.icon)}]`
+        : r.icon_type === 'image' ? (/^https?:\/\//i.test(r.icon || '') ? 'picture' : 'no picture')
+          : esc(r.icon);
+      return `<tr>
+        <td>${ringAdminIconHtml(r)}</td>
+        <td><div class="pname">${esc(r.name)}</div><div class="pid">${esc(r.tier)}${r.description ? ' · ' + esc(r.description) : ''}</div></td>
+        <td class="num">${fmt(r.price)}</td>
+        <td><span class="tag">${esc(RING_TYPE_LABEL[r.icon_type] || r.icon_type)}</span> <span class="muted">${detail}</span></td>
+        <td>${r.active ? '<span class="badge on">ACTIVE</span>' : '<span class="badge off">HIDDEN</span>'}</td>
+        <td class="num">${fmtInt(r.owned || 0)}</td>
+        <td style="white-space:nowrap">
+          <button class="btn grey xs" data-ring-edit="${r.id}">Edit</button>
+          <button class="btn grey xs" data-ring-toggle="${r.id}">${r.active ? 'Hide' : 'Show'}</button>
+          <button class="btn red xs" data-ring-delete="${r.id}">Delete</button>
+        </td>
+      </tr>`;
+    }).join('');
+    $('ringsBox').innerHTML = table('<th>Icon</th><th>Ring</th><th class="num">Price</th><th>Style</th><th>Status</th><th class="num">Owned</th><th>Actions</th>',
+      rows, 'No rings yet — add one above.');
+    $('ringsBox').querySelectorAll('[data-ring-edit]').forEach(b => b.onclick = () => editRing(Number(b.dataset.ringEdit)));
+    $('ringsBox').querySelectorAll('[data-ring-toggle]').forEach(b => b.onclick = () => {
+      const r = ringsAdminCache.find(x => x.id === Number(b.dataset.ringToggle));
+      if (r) ringPost({ action: 'toggle', id: r.id }, r.active ? 'Ring hidden from the shop' : 'Ring visible in the shop');
+    });
+    $('ringsBox').querySelectorAll('[data-ring-delete]').forEach(b => b.onclick = () => {
+      const r = ringsAdminCache.find(x => x.id === Number(b.dataset.ringDelete));
+      if (!r) return;
+      const extra = r.owned > 0 ? `\n\n${r.owned} player(s) already own this ring — their rings will lose the custom look.` : '';
+      if (!confirm(`Delete ring "${r.name}"?${extra}\nThis cannot be undone.`)) return;
+      ringPost({ action: 'delete', id: r.id }, 'Ring deleted');
+    });
+  } catch (e) {
+    $('ringsBox').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    toast(e.message, 'err');
+  }
+}
+$('ringIconType').onchange = ringSyncIconFields;
+$('ringImageUrl').oninput = () => { ringImageData = null; ringSyncImagePreview(); };
+$('ringImageFile').onchange = async () => {
+  const file = $('ringImageFile').files && $('ringImageFile').files[0];
+  if (!file) return;
+  try {
+    ringImageData = await ringFileToPng(file);
+    $('ringImageUrl').value = '';
+    ringSyncImagePreview();
+  } catch (e) { toast(e.message, 'err'); $('ringImageFile').value = ''; }
+};
+$('ringSave').onclick = saveRingForm;
+$('ringReset').onclick = resetRingForm;
+$('ringsRefresh').onclick = loadRings;
+ringSyncIconFields();
+
 // ---------- Economy ----------
 async function loadEconomy() {
   try {
@@ -1170,14 +1679,15 @@ function closeEditor() {
   editorId = null;
 }
 
-async function ensureCatalog() {
-  if (!catalog) catalog = await api('/api/admin/catalog');
+async function ensureCatalog(force = false) {
+  if (!catalog || force) catalog = await api('/api/admin/catalog');
   return catalog;
 }
 
 async function openPlayer(id, silent = false) {
   try {
-    await ensureCatalog();
+    // Refresh the catalog so newly added/edited rings show up in the item dropdown.
+    await ensureCatalog(true);
     const p = await api('/api/admin/player/' + encodeURIComponent(id));
     if (editorId !== id) editorTab = 'money';
     editorId = id;
@@ -1217,6 +1727,12 @@ function renderEditor(p) {
     `<span class="chip">${esc(m)} <b>${fmtInt(n)}</b><button title="Remove all" data-takemat="${esc(m)}">✕</button></span>`).join('') || '<span class="muted">No materials.</span>';
   const itemChips = Object.entries(p.inventory.items).map(([it, n]) =>
     `<span class="chip">${esc(it)} <b>${fmtInt(n)}</b><button title="Remove all" data-takeitem="${esc(it)}">✕</button></span>`).join('') || '<span class="muted">No consumables.</span>';
+  const catalogRings = catalog.rings || [];
+  const ringChips = Object.entries(p.inventory.rings || {}).map(([tier, n]) => {
+    const r = catalogRings.find(x => x.tier === tier);
+    const label = r ? `${ringAdminIconHtml(r)} ${esc(r.name)}` : `<span class="tag">${esc(tier)}</span>`;
+    return `<span class="chip">${label} <b>${fmtInt(n)}</b><button title="Remove all" data-takering="${esc(tier)}">✕</button></span>`;
+  }).join('') || '<span class="muted">No wedding rings.</span>';
   const bookChips = p.inventory.books.map((b, i) =>
     `<span class="chip">#${i} ${esc(b.type)} <b>+${b.level}</b><button title="Remove" data-geardel="book" data-index="${i}">✕</button></span>`).join('') || '<span class="muted">No books.</span>';
 
@@ -1236,20 +1752,29 @@ function renderEditor(p) {
     ...p.properties.map(pr => passiveRow('property', pr, pr.index))
   ].join('');
 
+  const ringOptions = catalogRings.map(r =>
+    `<option value="ring:${esc(r.tier)}">${esc(r.name)} — ${fmt(r.price)}${r.active ? '' : ' (hidden)'}</option>`).join('');
   const itemOptions = `
     <optgroup label="Materials">${catalog.materials.map(m => `<option value="mat:${esc(m)}">${esc(m)}</option>`).join('')}</optgroup>
     <optgroup label="Consumables">${catalog.consumables.map(c => `<option value="item:${esc(c.id)}">${esc(c.label)}</option>`).join('')}</optgroup>
     <optgroup label="Axes">${catalog.axes.map(t => `<option value="axe:${esc(t)}">${esc(t)} axe</option>`).join('')}</optgroup>
     <optgroup label="Rods">${catalog.rods.map(t => `<option value="rod:${esc(t)}">${esc(t)} rod</option>`).join('')}</optgroup>
-    <optgroup label="Enchant Books">${catalog.books.map(t => `<option value="book:${esc(t)}">${esc(t)} book</option>`).join('')}</optgroup>`;
+    <optgroup label="Enchant Books">${catalog.books.map(t => `<option value="book:${esc(t)}">${esc(t)} book</option>`).join('')}</optgroup>
+    ${ringOptions ? `<optgroup label="Wedding Rings">${ringOptions}</optgroup>` : ''}
+    <optgroup label="Protection &amp; perks">
+      <option value="perk:bankprotect">Bank Protection (+${esc(String(catalog.bankProtectDays ?? 3))} day(s) each)</option>
+      <option value="perk:insurance">Insurance (+1 hour each)</option>
+    </optgroup>`;
 
   const txRows = (p.transactions || []).slice(0, 20).map(t =>
     `<tr><td class="muted" style="white-space:nowrap">${fmtTime(t.time)}</td><td><span class="tag">${esc(t.type)}</span></td><td class="num ${t.amount >= 0 ? 'pos' : 'neg'}">${fmt(t.amount)}</td><td class="muted">${esc(t.note)}</td></tr>`).join('');
   const actRows = (p.activity || []).slice(0, 30).map(a =>
     `<tr><td class="muted" style="white-space:nowrap">${fmtTime(a.time)}</td><td><code>.${esc(a.action)}</code></td><td class="muted">${esc(a.detail)}</td></tr>`).join('');
+  const bpActive = p.bankProtectUntil > Date.now();
   const badges = [
     jailed ? `<span class="badge warn">JAILED until ${fmtTime(p.jailUntil)}</span>` : '',
     insured ? `<span class="badge on">INSURED until ${fmtTime(p.insuranceUntil)}</span>` : '',
+    bpActive ? `<span class="badge on">BANK PROTECTED until ${fmtTime(p.bankProtectUntil)}</span>` : '',
     p.notify ? '<span class="badge blue">DROP DMs ON</span>' : ''
   ].join('');
   const tab = t => `${editorTab === t ? 'active' : ''}`;
@@ -1311,11 +1836,13 @@ function renderEditor(p) {
             <button class="btn green sm" id="peGiveItem">＋ Give</button>
             <button class="btn red sm" id="peTakeItem">－ Take</button>
           </div>
-          <div class="note">Books use <b>Book level</b> (1–16, default 5). Gear is capped at 50 per click. Taking an axe/rod removes the first matching tier.</div>
+          <div class="note">Books use <b>Book level</b> (1–16, default 5). Gear is capped at 50 per click. Taking an axe/rod removes the first matching tier. <b>Wedding Rings</b> (including custom rings from the Ring Shop tab) are real inventory rings that players can use with <code>.marry @user</code>. <b>Protection &amp; perks</b> grant/remove Bank Protection or Insurance directly.</div>
         </div>
         <div class="ed-sec">
           <h3>📦 Owned materials</h3>
           <div class="chips">${matChips}</div>
+          <h3 style="margin-top:14px">💍 Wedding rings</h3>
+          <div class="chips">${ringChips}</div>
           <h3 style="margin-top:14px">🧰 Consumables</h3>
           <div class="chips">${itemChips}</div>
         </div>
@@ -1365,6 +1892,21 @@ function renderEditor(p) {
             <button class="btn grey sm" id="peInsBtn">Set insurance</button>
             <span class="muted">0 = remove insurance</span>
           </div>
+        </div>
+        <div class="ed-sec">
+          <h3>🛡️ Bank Protection</h3>
+          <div class="row" style="align-items:center;margin-bottom:8px">
+            ${bpActive
+              ? `<span class="badge on">ACTIVE until ${fmtTime(p.bankProtectUntil)}</span><span class="muted">${fmtProtectLeft(p.bankProtectUntil - Date.now())} left</span>`
+              : '<span class="badge off">INACTIVE</span>'}
+          </div>
+          <div class="row">
+            <div class="field" style="width:140px"><label>Days</label><input id="peBpDays" type="number" min="0" step="0.5" value="3"></div>
+            <button class="btn green sm" id="peBpGive">＋ Give days</button>
+            <button class="btn primary sm" id="peBpSet">Set total days</button>
+            <button class="btn red sm" id="peBpClear">Remove</button>
+          </div>
+          <div class="note">Players can buy Bank Protection in <code>.shop protection</code>; buying it again while active <b>adds</b> the days (3d + 3d = 6d). <b>Give days</b> adds the entered days on top of the current timer. <b>Set total days</b> replaces the timer with exactly that many days from now (0 removes it).</div>
         </div>
         <div class="ed-sec">
           <h3>⚙️ Cooldowns, DMs &amp; stats</h3>
@@ -1442,6 +1984,18 @@ function bindEditor(p) {
   $('peTakeItem').onclick = () => post('takeitem', { item: $('peItem').value, qty: Number($('peQty').value) || 1 });
   ed.querySelectorAll('[data-takemat]').forEach(b => b.onclick = () => post('takeitem', { item: 'mat:' + b.dataset.takemat, qty: 1000000000 }));
   ed.querySelectorAll('[data-takeitem]').forEach(b => b.onclick = () => post('takeitem', { item: 'item:' + b.dataset.takeitem, qty: 1000000000 }));
+  ed.querySelectorAll('[data-takering]').forEach(b => b.onclick = () => post('takeitem', { item: 'ring:' + b.dataset.takering, qty: 1000000000 }));
+  $('peBpGive').onclick = () => {
+    const days = Number($('peBpDays').value);
+    if (!Number.isFinite(days) || days <= 0) return toast('Enter how many days to give (more than 0).', 'err');
+    post('givebankprotect', { days });
+  };
+  $('peBpSet').onclick = () => {
+    const days = Number($('peBpDays').value);
+    if (!Number.isFinite(days) || days < 0) return toast('Enter a number of days (0 or more).', 'err');
+    post('setbankprotect', { days });
+  };
+  $('peBpClear').onclick = () => post('clearbankprotect', {});
   ed.querySelectorAll('[data-geardel]').forEach(b => b.onclick = () => {
     const kind = b.dataset.geardel;
     post('takeitem', { item: kind + ':', index: Number(b.dataset.index) });

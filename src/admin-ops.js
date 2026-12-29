@@ -15,6 +15,8 @@ const CONSUMABLES = [
 ];
 const ENCHANTS = ['luck', 'power', 'critical'];
 const MAX_GEAR_QTY = 50;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_BANK_PROTECT_DAYS = 3650; // 10 years
 
 const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(Number(v) || 0)));
 const clampLevel = v => Math.max(1, Math.min(income.MAX_LEVEL, Math.floor(Number(v) || 1)));
@@ -38,7 +40,14 @@ function catalog() {
     passives,
     slots: income.SLOT_KEYS,
     maxLevel: income.MAX_LEVEL,
-    maxProperties: income.MAX_PROPERTIES
+    maxProperties: income.MAX_PROPERTIES,
+    // Rings live in their own table (custom rings from the Ring Shop tab).
+    rings: db.getRings(true).map(r => ({
+      tier: r.tier, name: r.name, price: r.price, active: r.active,
+      icon_type: r.icon_type, icon: r.icon, color: r.color, description: r.description
+    })),
+    // How many days one Bank Protection purchase / perk grant adds.
+    bankProtectDays: Math.round(((Number(config.bankProtectMs) || 0) / DAY_MS) * 100) / 100
   };
 }
 
@@ -66,7 +75,22 @@ function playerDetail(id) {
   const materials = {};
   for (const [k, v] of Object.entries(u.inventory.materials || {})) if (Number(v) > 0) materials[k] = Number(v);
   const itemCounts = {};
-  for (const it of u.inventory.items || []) itemCounts[it] = (itemCounts[it] || 0) + 1;
+  const ringCounts = {};
+  for (const it of u.inventory.items || []) {
+    if (it && typeof it === 'object' && it.type === 'ring') {
+      const tier = String(it.tier || '');
+      if (tier) ringCounts[tier] = (ringCounts[tier] || 0) + 1;
+    } else if (typeof it === 'string' && it.startsWith('ring:')) {
+      const tier = it.slice(5);
+      if (tier) ringCounts[tier] = (ringCounts[tier] || 0) + 1;
+    } else if (it && typeof it === 'object') {
+      const key = String(it.type || it.name || 'item');
+      itemCounts[key] = (itemCounts[key] || 0) + 1;
+    } else if (it !== null && it !== undefined && it !== '') {
+      const key = String(it);
+      itemCounts[key] = (itemCounts[key] || 0) + 1;
+    }
+  }
   const ov = income.overview(u);
   let grow = null;
   try {
@@ -92,7 +116,8 @@ function playerDetail(id) {
       axes: u.inventory.axes || [],
       rods: u.inventory.rods || [],
       books: u.inventory.books || [],
-      items: itemCounts
+      items: itemCounts,
+      rings: ringCounts
     },
     slots,
     properties,
@@ -218,6 +243,36 @@ function giveItem(userId, body = {}) {
     if (!CONSUMABLES.some(c => c.id === value)) return { ok: false, error: `Unknown item: ${value}` };
     for (let i = 0; i < qty; i++) u.inventory.items.push(value);
     msg = `+${qty} ${value}`;
+  } else if (kind === 'ring') {
+    // Wedding rings (including custom rings from the Ring Shop tab) are stored
+    // as objects in inventory.items so `.marry` and the bot can show their icon.
+    const ring = db.getRingByTier(value);
+    if (!ring) return { ok: false, error: `Unknown ring: ${value || '(none)'}` };
+    const n = Math.min(qty, 1000);
+    const ringName = `Wedding Ring: ${ring.name}`;
+    for (let i = 0; i < n; i++) {
+      u.inventory.items.push({
+        type: 'ring', tier: ring.tier, ringId: ring.id, name: ringName, value: ring.price,
+        iconType: ring.icon_type || 'emoji', icon: ring.icon || '💍', color: ring.color || '#f0b232'
+      });
+    }
+    msg = `+${n} ${ringName}`;
+  } else if (kind === 'perk') {
+    const now = Date.now();
+    if (value === 'bankprotect') {
+      const ms = Math.round((Number(config.bankProtectMs) || 0) * qty);
+      if (ms <= 0) return { ok: false, error: 'Bank Protection duration is set to 0 days in Rob Settings.' };
+      u.cooldowns = u.cooldowns || {};
+      const base = Math.max(now, Number(u.cooldowns.bankProtectUntil) || 0);
+      u.cooldowns.bankProtectUntil = base + ms;
+      msg = `+${qty} × Bank Protection (${Math.round((u.cooldowns.bankProtectUntil - now) / 3600000 * 10) / 10}h total)`;
+    } else if (value === 'insurance') {
+      const ms = qty * 60 * 60 * 1000;
+      u.insuranceUntil = Math.max(now, Number(u.insuranceUntil) || 0) + ms;
+      msg = `+${qty}h Insurance`;
+    } else {
+      return { ok: false, error: `Unknown perk: ${value}` };
+    }
   } else if (kind === 'axe' || kind === 'rod') {
     const tiers = kind === 'axe' ? gear.AXE_TIERS : gear.ROD_TIERS;
     if (!tiers.includes(value)) return { ok: false, error: `Unknown ${kind} tier: ${value}` };
@@ -235,7 +290,7 @@ function giveItem(userId, body = {}) {
     for (let i = 0; i < qty; i++) u.inventory.books.push({ ...gear.newBook(value), level });
     msg = `+${qty} ${value} book (+${level})`;
   } else {
-    return { ok: false, error: 'Unknown item type. Use mat:<name>, item:<name>, axe:<tier>, rod:<tier> or book:<type>.' };
+    return { ok: false, error: 'Unknown item type. Use mat:<name>, item:<name>, ring:<tier>, perk:<name>, axe:<tier>, rod:<tier> or book:<type>.' };
   }
   eco.save(u);
   return { ok: true, message: msg };
@@ -266,11 +321,44 @@ function takeItem(userId, body = {}) {
     if (removed <= 0) return { ok: false, error: `Player has no ${value}.` };
     u.inventory.materials[value] = have - removed;
   } else if (kind === 'item') {
-    if (!CONSUMABLES.some(c => c.id === value)) return { ok: false, error: `Unknown item: ${value}` };
+    const consumable = CONSUMABLES.some(c => c.id === value);
     for (let i = u.inventory.items.length - 1; i >= 0 && removed < qty; i--) {
-      if (u.inventory.items[i] === value) { u.inventory.items.splice(i, 1); removed++; }
+      const it = u.inventory.items[i];
+      if (it === value || (it && typeof it === 'object' && it.type === value)) {
+        u.inventory.items.splice(i, 1);
+        removed++;
+      }
     }
-    if (!removed) return { ok: false, error: `Player has no ${value}.` };
+    if (!removed) return { ok: false, error: consumable ? `Player has no ${value}.` : `Unknown item: ${value}` };
+  } else if (kind === 'ring') {
+    const ring = value ? db.getRingByTier(value) : null;
+    if (value && !ring) return { ok: false, error: `Unknown ring: ${value}` };
+    const wanted = ring ? ring.tier.toLowerCase() : null;
+    removed = removeMatching(u.inventory.items, it => {
+      if (it && typeof it === 'object' && it.type === 'ring') {
+        return !wanted || String(it.tier || '').toLowerCase() === wanted;
+      }
+      if (typeof it === 'string' && it.startsWith('ring:')) {
+        return !wanted || it.slice(5).toLowerCase() === wanted;
+      }
+      return false;
+    }, qty);
+    if (!removed) return { ok: false, error: ring ? `Player has no Wedding Ring: ${ring.name}.` : 'Player has no rings.' };
+  } else if (kind === 'perk') {
+    const now = Date.now();
+    if (value === 'bankprotect') {
+      if (!((Number(u.cooldowns && u.cooldowns.bankProtectUntil) || 0) > now)) {
+        return { ok: false, error: 'Player does not have active Bank Protection.' };
+      }
+      u.cooldowns.bankProtectUntil = 0;
+      removed = 1;
+    } else if (value === 'insurance') {
+      if (!(Number(u.insuranceUntil) > now)) return { ok: false, error: 'Player does not have active Insurance.' };
+      u.insuranceUntil = 0;
+      removed = 1;
+    } else {
+      return { ok: false, error: `Unknown perk: ${value}` };
+    }
   } else if (kind === 'axe' || kind === 'rod') {
     const key = kind + 's';
     const list = u.inventory[key];
@@ -377,6 +465,44 @@ function setPassiveLevel(userId, body = {}) {
   }
   eco.save(u);
   return { ok: true, level: next.level, rate: next.rate, message: `${next.name} set to Lv ${next.level} (${next.rate}$/h)` };
+}
+
+// Admin control over Bank Protection duration (u.cooldowns.bankProtectUntil).
+// mode 'give' adds days on top of the current timer (or from now if expired);
+// mode 'set' replaces it with exactly N days from now (0 removes it);
+// mode 'clear' removes active protection.
+function bankProtectOp(userId, mode, daysRaw) {
+  const u = eco.get(userId);
+  const now = Date.now();
+  u.cooldowns = u.cooldowns || {};
+  const current = Math.max(0, Number(u.cooldowns.bankProtectUntil) || 0);
+  if (mode === 'clear') {
+    const wasActive = current > now;
+    u.cooldowns.bankProtectUntil = 0;
+    eco.save(u);
+    return { ok: true, bankProtectUntil: 0, message: wasActive ? 'Bank Protection removed.' : 'Bank Protection was already inactive.' };
+  }
+  const days = Number(daysRaw);
+  if (!Number.isFinite(days) || days < 0) return { ok: false, error: 'Days must be 0 or more.' };
+  if (mode === 'give' && days <= 0) return { ok: false, error: 'Days must be more than 0.' };
+  if (days > MAX_BANK_PROTECT_DAYS) return { ok: false, error: `Days cannot exceed ${MAX_BANK_PROTECT_DAYS} (10 years).` };
+  const ms = Math.round(days * DAY_MS);
+  const base = Math.max(now, current);
+  let next;
+  if (mode === 'give') next = base + ms;
+  else next = days > 0 ? now + ms : 0;
+  if (next - now > MAX_BANK_PROTECT_DAYS * DAY_MS) {
+    return { ok: false, error: `Bank Protection cannot exceed ${MAX_BANK_PROTECT_DAYS} days (10 years) from now.` };
+  }
+  u.cooldowns.bankProtectUntil = next;
+  eco.save(u);
+  if (next <= now) return { ok: true, bankProtectUntil: 0, message: 'Bank Protection removed.' };
+  const leftDays = Math.round(((next - now) / DAY_MS) * 100) / 100;
+  const added = mode === 'give' ? ` (+${days} day${days === 1 ? '' : 's'})` : '';
+  return {
+    ok: true, bankProtectUntil: next,
+    message: `Bank Protection active for ${leftDays} day(s)${added} — until ${new Date(next).toISOString().replace('T', ' ').slice(0, 16)} UTC.`
+  };
 }
 
 function setEnchant(userId, body = {}) {
@@ -491,6 +617,16 @@ function applyPlayerAction(userId, action, body = {}, admin = 'panel') {
       const u = eco.get(id); u.insuranceUntil = m > 0 ? Date.now() + m * 60000 : 0; eco.save(u);
       result = { ok: true, message: m > 0 ? `Insurance active for ${m} minute(s).` : 'Insurance removed.' }; logDetail(`minutes=${m}`); break;
     }
+    case 'givebankprotect':
+      result = bankProtectOp(id, 'give', body.days);
+      logDetail(`days=${body.days}`); break;
+    case 'setbankprotect':
+      result = bankProtectOp(id, 'set', body.days);
+      logDetail(`days=${body.days}`); break;
+    case 'clearbankprotect':
+    case 'removebankprotect':
+      result = bankProtectOp(id, 'clear');
+      logDetail(''); break;
     case 'setnotify': {
       const u = eco.get(id); u.notify = body.value ? 1 : 0; eco.save(u);
       result = { ok: true, message: `Drop notifications ${u.notify ? 'enabled' : 'disabled'}.` }; logDetail(`value=${u.notify}`); break;
@@ -531,8 +667,8 @@ function announceTargets(metric, min) {
 }
 
 module.exports = {
-  MATERIALS, CONSUMABLES, ENCHANTS,
-  catalog, playerDetail, walletOp, syncGrowMirror,
+  MATERIALS, CONSUMABLES, ENCHANTS, MAX_BANK_PROTECT_DAYS,
+  catalog, playerDetail, walletOp, syncGrowMirror, bankProtectOp,
   giveItem, takeItem, givePassive, removePassive, setPassiveLevel,
   setEnchant, equipItem, setDurability,
   applyPlayerAction, chunkList, announceTargets, MENTION_METRICS
