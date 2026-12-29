@@ -427,28 +427,64 @@ function startPanel(client) {
     });
   });
 
-  // Rob Settings and Log
+  // ---------- Rob Settings and Log ----------
+  // The panel talks in human units (minutes, days, 0–1 chance, percents);
+  // config/runtime store milliseconds and 0–1 fractions. Every setting is
+  // validated and persisted through runtime.set() so it survives restarts.
+  const ROB_FIELDS = {
+    robCooldown: { type: 'minutes', min: 1, max: 10080 },
+    bankRobCooldown: { type: 'minutes', min: 1, max: 10080 },
+    robFailChance: { type: 'float', min: 0, max: 1 },
+    robMinPct: { type: 'int', min: 1, max: 99 },
+    robMaxPct: { type: 'int', min: 1, max: 99 },
+    bankRobMinPct: { type: 'int', min: 1, max: 99 },
+    bankRobMaxPct: { type: 'int', min: 1, max: 99 },
+    bankRobChanceMin: { type: 'int', min: 0, max: 100 },
+    bankRobChanceMax: { type: 'int', min: 0, max: 100 },
+    bankProtectMs: { type: 'days', min: 0, max: 365 },
+    jailMs: { type: 'minutes', min: 0, max: 10080 },
+    safeFloorPct: { type: 'int', min: 0, max: 50 },
+    crewRobCooldown: { type: 'minutes', min: 0, max: 10080 },
+    crewRobMultiplier: { type: 'float', min: 0.1, max: 5 },
+    crewRobOnlineReq: { type: 'int', min: 1, max: 10 },
+    robPINCooldown: { type: 'minutes', min: 0, max: 1440 },
+    robPINMaxAttempts: { type: 'int', min: 1, max: 10 },
+    protectionEffectivePct: { type: 'int', min: 0, max: 100 },
+    cashProtectionItems: { type: 'list' }
+  };
+  const ROB_UNITS = { minutes: 60 * 1000, days: 24 * 60 * 60 * 1000 };
+  // Pairs that must stay ordered (min <= max).
+  const ROB_PAIRS = [
+    ['robMinPct', 'robMaxPct', 'Rob min % cannot be greater than Rob max %.'],
+    ['bankRobMinPct', 'bankRobMaxPct', 'Bank rob min % cannot be greater than Bank rob max %.'],
+    ['bankRobChanceMin', 'bankRobChanceMax', 'Bank rob chance min % cannot be greater than max %.']
+  ];
+  // Sensible defaults in human units if a config value is missing/NaN.
+  const robGetNumber = (v, def) => (Number.isFinite(Number(v)) ? Number(v) : def);
+
   admin.get('/rob-settings', (req, res) => {
+    const toMinutes = ms => Math.round(robGetNumber(ms, 0) / 60000);
+    const toDays = ms => Math.round((robGetNumber(ms, 0) / 86400000) * 100) / 100;
     res.json({
-      robCooldown: config.robCooldown / 60000, // in minutes
-      bankRobCooldown: config.bankRobCooldown / 60000,
-      robFailChance: config.robFailChance,
-      robMinPct: config.robMinPct,
-      robMaxPct: config.robMaxPct,
-      bankRobMinPct: config.bankRobMinPct,
-      bankRobMaxPct: config.bankRobMaxPct,
-      bankRobChanceMin: config.bankRobChanceMin,
-      bankRobChanceMax: config.bankRobChanceMax,
-      bankProtectMs: config.bankProtectMs / (24 * 60 * 60 * 1000), // in days
-      jailMs: config.jailMs / 60000, // in minutes
-      safeFloorPct: config.safeFloorPct,
-      crewRobCooldown: config.crewRobCooldown / 60000,
-      crewRobMultiplier: config.crewRobMultiplier,
-      crewRobOnlineReq: config.crewRobOnlineReq,
-      robPINCooldown: config.robPINCooldown / 60000,
-      robPINMaxAttempts: config.robPINMaxAttempts,
-      cashProtectionItems: config.cashProtectionItems,
-      protectionEffectivePct: config.protectionEffectivePct,
+      robCooldown: toMinutes(config.robCooldown),
+      bankRobCooldown: toMinutes(config.bankRobCooldown),
+      robFailChance: robGetNumber(config.robFailChance, 0.45),
+      robMinPct: robGetNumber(config.robMinPct, 20),
+      robMaxPct: robGetNumber(config.robMaxPct, 77),
+      bankRobMinPct: robGetNumber(config.bankRobMinPct, 10),
+      bankRobMaxPct: robGetNumber(config.bankRobMaxPct, 50),
+      bankRobChanceMin: robGetNumber(config.bankRobChanceMin, 50),
+      bankRobChanceMax: robGetNumber(config.bankRobChanceMax, 50),
+      bankProtectMs: toDays(config.bankProtectMs),
+      jailMs: toMinutes(config.jailMs),
+      safeFloorPct: robGetNumber(config.safeFloorPct, 5),
+      crewRobCooldown: toMinutes(config.crewRobCooldown),
+      crewRobMultiplier: robGetNumber(config.crewRobMultiplier, 1.3),
+      crewRobOnlineReq: robGetNumber(config.crewRobOnlineReq, 3),
+      robPINCooldown: toMinutes(config.robPINCooldown),
+      robPINMaxAttempts: robGetNumber(config.robPINMaxAttempts, 3),
+      cashProtectionItems: Array.isArray(config.cashProtectionItems) ? config.cashProtectionItems : [],
+      protectionEffectivePct: robGetNumber(config.protectionEffectivePct, 20),
       criminalLevelPenalties: config.criminalLevelPenalties
     });
   });
@@ -456,126 +492,75 @@ function startPanel(client) {
   admin.post('/rob-settings', (req, res) => {
     const body = req.body || {};
     const key = String(body.key || '');
-    const value = body.value;
+    const field = ROB_FIELDS[key];
+    if (!field) return res.status(400).json({ ok: false, error: `Unknown rob setting: ${key}` });
 
-    // Validate and set rob settings
-    let result = { ok: false, error: 'Invalid setting.' };
-
-    switch (key) {
-      case 'robFailChance':
-        if (Number.isFinite(value) && value >= 0 && value <= 1) {
-          config.robFailChance = value;
-          result = { ok: true, value: config.robFailChance };
-        } else { result.error = 'robFailChance must be between 0 and 1.'; }
-        break;
-      case 'robMinPct':
-        if (Number.isInteger(value) && value >= 1 && value <= 99) {
-          config.robMinPct = value;
-          result = { ok: true, value: config.robMinPct };
-        } else { result.error = 'robMinPct must be an integer 1-99.'; }
-        break;
-      case 'robMaxPct':
-        if (Number.isInteger(value) && value >= 1 && value <= 99) {
-          config.robMaxPct = value;
-          result = { ok: true, value: config.robMaxPct };
-        } else { result.error = 'robMaxPct must be an integer 1-99.'; }
-        break;
-      case 'bankRobMinPct':
-        if (Number.isInteger(value) && value >= 1 && value <= 99) {
-          config.bankRobMinPct = value;
-          result = { ok: true, value: config.bankRobMinPct };
-        } else { result.error = 'bankRobMinPct must be an integer 1-99.'; }
-        break;
-      case 'bankRobMaxPct':
-        if (Number.isInteger(value) && value >= 1 && value <= 99) {
-          config.bankRobMaxPct = value;
-          result = { ok: true, value: config.bankRobMaxPct };
-        } else { result.error = 'bankRobMaxPct must be an integer 1-99.'; }
-        break;
-      case 'bankProtectMs':
-        if (Number.isInteger(value) && value > 0) {
-          config.bankProtectMs = value;
-          result = { ok: true, value: config.bankProtectMs / (24 * 60 * 60 * 1000) + ' days' };
-        } else { result.error = 'bankProtectMs must be a positive integer.'; }
-        break;
-      case 'jailMs':
-        if (Number.isInteger(value) && value > 0) {
-          config.jailMs = value;
-          result = { ok: true, value: config.jailMs / 60000 + ' minutes' };
-        } else { result.error = 'jailMs must be a positive integer.'; }
-        break;
-      case 'safeFloorPct':
-        if (Number.isInteger(value) && value >= 0 && value <= 50) {
-          config.safeFloorPct = value;
-          result = { ok: true, value: config.safeFloorPct };
-        } else { result.error = 'safeFloorPct must be an integer 0-50.'; }
-        break;
-      case 'crewRobMultiplier':
-        if (Number.isFinite(value) && value > 0 && value <= 5) {
-          config.crewRobMultiplier = value;
-          result = { ok: true, value: config.crewRobMultiplier };
-        } else { result.error = 'crewRobMultiplier must be between 0 and 5.'; }
-        break;
-      case 'crewRobOnlineReq':
-        if (Number.isInteger(value) && value >= 1 && value <= 10) {
-          config.crewRobOnlineReq = value;
-          result = { ok: true, value: config.crewRobOnlineReq };
-        } else { result.error = 'crewRobOnlineReq must be an integer 1-10.'; }
-        break;
-      case 'robPINCooldown':
-        if (Number.isInteger(value) && value > 0) {
-          config.robPINCooldown = value;
-          result = { ok: true, value: config.robPINCooldown / 60000 + ' minutes' };
-        } else { result.error = 'robPINCooldown must be a positive integer.'; }
-        break;
-      case 'robPINMaxAttempts':
-        if (Number.isInteger(value) && value >= 1 && value <= 10) {
-          config.robPINMaxAttempts = value;
-          result = { ok: true, value: config.robPINMaxAttempts };
-        } else { result.error = 'robPINMaxAttempts must be an integer 1-10.'; }
-        break;
-      case 'cashProtectionItems':
-        if (Array.isArray(value)) {
-          config.cashProtectionItems = value;
-          result = { ok: true, value: config.cashProtectionItems };
-        } else { result.error = 'cashProtectionItems must be an array.'; }
-        break;
-      case 'protectionEffectivePct':
-        if (Number.isInteger(value) && value >= 0 && value <= 100) {
-          config.protectionEffectivePct = value;
-          result = { ok: true, value: config.protectionEffectivePct };
-        } else { result.error = 'protectionEffectivePct must be an integer 0-100.'; }
-        break;
-      default:
-        result.error = `Unknown setting: ${key}`;
+    let internal;
+    let shown;
+    if (field.type === 'list') {
+      const raw = body.value;
+      const arr = Array.isArray(raw) ? raw : String(raw ?? '').split(',');
+      internal = arr.map(s => String(s).trim().toLowerCase()).filter(Boolean);
+      shown = internal.join(', ');
+    } else {
+      const n = Number(body.value);
+      if (body.value === '' || body.value === null || body.value === undefined || !Number.isFinite(n)) {
+        return res.status(400).json({ ok: false, error: `${key} must be a number.` });
+      }
+      if (field.type === 'int' && !Number.isInteger(n)) {
+        return res.status(400).json({ ok: false, error: `${key} must be a whole number.` });
+      }
+      if (n < field.min || n > field.max) {
+        return res.status(400).json({ ok: false, error: `${key} must be between ${field.min} and ${field.max}.` });
+      }
+      const mult = ROB_UNITS[field.type] || 1;
+      // Only unit conversions are rounded; float settings keep their decimals.
+      internal = mult === 1 ? n : Math.round(n * mult);
+      shown = n;
     }
 
-    if (result.ok) {
-      db.logAdmin('panel', 'rob_settings_set', `${key}=${value}`);
+    // Cross-field checks (min must not exceed max).
+    for (const [minKey, maxKey, msg] of ROB_PAIRS) {
+      if (key !== minKey && key !== maxKey) continue;
+      const minVal = key === minKey ? Number(internal) : Number(config[minKey]);
+      const maxVal = key === maxKey ? Number(internal) : Number(config[maxKey]);
+      if (Number.isFinite(minVal) && Number.isFinite(maxVal) && minVal > maxVal) {
+        return res.status(400).json({ ok: false, error: msg });
+      }
     }
-    return res.json(result);
+
+    const result = runtime.set(key, internal);
+    if (!result.ok) return res.status(400).json({ ok: false, error: result.error });
+    db.logAdmin('panel', 'rob_settings_set', `${key}=${shown}`);
+    return res.json({ ok: true, key, value: shown });
   });
 
+  // Robbery log: robberies, failed attempts and clan/crew robberies by default.
+  const ROB_LOG_ACTIONS = ['rob', 'rob_fail', 'bankrob', 'bankrob_fail', 'crew_robbery_opportunity', 'clan_rob'];
   admin.get('/rob-log', async (req, res) => {
-    const limit = Math.max(1, Math.min(500, Math.floor(Number(req.query.limit) || 50)));
-    const action = String(req.query.action || '').trim().toLowerCase();
-
-    let robLog;
-    if (action) {
-      robLog = db.db.prepare(`SELECT * FROM admin_log WHERE action LIKE ? ORDER BY id DESC LIMIT ?`)
-        .run(`%${action}%`, limit);
-    } else {
-      robLog = db.db.prepare('SELECT * FROM admin_log ORDER BY id DESC LIMIT ?').all(limit);
+    try {
+      const limit = Math.max(1, Math.min(500, Math.floor(Number(req.query.limit) || 50)));
+      const action = String(req.query.action || '').trim().toLowerCase();
+      let rows;
+      if (action) {
+        rows = db.db.prepare('SELECT * FROM admin_log WHERE lower(action) LIKE ? ORDER BY id DESC LIMIT ?')
+          .all(`%${action}%`, limit);
+      } else {
+        const marks = ROB_LOG_ACTIONS.map(() => '?').join(',');
+        rows = db.db.prepare(`SELECT * FROM admin_log WHERE action IN (${marks}) ORDER BY id DESC LIMIT ?`)
+          .all(...ROB_LOG_ACTIONS, limit);
+      }
+      const names = await resolveNames([...new Set(rows.map(r => r.admin))]);
+      const robLog = rows.map(r => ({ ...r, adminName: names.get(r.admin) || null }));
+      res.json({
+        robLog,
+        total: robLog.length,
+        actionFilter: action || 'none'
+      });
+    } catch (err) {
+      console.error('[panel] rob-log failed:', err && err.message ? err.message : err);
+      res.status(500).json({ error: 'Could not load the robbery log.' });
     }
-
-    const names = await resolveNames(robLog.rows.map(r => r.admin));
-    const withName = rows => rows.map(r => ({ ...r, adminName: names.get(r.admin) || null }));
-
-    res.json({
-      robLog: withName(robLog.rows),
-      total: robLog.rows.length,
-      actionFilter: action || 'none'
-    });
   });
 
   admin.post('/economy', (req, res) => {

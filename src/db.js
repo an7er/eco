@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS users (
   title TEXT NOT NULL DEFAULT '',
   insuranceUntil INTEGER NOT NULL DEFAULT 0,
   jailUntil INTEGER NOT NULL DEFAULT 0,
-  notify INTEGER NOT NULL DEFAULT 0
+  notify INTEGER NOT NULL DEFAULT 0,
+  criminalLevel INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS transactions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -128,6 +129,7 @@ CREATE INDEX IF NOT EXISTS idx_activity_time ON activity(time DESC);
 try {
   const userCols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
   if (!userCols.includes('properties')) db.exec('ALTER TABLE users ADD COLUMN properties TEXT');
+  if (!userCols.includes('criminalLevel')) db.exec('ALTER TABLE users ADD COLUMN criminalLevel INTEGER NOT NULL DEFAULT 0');
 } catch (e) { console.error('[db] properties migration failed:', e.message); }
 
 // Full player activity log (.mine, .buy, .gamble, ...). Kept for 60 days.
@@ -164,7 +166,7 @@ function defaults(id) {
     quests: {},
     business: null, pet: null, house: null, farm: null,
     properties: [],
-    title: '', insuranceUntil: 0, jailUntil: 0, notify: 0
+    title: '', insuranceUntil: 0, jailUntil: 0, notify: 0, criminalLevel: 0
   };
 }
 
@@ -193,14 +195,15 @@ function getUser(id) {
     farm: row.farm ? parse(row.farm) : null,
     properties: row.properties ? parse(row.properties) : [],
     title: row.title, insuranceUntil: row.insuranceUntil,
-    jailUntil: row.jailUntil, notify: row.notify
+    jailUntil: row.jailUntil, notify: row.notify,
+    criminalLevel: row.criminalLevel || 0
   };
 }
 
 function saveUser(u) {
   db.prepare(`UPDATE users SET
     cash=?, bank=?, inventory=?, cooldowns=?, stats=?, gear=?, upgrades=?, voice=?,
-    quests=?, business=?, pet=?, house=?, farm=?, properties=?, title=?, insuranceUntil=?, jailUntil=?, notify=?
+    quests=?, business=?, pet=?, house=?, farm=?, properties=?, title=?, insuranceUntil=?, jailUntil=?, notify=?, criminalLevel=?
     WHERE id=?`).run(
     u.cash, u.bank, JSON.stringify(u.inventory), JSON.stringify(u.cooldowns),
     JSON.stringify(u.stats), JSON.stringify(u.gear), JSON.stringify(u.upgrades),
@@ -210,7 +213,8 @@ function saveUser(u) {
     u.house ? JSON.stringify(u.house) : null,
     u.farm ? JSON.stringify(u.farm) : null,
     JSON.stringify(Array.isArray(u.properties) ? u.properties : []),
-    u.title, u.insuranceUntil, u.jailUntil, u.notify, u.id
+    u.title, u.insuranceUntil, u.jailUntil, u.notify,
+    Math.max(0, Math.min(5, Math.floor(Number(u.criminalLevel) || 0))), u.id
   );
 }
 

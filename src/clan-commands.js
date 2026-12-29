@@ -18,7 +18,7 @@ const replies = {
 
 function getClan(userId) {
   const row = db.db.prepare(`
-    SELECT c.* FROM clans c
+    SELECT c.*, cm.role AS role, cm.contributes AS contributes FROM clans c
     JOIN clan_members cm ON cm.clan_id = c.id
     WHERE cm.user_id = ?
   `).get(userId);
@@ -63,7 +63,6 @@ clanCommands.clan = async (msg, args) => {
         db.db.prepare(
           `INSERT INTO clan_members (user_id, clan_id, role, joined_at) VALUES (?, ?, 'owner', ?)`
         ).run(msg.author.id, clanId, Date.now());
-        eco.save(u);
         db.logAdmin(msg.author.id, 'clan_create', `${name} [${tag}] cost=${config.clanCreateCost}`);
         return replies.ok(msg, `🏛️ Clan **${name}** [${tag}] created successfully!`);
       } catch (e) {
@@ -180,6 +179,80 @@ clanCommands.clan = async (msg, args) => {
       return replies.ok(msg, `👑 Clan ownership transferred to <@${id}>!`);
     }
 
+    case 'kick': {
+      if (!userClan) return replies.err(msg, 'You are not in a clan.');
+      const isOwner = userClan.owner_id === msg.author.id;
+      if (!isOwner && userClan.role !== 'officer') {
+        return replies.err(msg, 'Only the clan owner or officers can kick members.');
+      }
+      const id = mentionedId(args[1] || '');
+      if (!id) return replies.err(msg, 'Usage: .clan kick @user');
+      if (id === msg.author.id) return replies.err(msg, 'You cannot kick yourself. Use .clan leave.');
+      const member = getClanMembers(userClan.id).find(m => m.user_id === id);
+      if (!member) return replies.err(msg, 'That user is not in your clan.');
+      if (member.role === 'owner') return replies.err(msg, 'You cannot kick the clan owner.');
+      if (member.role === 'officer' && !isOwner) return replies.err(msg, 'Only the clan owner can kick officers.');
+      db.db.prepare('DELETE FROM clan_members WHERE user_id = ? AND clan_id = ?').run(id, userClan.id);
+      db.logAdmin(msg.author.id, 'clan_kick', `clan=${userClan.id} kicked=${id}`);
+      return replies.ok(msg, `👢 Kicked <@${id}> from **${userClan.name}**.`);
+    }
+
+    case 'officer': {
+      if (!userClan) return replies.err(msg, 'You are not in a clan.');
+      if (userClan.owner_id !== msg.author.id) {
+        return replies.err(msg, 'Only the clan owner can promote or demote officers.');
+      }
+      const id = mentionedId(args[1] || '');
+      if (!id) return replies.err(msg, 'Usage: .clan officer @user');
+      const member = getClanMembers(userClan.id).find(m => m.user_id === id);
+      if (!member) return replies.err(msg, 'That user is not in your clan.');
+      if (member.role === 'owner') return replies.err(msg, 'The clan owner is already the leader.');
+      const promote = member.role !== 'officer';
+      db.db.prepare('UPDATE clan_members SET role = ? WHERE user_id = ? AND clan_id = ?')
+        .run(promote ? 'officer' : 'member', id, userClan.id);
+      db.logAdmin(msg.author.id, promote ? 'clan_officer_promote' : 'clan_officer_demote', `clan=${userClan.id} user=${id}`);
+      return replies.ok(msg, promote
+        ? `👮 <@${id}> is now an officer of **${userClan.name}**.`
+        : `👤 <@${id}> is now a regular member of **${userClan.name}**.`);
+    }
+
+    case 'wars': {
+      const sub = (args[1] || '').toLowerCase();
+      if (!sub || sub === 'list') {
+        const wars = userClan
+          ? db.db.prepare(`SELECT w.*, a.name AS a_name, a.tag AS a_tag, b.name AS b_name, b.tag AS b_tag
+              FROM clan_wars w JOIN clans a ON a.id = w.clan_a_id JOIN clans b ON b.id = w.clan_b_id
+              WHERE (w.clan_a_id = ? OR w.clan_b_id = ?) AND w.status IN ('pending','active')
+              ORDER BY w.id DESC LIMIT 15`).all(userClan.id, userClan.id)
+          : db.db.prepare(`SELECT w.*, a.name AS a_name, a.tag AS a_tag, b.name AS b_name, b.tag AS b_tag
+              FROM clan_wars w JOIN clans a ON a.id = w.clan_a_id JOIN clans b ON b.id = w.clan_b_id
+              WHERE w.status IN ('pending','active') ORDER BY w.id DESC LIMIT 15`).all();
+        const lines = wars.map(w =>
+          `⚔️ **${w.a_name}** [${w.a_tag}] vs **${w.b_name}** [${w.b_tag}] — ${w.status} · since <t:${Math.floor((w.started_at || 0) / 1000)}:R>`);
+        return replies.embed(msg, baseEmbed('⚔️ Clan Wars',
+          lines.join('\n') || 'No active clan wars. Declare one with `.clan wars <clan tag>`.', 0xe74c3c));
+      }
+      if (!userClan) return replies.err(msg, 'You are not in a clan.');
+      if (userClan.owner_id !== msg.author.id && userClan.role !== 'officer') {
+        return replies.err(msg, 'Only the clan owner or officers can declare war.');
+      }
+      const targetClan = db.db.prepare('SELECT * FROM clans WHERE tag = ?').get(sub.toUpperCase());
+      if (!targetClan) return replies.err(msg, 'Target clan not found.');
+      if (targetClan.id === userClan.id) return replies.err(msg, 'Cannot declare war on your own clan.');
+      const existing = db.db.prepare(`SELECT * FROM clan_wars
+        WHERE status IN ('pending','active') AND ((clan_a_id = ? AND clan_b_id = ?) OR (clan_a_id = ? AND clan_b_id = ?))`)
+        .get(userClan.id, targetClan.id, targetClan.id, userClan.id);
+      if (existing) {
+        const article = existing.status === 'active' ? 'an' : 'a';
+        return replies.err(msg, `You already have ${article} ${existing.status} war with **${targetClan.name}**.`);
+      }
+      db.db.prepare(`INSERT INTO clan_wars (clan_a_id, clan_b_id, status, started_at) VALUES (?, ?, 'active', ?)`)
+        .run(userClan.id, targetClan.id, Date.now());
+      db.logAdmin(msg.author.id, 'clan_war_declare', `${userClan.tag} vs ${targetClan.tag}`);
+      return replies.embed(msg, baseEmbed('⚔️ War Declared!',
+        `**${userClan.name}** [${userClan.tag}] declared war on **${targetClan.name}** [${targetClan.tag}]!\nView wars with \`.clan wars list\`.`, 0xe74c3c));
+    }
+
     case 'help': {
       const embed = new EmbedBuilder()
         .setTitle('🏛️ Clan Commands')
@@ -193,10 +266,10 @@ clanCommands.clan = async (msg, args) => {
           '.clan bank withdraw <amt> — Owner: withdraw from clan bank\n' +
           '.clan transfer @user — Owner: transfer ownership\n' +
           '.clan kick @user — Officer/Owner: kick member\n' +
-          '.clan officer @user — Officer/Owner: promote to officer\n' +
+          '.clan officer @user — Owner: promote/demote officer\n' +
           '.clan wars — Declare war on another clan\n' +
           '.clan wars list — View active wars\n' +
-          '.clan rob @clan — Rob another clan (Owner only)\n'
+          '.clan rob <tag> — Officer/Owner: rob another clan\n'
         );
       return replies.embed(msg, embed);
     }

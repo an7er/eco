@@ -539,11 +539,11 @@
         <!-- ============ ROB ============ -->
         <section id="tab-rob">
           <div class="card">
-            <div class="card-h"><h2>🦹 Rob Settings</h2><span class="hint">Configure robbery chances, gear effects, PIN security, and safe floor</span></div>
-            <div class="fieldgrid" id="robSettings"></div>
+            <div class="card-h"><h2>🦹 Rob Settings</h2><span class="hint">Saved to the database — changes survive restarts and apply immediately</span></div>
+            <div class="fieldgrid" id="robSettings"><div class="muted">Loading…</div></div>
           </div>
           <div class="card">
-            <div class="card-h"><h2>📜 Robbery Log</h2><span class="hint">Latest 50 robbery actions</span></div>
+            <div class="card-h"><h2>📜 Robbery Log</h2><span class="hint">Latest 50 robbery attempts (successes, failures, clan &amp; crew robs)</span></div>
             <div id="robLogBox" class="muted">Loading…</div>
           </div>
         </section>
@@ -720,7 +720,12 @@ async function api(url, options = {}) {
     $('owner').value = owner;
     $('pw').value = '';
   }
-  if (!res.ok) throw new Error(data.error || 'Request failed');
+  if (!res.ok) {
+    const fallback = res.status >= 500
+      ? 'Server error (' + res.status + ') — check the Wispbyte console.'
+      : 'Request failed (HTTP ' + res.status + ')';
+    throw new Error(data.error || fallback);
+  }
   return data;
 }
 
@@ -990,34 +995,40 @@ async function treasuryAction(payload, okText) {
 async function loadRob() {
   try {
     const d = await api('/api/admin/rob-settings');
+    const num = (key, label, opts = '') =>
+      `<div class="field"><label>${label}</label><input data-rob="${key}" type="number" ${opts} value="${esc(d[key])}"></div>`;
     $('robSettings').innerHTML = `
-      <div class="field"><label>Rob fail chance</label><input data-rob="robFailChance" type="number" step="0.01" min="0" max="1" value="${d.robFailChance}"></div>
-      <div class="field"><label>Rob cooldown (minutes)</label><input data-rob="robCooldown" type="number" value="${Math.round(d.robCooldown)}"></div>
-      <div class="field"><label>Bank rob cooldown (minutes)</label><input data-rob="bankRobCooldown" type="number" value="${Math.round(d.bankRobCooldown)}"></div>
-      <div class="field"><label>Rob min %</label><input data-rob="robMinPct" type="number" min="1" max="99" value="${d.robMinPct}"></div>
-      <div class="field"><label>Rob max %</label><input data-rob="robMaxPct" type="number" min="1" max="99" value="${d.robMaxPct}"></div>
-      <div class="field"><label>Bank rob min %</label><input data-rob="bankRobMinPct" type="number" min="1" max="99" value="${d.bankRobMinPct}"></div>
-      <div class="field"><label>Bank rob max %</label><input data-rob="bankRobMaxPct" type="number" min="1" max="99" value="${d.bankRobMaxPct}"></div>
-      <div class="field"><label>Bank protection (days)</label><input data-rob="bankProtectMs" type="number" step="0.01" min="0" value="${d.bankProtectMs}"></div>
-      <div class="field"><label>Jail time (minutes)</label><input data-rob="jailMs" type="number" value="${Math.round(d.jailMs)}"></div>
-      <div class="field"><label>Safe floor %</label><input data-rob="safeFloorPct" type="number" min="0" max="50" value="${d.safeFloorPct}"></div>
-      <div class="field"><label>Crew rob cooldown (minutes)</label><input data-rob="crewRobCooldown" type="number" value="${Math.round(d.crewRobCooldown)}"></div>
-      <div class="field"><label>Crew rob multiplier</label><input data-rob="crewRobMultiplier" type="number" step="0.1" min="0" max="5" value="${d.crewRobMultiplier}"></div>
-      <div class="field"><label>Crew online required</label><input data-rob="crewRobOnlineReq" type="number" min="1" max="10" value="${d.crewRobOnlineReq}"></div>
-      <div class="field"><label>PIN cooldown (minutes)</label><input data-rob="robPINCooldown" type="number" value="${Math.round(d.robPINCooldown)}"></div>
-      <div class="field"><label>PIN max attempts</label><input data-rob="robPINMaxAttempts" type="number" min="1" max="10" value="${d.robPINMaxAttempts}"></div>
-      <div class="field"><label>Protection effective %</label><input data-rob="protectionEffectivePct" type="number" min="0" max="100" value="${d.protectionEffectivePct}"></div>
-      <div class="field"><label>Cash protection items</label><input data-rob="cashProtectionItems" type="text" value="${d.cashProtectionItems.join(', ')}"></div>
-      <button class="btn primary" id="saveRob">Save Rob Settings</button>
+      <div class="field"><label>Rob fail chance (0–1)</label><input data-rob="robFailChance" type="number" step="0.01" min="0" max="1" value="${esc(d.robFailChance)}"></div>
+      ${num('robCooldown', 'Rob cooldown (minutes)', 'step="1" min="1" max="10080"')}
+      ${num('bankRobCooldown', 'Bank rob cooldown (minutes)', 'step="1" min="1" max="10080"')}
+      ${num('robMinPct', 'Rob min %', 'step="1" min="1" max="99"')}
+      ${num('robMaxPct', 'Rob max %', 'step="1" min="1" max="99"')}
+      ${num('bankRobMinPct', 'Bank rob min %', 'step="1" min="1" max="99"')}
+      ${num('bankRobMaxPct', 'Bank rob max %', 'step="1" min="1" max="99"')}
+      ${num('bankRobChanceMin', 'Bank rob chance min %', 'step="1" min="0" max="100"')}
+      ${num('bankRobChanceMax', 'Bank rob chance max %', 'step="1" min="0" max="100"')}
+      ${num('bankProtectMs', 'Bank protection (days)', 'step="0.5" min="0" max="365"')}
+      ${num('jailMs', 'Jail time on fail (minutes)', 'step="1" min="0" max="10080"')}
+      ${num('safeFloorPct', 'Safe floor % (never stealable)', 'step="1" min="0" max="50"')}
+      ${num('crewRobCooldown', 'Crew rob cooldown (minutes)', 'step="1" min="0" max="10080"')}
+      ${num('crewRobMultiplier', 'Crew rob multiplier', 'step="0.1" min="0.1" max="5"')}
+      ${num('crewRobOnlineReq', 'Crew members required online', 'step="1" min="1" max="10"')}
+      ${num('robPINCooldown', 'PIN lockout cooldown (minutes)', 'step="1" min="0" max="1440"')}
+      ${num('robPINMaxAttempts', 'PIN max wrong attempts', 'step="1" min="1" max="10"')}
+      ${num('protectionEffectivePct', 'Protected target: cut reduced to % of normal', 'step="1" min="0" max="100"')}
+      <div class="field"><label>Cash protection items (comma-separated item types that shield the target)</label><input data-rob="cashProtectionItems" type="text" value="${esc((d.cashProtectionItems || []).join(', '))}"></div>
+      <div class="field" style="grid-column:1/-1;display:flex;align-items:flex-end;gap:12px">
+        <button class="btn primary" id="saveRob">Save Rob Settings</button>
+        <span class="hint">Min % must be ≤ Max %. Rob = unbanked cash · Bank rob = bank (needs the PIN code).</span>
+      </div>
     `;
     $('saveRob').onclick = async () => {
       const inputs = [...document.querySelectorAll('[data-rob]')];
       for (const input of inputs) {
         const key = input.dataset.rob;
-        let value = input.value;
-        if (input.type === 'number' && input.step && parseFloat(input.step) < 1) value = Number(value);
-        else if (input.type === 'number') value = Number(value);
-        else if (key === 'cashProtectionItems') value = value.split(',').map(s => s.trim()).filter(Boolean);
+        let value;
+        if (key === 'cashProtectionItems') value = input.value.split(',').map(s => s.trim()).filter(Boolean);
+        else value = Number(input.value);
         try {
           await api('/api/admin/rob-settings', { method: 'POST', body: JSON.stringify({ key, value }) });
         } catch (e) { toast(e.message, 'err'); return; }
@@ -1028,10 +1039,16 @@ async function loadRob() {
     try {
       const log = await api('/api/admin/rob-log?limit=50');
       const rows = log.robLog.map(l =>
-        `<tr><td class="muted" style="white-space:nowrap">${fmtTime(l.time)}</td><td>${esc(l.adminName || l.admin)}</td><td>${esc(l.action)}</td><td class="num">${esc(l.details)}</td></tr>`).join('');
-      $('robLogBox').innerHTML = table('<th>Time</th><th>Admin</th><th>Action</th><th>Details</th>', rows, 'No robberies logged yet.');
-    } catch (e) { toast(e.message, 'err'); }
-  } catch (e) { toast(e.message, 'err'); }
+        `<tr><td class="muted" style="white-space:nowrap">${fmtTime(l.time)}</td><td>${playerCell(l.adminName, l.admin, 26)}</td><td><span class="tag">${esc(l.action)}</span></td><td>${esc(l.details)}</td></tr>`).join('');
+      $('robLogBox').innerHTML = table('<th>Time</th><th>Player</th><th>Action</th><th>Details</th>', rows, 'No robberies logged yet.');
+    } catch (e) {
+      $('robLogBox').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+      toast(e.message, 'err');
+    }
+  } catch (e) {
+    $('robSettings').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    toast(e.message, 'err');
+  }
 }
 
 // ---------- Economy ----------

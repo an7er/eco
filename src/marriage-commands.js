@@ -68,14 +68,15 @@ marriageCommands.marry = async (msg, args) => {
   }
 
   const ringTier = getRingTier(u) || 'simple';
-  const ring = RING_TIERS[ringTier];
-  const ringPrice = ring ? ring.price : 50000;
+  const ring = RING_TIERS[ringTier] || RING_TIERS.simple;
 
-  if (!eco.takeCash(msg.author.id, config.marriageCost, 'marry', `to ${id}`)) {
+  if (u.cash < config.marriageCost) {
     return replies.err(msg, `Need **${money(config.marriageCost)}** to marry.`);
   }
 
-  // Consume the ring
+  // Charge and consume the ring on the same fresh user object, then save once
+  // (using a stale object after takeCash would silently refund the cost).
+  u.cash -= config.marriageCost;
   u.inventory.items = u.inventory.items.filter(item => {
     if (typeof item === 'object' && item.type === 'ring' && item.tier === ringTier) return false;
     if (typeof item === 'string' && item === `ring:${ringTier}`) return false;
@@ -89,7 +90,10 @@ marriageCommands.marry = async (msg, args) => {
     db.logAdmin(msg.author.id, 'marry', `married ${id} ring=${ringTier} cost=${config.marriageCost}`);
     return replies.ok(msg, `💍 You married <@${id}> with a ${ring.emoji} **${ring.name}**! Congratulations!`);
   } catch (e) {
-    eco.mint(msg.author.id, config.marriageCost, 'refund', 'marry failed');
+    // Refund the cost and give the ring back if the marriage row could not be saved.
+    u.cash += config.marriageCost;
+    u.inventory.items.push({ type: 'ring', tier: ringTier, name: ring.name, value: ring.price });
+    eco.save(u);
     return replies.err(msg, 'Marriage failed.');
   }
 };
@@ -115,8 +119,6 @@ marriageCommands.divorce = async (msg, args) => {
   }
   db.db.prepare('DELETE FROM marriages WHERE user_id = ? OR spouse_id = ?')
     .run(msg.author.id, msg.author.id);
-  db.db.prepare('DELETE FROM marriages WHERE user_id = ? OR spouse_id = ?')
-    .run(spouse, spouse);
   db.logAdmin(msg.author.id, 'divorce', `divorced ${spouse} cost=${config.marriageDivorceCost}`);
   return replies.ok(msg, `💔 You divorced <@${spouse}>.`);
 };
