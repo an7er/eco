@@ -1,6 +1,7 @@
 require('dotenv').config();
 
 const minute = 60 * 1000;
+const hour = 60 * minute;
 
 // Only these Discord user IDs are allowed to perform admin actions (and open the panel).
 // OWNER_IDS is a comma-separated list; placeholders/invalid values are ignored.
@@ -40,7 +41,79 @@ module.exports = {
   bankRobChanceMin: 50, bankRobChanceMax: 50,
   bankProtectMs: 3 * 24 * minute * 60,
   robFailChance: 0.45,
+
+  // --- Expanded rob system ---
+  robRiskStyles: ['snatch', 'heist', 'all-in'],
+  robRiskDescriptions: {
+    snatch: 'Quick grab (20-40% of target, 1.5x fail chance)',
+    heist: 'Planned job (30-60% of target, normal fail chance)',
+    allin: 'Maximum take (40-80% of target, 2x fail chance, jail risk)'
+  },
+  robGear: ['none', 'lockpick', 'mask', 'crowbar', 'drill', 'getaway car'],
+  robGearEffects: {
+    none: { failMult: 1.0, cashMult: 1.0, bankMult: 1.0 },
+    lockpick: { failMult: 0.85, cashMult: 1.1, bankMult: 1.0 },
+    mask: { failMult: 0.95, cashMult: 1.05, bankMult: 1.0 },
+    crowbar: { failMult: 0.90, cashMult: 1.15, bankMult: 1.0 },
+    drill: { failMult: 0.80, cashMult: 1.25, bankMult: 1.0 },
+    getawayCar: { failMult: 0.75, cashMult: 1.35, bankMult: 1.1 }
+  },
+  robCriminalLevel: 0,          // starts at 0, max 5; each failed rob += 1 (reset on success)
+  criminalLevelPenalties: {
+    1: { extraFailChance: 0.05, extraJailMult: 1.0 },
+    2: { extraFailChance: 0.10, extraJailMult: 1.2 },
+    3: { extraFailChance: 0.15, extraJailMult: 1.4 },
+    4: { extraFailChance: 0.20, extraJailMult: 1.6 },
+    5: { extraFailChance: 0.25, extraJailMult: 1.8 }
+  },
+  robPINCooldown: 60 * 1000,
+  robPINMaxAttempts: 3,
+
+  // crew robbery
+  crewRobCooldown: 10 * 60 * 1000, // 10 min between crew robs
+  crewRobMemberCountReq: 2,        // minimum crew members online for crew rob
+  crewRobMultiplier: 1.3,          // crew rob takes 30% more with members participating
+  crewRobOnlineReq: 3,             // minimum crew members online to enable crew rob
+
+  // cash protection
+  cashProtectionItem: 'bailcard', // item type that prevents cash loss on rob fail
+  cashProtectionDuration: 24 * 60 * 60 * 1000, // 24h protection after being robbed
+  safeFloorPct: 5,                 // minimum % that can never be stolen (of cash or bank)
+  safeFloorExemptRoles: [],        // role IDs exempt from safe floor
+  cashProtectionItems: ['bailcard', 'shield', 'fortknock'], // additional protectable item types
+  protectionEffectivePct: 20,      // % of robbery blocked by protection (if target has bail card)
   jailMs: 5 * minute,
+
+  // Clan system
+  clanCreateCost: 50000,          // Cost to create a clan
+  clanMaxMembers: 20,             // Max members per clan
+  clanMinRankUpMembers: 3,        // Min members to unlock clan bank
+  clanSharedBankPercent: 10,      // % of member earnings to shared bank
+  clanWarCooldownMs: 24 * hour,   // 24h between clan wars
+  clanRobBonusPct: 50,            // Clan rob takes 50% more from target
+
+  // Marriage system
+  marriageCost: 5000,          // Cost to marry someone
+  marriageDivorceCost: 10000,  // Cost to divorce
+  marriageSharedPercent: 20,   // % bonus when spouses work together
+  marriageMaxSpouses: 1,       // Monogamy for now
+
+  // Wealth ranks
+  wealthRanks: [
+    { name: 'Copper',   min: 0,     color: '#B87333' },
+    { name: 'Bronze',   min: 10000, color: '#CD7F32' },
+    { name: 'Silver',   min: 50000, color: '#C0C0C0' },
+    { name: 'Gold',     min: 250000, color: '#FFD700' },
+    { name: 'Emerald',  min: 1000000, color: '#50C878' },
+    { name: 'Diamond',  min: 5000000, color: '#B9F2FF' },
+    { name: 'Netherite',min: 20000000, color: '#2F4F4F' }
+  ],
+  rankBonusPercent: 5,         // Each rank up gives +5% daily/work bonus
+
+  // Grow House ↔ Shop integration
+  growSellMultiplier: 1.0,   // Multiplier when selling grow products to economy
+  growSeedPackPrice: 25000,  // Cost of a grow seed pack in shop
+  growSeedPackContents: ['bud', 'haze', 'skunk'], // Seeds included in pack
 
   // Drops
   dropMinDelay: 1 * minute,

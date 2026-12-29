@@ -427,6 +427,157 @@ function startPanel(client) {
     });
   });
 
+  // Rob Settings and Log
+  admin.get('/rob-settings', (req, res) => {
+    res.json({
+      robCooldown: config.robCooldown / 60000, // in minutes
+      bankRobCooldown: config.bankRobCooldown / 60000,
+      robFailChance: config.robFailChance,
+      robMinPct: config.robMinPct,
+      robMaxPct: config.robMaxPct,
+      bankRobMinPct: config.bankRobMinPct,
+      bankRobMaxPct: config.bankRobMaxPct,
+      bankRobChanceMin: config.bankRobChanceMin,
+      bankRobChanceMax: config.bankRobChanceMax,
+      bankProtectMs: config.bankProtectMs / (24 * 60 * 60 * 1000), // in days
+      jailMs: config.jailMs / 60000, // in minutes
+      safeFloorPct: config.safeFloorPct,
+      crewRobCooldown: config.crewRobCooldown / 60000,
+      crewRobMultiplier: config.crewRobMultiplier,
+      crewRobOnlineReq: config.crewRobOnlineReq,
+      robPINCooldown: config.robPINCooldown / 60000,
+      robPINMaxAttempts: config.robPINMaxAttempts,
+      cashProtectionItems: config.cashProtectionItems,
+      protectionEffectivePct: config.protectionEffectivePct,
+      criminalLevelPenalties: config.criminalLevelPenalties
+    });
+  });
+
+  admin.post('/rob-settings', (req, res) => {
+    const body = req.body || {};
+    const key = String(body.key || '');
+    const value = body.value;
+
+    // Validate and set rob settings
+    let result = { ok: false, error: 'Invalid setting.' };
+
+    switch (key) {
+      case 'robFailChance':
+        if (Number.isFinite(value) && value >= 0 && value <= 1) {
+          config.robFailChance = value;
+          result = { ok: true, value: config.robFailChance };
+        } else { result.error = 'robFailChance must be between 0 and 1.'; }
+        break;
+      case 'robMinPct':
+        if (Number.isInteger(value) && value >= 1 && value <= 99) {
+          config.robMinPct = value;
+          result = { ok: true, value: config.robMinPct };
+        } else { result.error = 'robMinPct must be an integer 1-99.'; }
+        break;
+      case 'robMaxPct':
+        if (Number.isInteger(value) && value >= 1 && value <= 99) {
+          config.robMaxPct = value;
+          result = { ok: true, value: config.robMaxPct };
+        } else { result.error = 'robMaxPct must be an integer 1-99.'; }
+        break;
+      case 'bankRobMinPct':
+        if (Number.isInteger(value) && value >= 1 && value <= 99) {
+          config.bankRobMinPct = value;
+          result = { ok: true, value: config.bankRobMinPct };
+        } else { result.error = 'bankRobMinPct must be an integer 1-99.'; }
+        break;
+      case 'bankRobMaxPct':
+        if (Number.isInteger(value) && value >= 1 && value <= 99) {
+          config.bankRobMaxPct = value;
+          result = { ok: true, value: config.bankRobMaxPct };
+        } else { result.error = 'bankRobMaxPct must be an integer 1-99.'; }
+        break;
+      case 'bankProtectMs':
+        if (Number.isInteger(value) && value > 0) {
+          config.bankProtectMs = value;
+          result = { ok: true, value: config.bankProtectMs / (24 * 60 * 60 * 1000) + ' days' };
+        } else { result.error = 'bankProtectMs must be a positive integer.'; }
+        break;
+      case 'jailMs':
+        if (Number.isInteger(value) && value > 0) {
+          config.jailMs = value;
+          result = { ok: true, value: config.jailMs / 60000 + ' minutes' };
+        } else { result.error = 'jailMs must be a positive integer.'; }
+        break;
+      case 'safeFloorPct':
+        if (Number.isInteger(value) && value >= 0 && value <= 50) {
+          config.safeFloorPct = value;
+          result = { ok: true, value: config.safeFloorPct };
+        } else { result.error = 'safeFloorPct must be an integer 0-50.'; }
+        break;
+      case 'crewRobMultiplier':
+        if (Number.isFinite(value) && value > 0 && value <= 5) {
+          config.crewRobMultiplier = value;
+          result = { ok: true, value: config.crewRobMultiplier };
+        } else { result.error = 'crewRobMultiplier must be between 0 and 5.'; }
+        break;
+      case 'crewRobOnlineReq':
+        if (Number.isInteger(value) && value >= 1 && value <= 10) {
+          config.crewRobOnlineReq = value;
+          result = { ok: true, value: config.crewRobOnlineReq };
+        } else { result.error = 'crewRobOnlineReq must be an integer 1-10.'; }
+        break;
+      case 'robPINCooldown':
+        if (Number.isInteger(value) && value > 0) {
+          config.robPINCooldown = value;
+          result = { ok: true, value: config.robPINCooldown / 60000 + ' minutes' };
+        } else { result.error = 'robPINCooldown must be a positive integer.'; }
+        break;
+      case 'robPINMaxAttempts':
+        if (Number.isInteger(value) && value >= 1 && value <= 10) {
+          config.robPINMaxAttempts = value;
+          result = { ok: true, value: config.robPINMaxAttempts };
+        } else { result.error = 'robPINMaxAttempts must be an integer 1-10.'; }
+        break;
+      case 'cashProtectionItems':
+        if (Array.isArray(value)) {
+          config.cashProtectionItems = value;
+          result = { ok: true, value: config.cashProtectionItems };
+        } else { result.error = 'cashProtectionItems must be an array.'; }
+        break;
+      case 'protectionEffectivePct':
+        if (Number.isInteger(value) && value >= 0 && value <= 100) {
+          config.protectionEffectivePct = value;
+          result = { ok: true, value: config.protectionEffectivePct };
+        } else { result.error = 'protectionEffectivePct must be an integer 0-100.'; }
+        break;
+      default:
+        result.error = `Unknown setting: ${key}`;
+    }
+
+    if (result.ok) {
+      db.logAdmin('panel', 'rob_settings_set', `${key}=${value}`);
+    }
+    return res.json(result);
+  });
+
+  admin.get('/rob-log', async (req, res) => {
+    const limit = Math.max(1, Math.min(500, Math.floor(Number(req.query.limit) || 50)));
+    const action = String(req.query.action || '').trim().toLowerCase();
+
+    let robLog;
+    if (action) {
+      robLog = db.db.prepare(`SELECT * FROM admin_log WHERE action LIKE ? ORDER BY id DESC LIMIT ?`)
+        .run(`%${action}%`, limit);
+    } else {
+      robLog = db.db.prepare('SELECT * FROM admin_log ORDER BY id DESC LIMIT ?').all(limit);
+    }
+
+    const names = await resolveNames(robLog.rows.map(r => r.admin));
+    const withName = rows => rows.map(r => ({ ...r, adminName: names.get(r.admin) || null }));
+
+    res.json({
+      robLog: withName(robLog.rows),
+      total: robLog.rows.length,
+      actionFilter: action || 'none'
+    });
+  });
+
   admin.post('/economy', (req, res) => {
     const body = req.body || {};
     if (body.action === 'shop') {

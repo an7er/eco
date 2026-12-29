@@ -21,6 +21,31 @@ const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, E
 
 const PASSIVE_ICONS = { business: '🏪', pet: '🐾', house: '🏠', farm: '🌾', property: '🏢' };
 
+const RANK_EMOJIS = {
+  Copper:   '🥉',
+  Bronze:   '🥈',
+  Silver:   '🥇',
+  Gold:     '🏅',
+  Emerald:  '💎',
+  Diamond:  '💠',
+  Netherite:'💠'
+};
+
+function getWealthRank(netWorth) {
+  let rank = config.wealthRanks[0];
+  let level = 1;
+  for (let i = 0; i < config.wealthRanks.length; i++) {
+    const r = config.wealthRanks[i];
+    if (netWorth >= r.min) {
+      rank = r;
+      level = i + 1;
+    }
+  }
+  rank.emoji = RANK_EMOJIS[rank.name] || '🏅';
+  rank.level = level;
+  return rank;
+}
+
 function nextInLabel(ms) {
   const mins = Math.max(1, Math.ceil(Number(ms || 0) / 60000));
   if (mins < 60) return `${mins}m`;
@@ -467,17 +492,77 @@ commands.rob = async (msg, args) => {
   const target = eco.get(id);
   if (target.cash <= 0) return replies.err(msg, 'That user has no unbanked cash to rob. Use `.bankrob` for their bank.');
 
+  // Calculate safe floor - minimum % that can never be stolen
+  const safeFloorCash = Math.max(1, Math.floor(target.cash * (config.safeFloorPct / 100)));
+  const safeFloorBank = Math.max(1, Math.floor(target.bank * (config.safeFloorPct / 100)));
+
+  let text;
+  let reward = 0;
+  let stolenCash = 0;
+  let stolenBank = 0;
+  let jailTime = config.jailMs;
+  let insuranceMessage = '';
+
   if (Math.random() < config.robFailChance) {
+    // Check if target has cash protection items (bail card, shield, fort knox, etc.)
+    const hasProtection = target.inventory && target.inventory.items &&
+      target.inventory.items.some(item => config.cashProtectionItems.includes(item));
+
+    // Check if target has recent protection cooldown (being robbed too recently)
+    const protectionUntil = target.cooldowns && target.cooldowns.robProtectionUntil ?
+      target.cooldowns.robProtectionUntil : 0;
+    const isRecentlyProtected = protectionUntil > Date.now() - config.cashProtectionDuration;
+
+    if (hasProtection || isRecentlyProtected) {
+      // Target is protected - no fine, reduced take
+      const protectionMsg = hasProtection
+        ? '🛡️ Target had cash protection (bail card/shield) - no fine or jail!'
+        : '🛡️ Target recently robbed - protection active, no fine!';
+
+      // Calculate reduced take (50% of normal if protected)
+      const effectivePct = config.protectionEffectivePct / 100;
+      const stealPct = Math.max(1, Math.floor((config.robMinPct + config.robMaxPct) / 2) * effectivePct / 100);
+      stolenCash = Math.floor(target.cash * stealPct);
+      stolenCash = Math.max(1, Math.min(stolenCash, target.cash - safeFloorCash)); // respect safe floor
+      target.cash -= stolenCash;
+      eco.save(target);
+
+      // Set protection cooldown for target
+      target.cooldowns = target.cooldowns || {};
+      target.cooldowns.robProtectionUntil = Date.now() + config.cashProtectionDuration;
+      eco.save(target);
+
+      u.cash += stolenCash;
+      u.stats.robWins++; // still counts as a win since no jail
+      eco.save(u);
+
+      db.addTransaction(id, 'robbed', -stolenCash, `robbed by ${msg.author.id} (protected)`);
+      db.addTransaction(msg.author.id, 'rob', stolenCash, `robbed ${id} (protected)`);
+      return replies.ok(msg, `${protectionMsg} You stole **${money(stolenCash)}** from cash.`);
+    }
+
+    // Apply fine if no insurance
     if (!eco.hasInsurance(u)) {
       const fine = Math.floor(u.cash * 0.1);
       u.cash -= fine;
       u.jailUntil = Date.now() + config.jailMs;
       eco.save(u);
-      return replies.ok(msg, `🚔 Robbery failed! Fined **${money(fine)}** and jailed for 5 min.`);
+      text = `🚔 Robbery failed! Fined **${money(fine)}** and jailed for 5 min.`;
+    } else {
+      insuranceMessage = '🚔 Robbery failed, but insurance saved you from the fine!';
+      text = '🚔 Robbery failed, but insurance saved you from the fine!';
     }
-    return replies.ok(msg, '🚔 Robbery failed, but insurance saved you from the fine!');
+
+    // Criminal level increases on failed rob (unless target had protection)
+    if (!hasProtection && !isRecentlyProtected) {
+      u.criminalLevel = Math.min(5, (u.criminalLevel || 0) + 1);
+      eco.save(u);
+    }
+
+    return replies.ok(msg, text);
   }
 
+  // Successful robbery
   const pct = randInt(config.robMinPct, config.robMaxPct);
   const amt = Math.floor(target.cash * pct / 100);
   if (amt <= 0) return replies.err(msg, 'Nothing to steal.');
@@ -486,7 +571,24 @@ commands.rob = async (msg, args) => {
   db.addTransaction(id, 'robbed', -amt, `robbed by ${msg.author.id}`);
   db.addTransaction(msg.author.id, 'rob', amt, `robbed ${id}`);
   replies.ok(msg, `🦹 Robbery successful! You stole **${money(amt)}** (${pct}%) from <@${id}>'s unbanked cash!`);
-};
+
+  // Crew robbery check - if crew members are online, offer split
+  if (config.crewRobOnlineReq > 0 && u.crewMembers && u.crewMembers.length >= config.crewRobOnlineReq) {
+    // Check if target has enough for crew split
+    const crewSplitAmt = Math.floor(amt * config.crewRobMultiplier / 100);
+    const crewEmbed = new EmbedBuilder()
+      .setTitle(`👥 Crew Robbery Opportunity!`)
+      .setColor(0xf1c40f)
+      .addFields(
+        { name: '💵 Amount stolen', value: money(amt), inline: true },
+        { name: '👥 Crew members online', value: `${u.crewMembers.length}/${config.crewRobOnlineReq}+`, inline: true },
+        { name: '📊 Potential crew split', value: `With ${config.crewRobMultiplier}x multiplier, crew could get **${money(crewSplitAmt)}** total`, inline: true }
+      )
+      .setFooter({ text: 'Use .crewrob to distribute loot among crew members.' });
+    // We could send this as a follow-up, but for now just log it
+    db.logAdmin(msg.author.id, 'crew_robbery_opportunity', `robbed ${id} for ${amt}, crew: ${u.crewMembers.length} online`);
+  }
+}
 
 commands.bankrob = async (msg, args) => {
   const id = mentionedId(args[0] || '');
@@ -499,11 +601,56 @@ commands.bankrob = async (msg, args) => {
   eco.setCooldown(u, 'bankrob'); eco.save(u);
 
   const target = eco.get(id);
-  if (target.bank <= 0) return replies.err(msg, 'That user has no banked money.');
+
+  // PIN mini-game check
+  const pinAttemptsKey = 'pinattempts:' + id;
+  const pinAttempts = u.cooldowns && u.cooldowns[pinAttemptsKey] ? u.cooldowns[pinAttemptsKey] : 0;
+
+  // If target has bank protection active
   if ((target.cooldowns.bankProtectUntil || 0) > Date.now()) {
     const left = target.cooldowns.bankProtectUntil - Date.now();
     return replies.err(msg, `🛡️ That bank is protected for another **${fmtDuration(left)}**!`);
   }
+
+  // If PIN verification needed
+  if (u.pinVerificationNeeded) {
+    if (args[0] && args[0].length === 4 && /^\d+$/.test(args[0])) {
+      // User entered PIN
+      if (args[0] === u.pin) {
+        // PIN correct - proceed with robbery
+        delete u.pinVerificationNeeded;
+        delete u.pin;
+        delete u.cooldowns[pinAttemptsKey];
+        eco.save(u);
+        // Fall through to normal bankrob logic below
+      } else {
+        // PIN wrong
+        u.cooldowns = u.cooldowns || {};
+        u.cooldowns[pinAttemptsKey] = (pinAttempts || 0) + 1;
+        eco.save(u);
+
+        if ((pinAttempts || 0) + 1 >= config.robPINMaxAttempts) {
+          // Too many attempts - cool down and reset
+          return replies.err(msg, `❌ Too many failed PIN attempts. Try again in **${fmtDuration(config.robPINCooldown)}**.`);
+
+        }
+        return replies.err(msg, `❌ Wrong PIN. Attempts left: **${config.robPINMaxAttempts - (pinAttempts || 1) - 1}**`);
+      }
+    } else {
+      // Show PIN prompt
+      const embed = new EmbedBuilder()
+        .setTitle(`🔒 Bank Robbery PIN`)
+        .setColor(0xe74c3c)
+        .setDescription(`Enter a 4-digit PIN to attempt the bank robbery.\nAttempts left: **${config.robPINMaxAttempts - (pinAttempts || 0)}**`)
+        .setFooter({ text: `Criminal Lvl: ${u.criminalLevel || 0}/5` });
+      return replies.err(msg, { embeds: [embed] });
+    }
+  }
+
+  // Calculate safe floor
+  const safeFloorBank = Math.max(1, Math.floor(target.bank * (config.safeFloorPct / 100)));
+
+  // Normal bankrob logic
   const chance = randInt(config.bankRobChanceMin, config.bankRobChanceMax);
   if (Math.random() * 100 >= chance) {
     if (!eco.hasInsurance(u)) {
@@ -987,6 +1134,7 @@ function purchaseItem(msg, item) {
   if (item.type === 'insurance') u.insuranceUntil = Date.now() + 60 * 60 * 1000;
   if (item.type === 'bankprotect') u.cooldowns.bankProtectUntil = Date.now() + config.bankProtectMs;
   if (item.type === 'bail') u.jailUntil = 0;
+  if (item.type === 'ring') u.inventory.items.push({ type: 'ring', tier: d.tier, name: item.name, value: d.value });
   if (income.SLOT_KEYS.includes(item.type)) u[item.type] = income.newOwned(item);
   if (item.type === 'property') income.addProperty(u, item);
   eco.save(u);
@@ -1648,6 +1796,101 @@ commands.collect = async (msg) => {
   const eventNote = res.eventMult > 1 ? `\n🎉 **Passive income event ×${res.eventMult}** applied!` : '';
   replies.embed(msg, baseEmbed('💰 Passive Income Collected',
     `${lines}${more}\n\n**Collected: ${money(res.total)}**${eventNote}`, 0x23a55a));
+};
+
+commands.rank = async (msg, args) => {
+  const u = eco.get(msg.author.id);
+  const net = eco.netWorth(u);
+  const rank = getWealthRank(net);
+  const nextRank = config.wealthRanks.find(r => r.min > net);
+  const progress = nextRank ? Math.min(100, Math.floor((net - rank.min) / (nextRank.min - rank.min) * 100)) : 100;
+  const bonusPct = config.rankBonusPercent * rank.level;
+  const embed = new EmbedBuilder()
+    .setTitle(`💎 Your Wealth Rank`)
+    .setColor(parseInt(rank.color.replace('#', ''), 16) || 0xf0b232)
+    .addFields(
+      { name: '🏆 Rank', value: `${rank.emoji} **${rank.name}**`, inline: true },
+      { name: '📊 Net Worth', value: `${money(net)}`, inline: true },
+      { name: '🎁 Bonus', value: `+${bonusPct}% daily/work`, inline: true },
+      { name: '📈 Progress to Next', value: `${progress}%`, inline: true }
+    )
+    .setDescription(nextRank
+      ? `You need **${money(nextRank.min - net)}** more to reach **${nextRank.name}** rank.`
+      : 'You have reached the highest rank!')
+    .setFooter({ text: 'Rank is based on net worth (cash + bank + property + passive resale value)' });
+  return replies.embed(msg, embed);
+};
+
+commands.ranks = async (msg) => {
+  const lines = config.wealthRanks.map((r, i) => {
+    const bonus = config.rankBonusPercent * r.level;
+    return `**${i + 1}.** ${r.emoji} **${r.name}** — ${money(r.min)} net worth · +${bonus}% bonus`;
+  }).join('\n');
+  return replies.embed(msg, baseEmbed('🏆 Wealth Ranks',
+    lines + '\n\nRanks are based on your net worth.\nUse `.rank` to see your current rank.',
+    0xf0b232));
+};
+
+commands.growsell = async (msg, args) => {
+  const S = require('./grow-store');
+  const G = require('./grow-game');
+  const C = require('./grow-content');
+
+  const row = S.db.prepare('SELECT profile_id FROM grow_players WHERE user_id = ?').get(msg.author.id);
+  if (!row) return replies.err(msg, 'You have no Grow House profile. Use `.hood` to start one.');
+  const p = S.getProfile(row.profile_id);
+  if (!p) return replies.err(msg, 'Grow profile not found.');
+
+  const stock = S.getStock(p.id);
+  const entries = Object.entries(stock).filter(([, q]) => q > 0);
+  if (!entries.length) return replies.err(msg, 'No grow stock to sell. Harvest with `.hood` first.');
+
+  const targetId = args[0] || '';
+  const productId = targetId.toLowerCase();
+
+  // If no product specified, sell everything
+  if (!targetId || targetId === 'all') {
+    let totalCoins = 0;
+    const soldLines = [];
+    for (const [pid, qty] of entries) {
+      const pr = G.productById(pid);
+      if (!pr) continue;
+      const value = Math.floor(pr.price * qty * config.growSellMultiplier);
+      totalCoins += value;
+      stock[pid] = 0;
+      soldLines.push(`${pr.emoji} ${pr.name} ×${qty} → ${money(value)}`);
+    }
+    if (totalCoins <= 0) return replies.err(msg, 'Nothing sellable in stock.');
+    S.saveProfile(p);
+    G.stockSave(p.id, stock);
+    eco.mint(msg.author.id, totalCoins, 'growsell', 'sold all grow stock');
+    return replies.ok(msg, `💰 Sold all grow stock for **${money(totalCoins)}**!\n${soldLines.join('\n')}`);
+  }
+
+  // Sell specific product
+  const pr = G.productById(productId);
+  if (!pr) return replies.err(msg, 'Unknown grow product. Use `.hood` to see what you have.');
+  const qty = parseInt(args[1]) || 1;
+  const have = stock[productId] || 0;
+  if (have < qty) return replies.err(msg, `You only have ${have} ${pr.name}.`);
+
+  const value = Math.floor(pr.price * qty * config.growSellMultiplier);
+  stock[productId] -= qty;
+  S.saveProfile(p);
+  G.stockSave(p.id, stock);
+  eco.mint(msg.author.id, value, 'growsell', `sold ${qty} ${pr.name}`);
+
+  return replies.ok(msg, `💰 Sold ${qty} ${pr.emoji} ${pr.name} for **${money(value)}**!`);
+};
+
+commands.growshop = async (msg) => {
+  const C = require('./grow-content');
+  const lines = C.PRODUCTS.map(p =>
+    `**${p.tier}.** ${p.emoji} **${p.label}** — Seed: ${money(p.cost)} · Sell: ${money(p.price)} · Grow: ${p.growMin}m · Yield: ${p.yieldMin}-${p.yieldMax}`
+  ).join('\n');
+  return replies.embed(msg, baseEmbed('🌿 Grow House Products',
+    lines + '\n\nSell your harvest with `.growsell all` or `.growsell <product> <amount>`.\nBuy seeds with `.hood` → Plant.',
+    0x2ecc71));
 };
 
 commands.title = async (msg, args) => {

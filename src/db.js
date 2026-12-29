@@ -80,6 +80,40 @@ CREATE TABLE IF NOT EXISTS admin_log (
   details TEXT NOT NULL,
   time INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS clans (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  tag TEXT NOT NULL UNIQUE,
+  owner_id TEXT NOT NULL,
+  bank INTEGER NOT NULL DEFAULT 0,
+  level INTEGER NOT NULL DEFAULT 1,
+  xp INTEGER NOT NULL DEFAULT 0,
+  war_cooldown_until INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS clan_members (
+  user_id TEXT NOT NULL PRIMARY KEY,
+  clan_id INTEGER NOT NULL,
+  role TEXT NOT NULL DEFAULT 'member',
+  joined_at INTEGER NOT NULL,
+  contributes INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS marriages (
+  user_id TEXT NOT NULL,
+  spouse_id TEXT NOT NULL,
+  married_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, spouse_id)
+);
+CREATE TABLE IF NOT EXISTS clan_wars (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  clan_a_id INTEGER NOT NULL,
+  clan_b_id INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  started_at INTEGER NOT NULL DEFAULT 0,
+  ended_at INTEGER NOT NULL DEFAULT 0,
+  winner_clan_id INTEGER,
+  loot INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS activity (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user TEXT NOT NULL,
@@ -246,6 +280,14 @@ const SHOP_ITEMS = [
   ['Property: Shopping Mall', 12000000, 'property', { rate: 90000 }],
   ['Property: Luxury Villa', 24000000, 'property', { rate: 200000 }],
   ['Property: Private Island', 60000000, 'property', { rate: 550000 }],
+  ['Wedding Ring: Simple Band', 50000, 'ring', { tier: 'simple', value: 50000 }],
+  ['Wedding Ring: Silver Band', 100000, 'ring', { tier: 'silver', value: 100000 }],
+  ['Wedding Ring: Gold Band', 500000, 'ring', { tier: 'gold', value: 500000 }],
+  ['Wedding Ring: Diamond Ring', 2000000, 'ring', { tier: 'diamond', value: 2000000 }],
+  ['Wedding Ring: Emerald Ring', 10000000, 'ring', { tier: 'emerald', value: 10000000 }],
+  ['Wedding Ring: Ruby Ring', 25000000, 'ring', { tier: 'ruby', value: 25000000 }],
+  ['Wedding Ring: Sapphire Ring', 50000000, 'ring', { tier: 'sapphire', value: 50000000 }],
+  ['Wedding Ring: Eternal Ring', 100000000, 'ring', { tier: 'eternal', value: 100000000 }],
   ['Bank Protection (3d)', 10000, 'bankprotect', {}]
 ];
 

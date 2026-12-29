@@ -15,11 +15,13 @@ const events = require('./events');
 const runtime = require('./runtime');
 const grow = require('./grow-commands');
 const growRoom = require('./grow-room');
+const clanCommands = require('./clan-commands');
+const marriageCommands = require('./marriage-commands');
 const { startPanel } = require('./panel');
 const itemEmojis = require('./item-emojis');
 const { trackReplies, rememberShopMessage, clearShopMessages } = require('./cleanup');
 
-Object.assign(commands, games.commands, weekly.commands, grow.commands, growRoom.commands);
+Object.assign(commands, games.commands, weekly.commands, grow.commands, growRoom.commands, clanCommands, marriageCommands);
 
 const GAME_COMMANDS = new Set([
   'slots', 'dice', 'roulette', 'coinflip', 'gamble', 'duel', 'lottery',
