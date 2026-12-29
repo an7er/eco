@@ -1265,9 +1265,10 @@ const SHOP_CATEGORIES = [
   { id: 'houses', emoji: '🏠', name: 'Houses', desc: 'Passive income houses', types: ['house'] },
   { id: 'farms', emoji: '🌾', name: 'Farms', desc: 'Passive income farms', types: ['farm'] },
   { id: 'properties', emoji: '🏢', name: 'Properties', desc: 'Upgradable properties (own up to 8)', types: ['property'] },
-  { id: 'rings', emoji: '', name: 'Wedding Rings', desc: 'The 8 rings for .marry — custom Discord icons', types: ['ring'] }
+  { id: 'rings', emoji: '', name: 'Wedding Rings', desc: 'All 24 rings from the sheet — 8 per page', types: ['ring'] }
 ];
 const SHOP_PAGE_SIZE = 6;
+const RING_PAGE_SIZE = 8;
 // Every shop component id is bound to the player who opened it, e.g.
 // `shop_category:<userId>`, `shop_page:<userId>:<cat>:<page>`,
 // `shop_back:<userId>`. Other players clicking someone else's shop get a
@@ -1356,9 +1357,10 @@ function shopCategoriesPayload(ownerId) {
 }
 function shopCategoryPayload(cat, page = 1, ownerId) {
   const all = shopCategoryItems(cat);
-  const pages = Math.max(1, Math.ceil(all.length / SHOP_PAGE_SIZE));
+  const pageSize = cat.id === 'rings' ? RING_PAGE_SIZE : SHOP_PAGE_SIZE;
+  const pages = Math.max(1, Math.ceil(all.length / pageSize));
   const p = clamp(parseInt(page, 10) || 1, 1, pages);
-  const slice = all.slice((p - 1) * SHOP_PAGE_SIZE, p * SHOP_PAGE_SIZE);
+  const slice = all.slice((p - 1) * pageSize, p * pageSize);
   const catIdx = SHOP_CATEGORIES.findIndex(c => c.id === cat.id);
   const lines = slice.map(shopItemLine);
   const e = baseEmbed(`${cat.emoji ? cat.emoji + ' ' : ''}${cat.name} — Shop`,
@@ -1370,7 +1372,7 @@ function shopCategoryPayload(cat, page = 1, ownerId) {
   if (cat.id === 'rings') {
     // Rendered shop card with the exact cropped PNGs from assets/rings/.
     try {
-      const png = ringShopCard.renderRingShopCard(slice, p, pages);
+      const png = ringShopCard.renderRingShopCard(slice, p, pages, all.length);
       e.setImage('attachment://rings-shop.png');
       files = [new AttachmentBuilder(png, { name: 'rings-shop.png' })];
     } catch (err) {

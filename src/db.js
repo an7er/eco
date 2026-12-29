@@ -167,9 +167,9 @@ function ringRowOut(r) {
 
 function seedDefaultRings() {
   try {
-    const count = db.prepare('SELECT COUNT(*) AS c FROM rings').get().c;
-    if (count > 0) return;
-    const ins = db.prepare(`INSERT INTO rings (tier, name, price, icon_type, icon, color, description, active, sort, created_at)
+    // Insert any missing sheet rings without overwriting admin edits/prices
+    // on rings that already exist in the database.
+    const ins = db.prepare(`INSERT OR IGNORE INTO rings (tier, name, price, icon_type, icon, color, description, active, sort, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`);
     const now = Date.now();
     ringAssets.RING_DEFS.forEach((r, i) =>

@@ -33,7 +33,7 @@ function drawCorner(cv, x, y, sx, sy) {
   cv.circle(x + sx * 8, y + sy * 8, 2, C.goldBright, 0.75);
 }
 
-function renderRingShopCard(entries, page = 1, pages = 1) {
+function renderRingShopCard(entries, page = 1, pages = 1, total = entries.length) {
   const list = Array.isArray(entries) ? entries : [];
   const rows = Math.max(1, Math.ceil(list.length / 2));
   const W = 900;
@@ -51,7 +51,7 @@ function renderRingShopCard(entries, page = 1, pages = 1) {
   drawCorner(cv, W - 30, H - 30, -1, -1);
 
   cv.text('MARRIAGE RINGS  ·  SHOP', W / 2, 40, 20, C.goldBright, { align: 'center', weight: 0.2 });
-  cv.text(`THE 8 WEDDING RINGS  ·  PAGE ${page}/${pages}`, W / 2, 72, 11, C.muted, { align: 'center', weight: 0.16 });
+  cv.text(`ALL ${total} WEDDING RINGS  ·  PAGE ${page}/${pages}`, W / 2, 72, 11, C.muted, { align: 'center', weight: 0.16 });
   cv.line(44, 100, W - 44, 100, 1.2, mix(C.goldDim, C.border, 0.6));
 
   const tw = 398, th = 130, gx = 16, gy = 16, x0 = 44, y0 = 118;

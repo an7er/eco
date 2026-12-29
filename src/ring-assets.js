@@ -1,15 +1,15 @@
-// The ONLY 8 wedding rings in the bot.
+// All 24 wedding rings from the ring sheet, cropped one-by-one into
+// assets/rings/. The `.shop rings` / `.rings` shop shows 8 per page (51-74).
 //
-// Replace every `EMOJI_ID_HERE` with the real Discord custom emoji ID for your
-// server, e.g. `<:simple_band:1234567890123456789>`. Do not swap these for
-// default Unicode ring emojis: the shop embed and marriage card use these exact
-// PNG files and custom emoji strings.
-//
-// Card artwork: assets/rings/<file> (cropped one-by-one from the ring sheet).
+// The first 8 are the exact originally specified rings (51-58) with their
+// exact names, prices, descriptions and local PNG filenames. Replace every
+// `EMOJI_ID_HERE` with the real Discord custom emoji ID for your server, e.g.
+// `<:simple_band:1234567890123456789>`. No default Unicode ring emojis.
 const fs = require('fs');
 const path = require('path');
 
 const RING_DEFS = [
+  // 51-58 — exact 8-ring spec
   {
     tier: 'simple', name: 'Simple Band', price: 50000,
     description: 'A classic band for your first promise.',
@@ -65,6 +65,119 @@ const RING_DEFS = [
     file: 'assets/rings/eternal_ring.png',
     emoji: '<:eternal_ring:EMOJI_ID_HERE>',
     color: '#e8c66a'
+  },
+  // 59-74 — remaining 16 designs from the sheet (prices editable in the admin panel)
+  {
+    tier: 'platinum-signet', name: 'Platinum Signet', price: 750000,
+    description: '',
+    file: 'assets/rings/platinum_signet.png',
+    emoji: '<:platinum_signet:EMOJI_ID_HERE>',
+    color: '#d8e2ec'
+  },
+  {
+    tier: 'bronze-band', name: 'Bronze Band', price: 25000,
+    description: '',
+    file: 'assets/rings/bronze_band.png',
+    emoji: '<:bronze_band:EMOJI_ID_HERE>',
+    color: '#b97a45'
+  },
+  {
+    tier: 'rose-gold', name: 'Rose Gold', price: 300000,
+    description: '',
+    file: 'assets/rings/rose_gold.png',
+    emoji: '<:rose_gold:EMOJI_ID_HERE>',
+    color: '#e6a08f'
+  },
+  {
+    tier: 'garnet-ring', name: 'Garnet Ring', price: 3500000,
+    description: '',
+    file: 'assets/rings/garnet_ring.png',
+    emoji: '<:garnet_ring:EMOJI_ID_HERE>',
+    color: '#c92a3b'
+  },
+  {
+    tier: 'topaz-ring', name: 'Topaz Ring', price: 5000000,
+    description: '',
+    file: 'assets/rings/topaz_ring.png',
+    emoji: '<:topaz_ring:EMOJI_ID_HERE>',
+    color: '#f2a93b'
+  },
+  {
+    tier: 'amethyst-ring', name: 'Amethyst Ring', price: 7500000,
+    description: '',
+    file: 'assets/rings/amethyst_ring.png',
+    emoji: '<:amethyst_ring:EMOJI_ID_HERE>',
+    color: '#a855f7'
+  },
+  {
+    tier: 'dragons-eye', name: "Dragon's Eye", price: 15000000,
+    description: '',
+    file: 'assets/rings/dragons_eye.png',
+    emoji: '<:dragons_eye:EMOJI_ID_HERE>',
+    color: '#65d94b'
+  },
+  {
+    tier: 'moonstone-band', name: 'Moonstone Band', price: 20000000,
+    description: '',
+    file: 'assets/rings/moonstone_band.png',
+    emoji: '<:moonstone_band:EMOJI_ID_HERE>',
+    color: '#dfe9f5'
+  },
+  {
+    tier: 'void-stone', name: 'Void Stone', price: 30000000,
+    description: '',
+    file: 'assets/rings/void_stone.png',
+    emoji: '<:void_stone:EMOJI_ID_HERE>',
+    color: '#7c4dff'
+  },
+  {
+    tier: 'phoenix-band', name: 'Phoenix Band', price: 40000000,
+    description: '',
+    file: 'assets/rings/phoenix_band.png',
+    emoji: '<:phoenix_band:EMOJI_ID_HERE>',
+    color: '#f59e0b'
+  },
+  {
+    tier: 'chrono-band', name: 'Chrono Band', price: 60000000,
+    description: '',
+    file: 'assets/rings/chrono_band.png',
+    emoji: '<:chrono_band:EMOJI_ID_HERE>',
+    color: '#d4a656'
+  },
+  {
+    tier: 'lich-ring', name: 'Lich Ring', price: 75000000,
+    description: '',
+    file: 'assets/rings/lich_ring.png',
+    emoji: '<:lich_ring:EMOJI_ID_HERE>',
+    color: '#a855f7'
+  },
+  {
+    tier: 'sun-god-band', name: 'Sun-God Band', price: 120000000,
+    description: '',
+    file: 'assets/rings/sun_god_band.png',
+    emoji: '<:sun_god_band:EMOJI_ID_HERE>',
+    color: '#ffbd3d'
+  },
+  {
+    tier: 'tempest-ring', name: 'Tempest Ring', price: 150000000,
+    description: '',
+    file: 'assets/rings/tempest_ring.png',
+    emoji: '<:tempest_ring:EMOJI_ID_HERE>',
+    color: '#60a5fa'
+  },
+  {
+    tier: 'serpents-coil', name: "Serpent's Coil", price: 200000000,
+    description: '',
+    file: 'assets/rings/serpents_coil.png',
+    emoji: '<:serpents_coil:EMOJI_ID_HERE>',
+    color: '#3fbf6a'
+  },
+  {
+    tier: 'cosmic-ring', name: 'Cosmic Ring', price: 300000000,
+    description: '',
+    file: 'assets/rings/cosmic_ring.png',
+    emoji: '<:cosmic_ring:EMOJI_ID_HERE>',
+    color: '#6366f1'
   }
 ];
 
