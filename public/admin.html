@@ -1365,9 +1365,10 @@ $('ccCreate').onclick = async () => {
   }
 };
 
-function openClanManage(id) {
+async function openClanManage(id) {
   const cl = clanCache.find(x => Number(x.id) === Number(id));
   if (!cl) return;
+  const crestRings = ((await api('/api/admin/rings').catch(() => ({ rings: [] }))).rings || []).filter(r => r.active);
   clanManageId = cl.id;
   const box = $('cwManageCard');
   box.style.display = '';
@@ -1398,6 +1399,22 @@ function openClanManage(id) {
       <span class="muted">XP needed for next level: ${fmtInt(cl.xp_needed || 100)} · Power: ${fmtInt(cl.power || 0)} · Rob +${cl.perks ? cl.perks.robBonusPct : 50}% · Bank ${cl.perks ? cl.perks.bankSharePct : 10}%</span>
     </div>
     ${q ? `<div class="note">Weekly quest: <b>${esc(q.kind.toUpperCase())} ${fmtInt(q.progress)}/${fmtInt(q.target)}</b> ${q.claimed ? '✅ completed' : `· resets in ${q.days_left} day(s)`} · reward ${fmtInt(q.reward_xp)} XP + ${fmt(q.reward_bank)}. Members gain Clan XP &amp; bank share from <code>.work</code>, <code>.quest</code>, <code>.daily</code>, <code>.mine</code>, <code>.fish</code>, <code>.crime</code>.</div>` : ''}
+    <div class="ed-sec" style="margin-top:14px">
+      <h3>🖼️ Clan crest / logo</h3>
+      <div class="row" style="align-items:center">
+        ${cl.logo_preview ? `<img src="${esc(cl.logo_preview)}" alt="" style="width:48px;height:48px;border-radius:10px;object-fit:cover;border:1px solid var(--border2)">` : ''}
+        <span class="muted">${esc(cl.logo ? (cl.logo.kind === 'upload' ? 'Custom PNG logo' : `Preset: ${cl.logo.tier || ''} ${cl.logo.letters || ''} (${cl.logo.color || ''})`) : 'Default level ring')}</span>
+        <button class="btn red xs" id="cmLogoClear" style="margin-left:auto">Clear logo</button>
+      </div>
+      <div class="fieldgrid" style="margin-top:10px">
+        <div class="field"><label>Upload PNG (resized to 256×256)</label><input id="cmLogoFile" type="file" accept="image/png,image/*"></div>
+        <div class="field"><label>…or PNG image URL</label><div class="row"><input id="cmLogoUrl" type="text" placeholder="https://…/logo.png" style="flex:1;min-width:140px"><button class="btn green xs" id="cmLogoUrlBtn">Set URL</button></div></div>
+        <div class="field"><label>Preset ring design</label><select id="cmLogoRing"><option value="">No ring</option>${crestRings.map(r => `<option value="${esc(r.tier)}">${esc(r.name)}</option>`).join('')}</select></div>
+        <div class="field"><label>Initials (1–4)</label><input id="cmLogoLetters" type="text" maxlength="4" placeholder="BH"></div>
+        <div class="field"><label>Accent colour</label><input id="cmLogoColor" type="text" value="#e8bf6a" maxlength="7"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn primary sm" id="cmLogoPreset">Set preset crest</button></div>
+    </div>
     <div class="row" style="margin-top:14px;align-items:flex-end">
       <div class="field" style="flex:1;min-width:220px"><label>Add members — Discord user IDs (comma, space or new line)</label><textarea id="cmAddIds" rows="2" style="min-height:64px" placeholder="1001301983958937671, 2001301983958937672"></textarea></div>
       <button class="btn green sm" id="cmAdd">＋ Add members</button>
@@ -1427,6 +1444,35 @@ function openClanManage(id) {
     if (!confirm('Make this member the clan owner?')) return;
     clanPost({ action: 'set_owner', id: cl.id, userId: b.dataset.cmOwner }, 'Owner updated');
   });
+  $('cmLogoClear').onclick = () => clanPost({ action: 'clear_logo', id: cl.id }, 'Clan logo cleared');
+  $('cmLogoUrlBtn').onclick = () => {
+    const url = $('cmLogoUrl').value.trim();
+    if (!url) return toast('Paste a PNG image URL.', 'err');
+    clanPost({ action: 'set_logo', id: cl.id, url }, 'Clan logo updated');
+  };
+  $('cmLogoPreset').onclick = () => clanPost({
+    action: 'set_logo', id: cl.id,
+    preset: {
+      tier: $('cmLogoRing').value,
+      letters: $('cmLogoLetters').value.trim(),
+      color: $('cmLogoColor').value.trim()
+    }
+  }, 'Preset crest saved');
+  $('cmLogoFile').onchange = async () => {
+    const file = $('cmLogoFile').files && $('cmLogoFile').files[0];
+    if (!file) return;
+    try {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; img.src = url; });
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+      ctx.drawImage(img, ((img.naturalWidth || img.width) - side) / 2, ((img.naturalHeight || img.height) - side) / 2, side, side, 0, 0, 256, 256);
+      URL.revokeObjectURL(url);
+      await clanPost({ action: 'set_logo', id: cl.id, imageData: c.toDataURL('image/png') }, 'Clan logo uploaded');
+    } catch (e) { toast('Could not read that image.', 'err'); }
+  };
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 

@@ -92,6 +92,8 @@ CREATE TABLE IF NOT EXISTS clans (
   xp INTEGER NOT NULL DEFAULT 0,
   war_cooldown_until INTEGER NOT NULL DEFAULT 0,
   ambush_cooldown_until INTEGER NOT NULL DEFAULT 0,
+  logo TEXT NOT NULL DEFAULT '',
+  logo_changes INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS clan_members (
@@ -169,6 +171,8 @@ try {
 try {
   const clanCols = db.prepare('PRAGMA table_info(clans)').all().map(c => c.name);
   if (!clanCols.includes('ambush_cooldown_until')) db.exec('ALTER TABLE clans ADD COLUMN ambush_cooldown_until INTEGER NOT NULL DEFAULT 0');
+  if (!clanCols.includes('logo')) db.exec("ALTER TABLE clans ADD COLUMN logo TEXT NOT NULL DEFAULT ''");
+  if (!clanCols.includes('logo_changes')) db.exec('ALTER TABLE clans ADD COLUMN logo_changes INTEGER NOT NULL DEFAULT 0');
 } catch (e) { console.error('[db] clans migration failed:', e.message); }
 
 try {

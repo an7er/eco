@@ -14,6 +14,7 @@ const adminOps = require('./admin-ops');
 const cardStore = require('./card-store');
 const ringAssets = require('./ring-assets');
 const clanProgress = require('./clan-progress');
+const clanLogo = require('./clan-logo');
 
 // Announcement pings are chunked: Discord caps message content at 2000 chars
 // (~85 mentions) and allowed_mentions.users at 100 entries, so large groups
@@ -140,6 +141,18 @@ function startPanel(client) {
     if (!fs.existsSync(file)) return res.status(404).type('text/plain').send('Not found');
     res.set('Content-Type', 'image/png');
     res.set('Cache-Control', 'public, max-age=3600');
+    res.set('X-Content-Type-Options', 'nosniff');
+    return res.sendFile(file);
+  });
+
+  // Custom clan crest PNGs (owner/admin uploads & URL/preset logos).
+  app.get('/assets/clan-logos/:file', (req, res) => {
+    const m = /^(\d+)\.png$/.exec(String(req.params.file || ''));
+    if (!m) return res.status(404).type('text/plain').send('Not found');
+    const file = path.join(clanLogo.LOGO_DIR, m[1] + '.png');
+    if (!fs.existsSync(file)) return res.status(404).type('text/plain').send('Not found');
+    res.set('Content-Type', 'image/png');
+    res.set('Cache-Control', 'public, max-age=60');
     res.set('X-Content-Type-Options', 'nosniff');
     return res.sendFile(file);
   });
@@ -763,6 +776,9 @@ function startPanel(client) {
         ...c,
         owner_name: names.get(String(c.owner_id)) || null,
         member_count: list.length,
+        logo: clanLogo.parseLogo(c),
+        logo_preview: clanLogo.parseLogo(c) && clanLogo.parseLogo(c).kind === 'upload'
+          ? `${clanLogo.publicLogoUrl(c.id)}?t=${c.logo_changes || 0}` : null,
         xp_needed: clanProgress.xpForLevel(c.level),
         perks,
         quest: clanProgress.clanQuestInfo(c.id, c.level),
@@ -892,6 +908,26 @@ function startPanel(client) {
         });
         tx();
         db.logAdmin('panel', 'clan_admin_set_owner', `clan=${clan.id} owner=${id}`);
+        return res.json({ ok: true, clans: await clansOverview() });
+      }
+
+      if (action === 'set_logo') {
+        let logo;
+        try {
+          if (body.imageData) logo = await clanLogo.setLogoFromImage(clan.id, body.imageData);
+          else if (body.url) logo = await clanLogo.setLogoFromImage(clan.id, body.url);
+          else logo = clanLogo.setLogoPreset(clan.id, body.preset || {});
+        } catch (err) {
+          return res.status(400).json({ error: err.message });
+        }
+        db.db.prepare('UPDATE clans SET logo = ? WHERE id = ?').run(JSON.stringify(logo), clan.id);
+        db.logAdmin('panel', 'clan_logo_set', `clan=${clan.id} kind=${logo.kind}`);
+        return res.json({ ok: true, clans: await clansOverview() });
+      }
+
+      if (action === 'clear_logo') {
+        clanLogo.clearLogo(clan.id);
+        db.logAdmin('panel', 'clan_logo_clear', `clan=${clan.id}`);
         return res.json({ ok: true, clans: await clansOverview() });
       }
 

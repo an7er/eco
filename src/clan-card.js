@@ -99,15 +99,25 @@ function renderClanCard(d) {
 
   // Header: framed ring crest + huge name + tag/owner + level/XP bar + power
   const bx = 48, by = 44, bs = 156;
-  cv.glow(bx + bs / 2, by + bs / 2, bs, C.gold, 0.18);
+  const logo = d.logo || null;
+  const accent = logo && /^#[0-9a-f]{6}$/i.test(logo.color || '') ? hex(logo.color) : C.gold;
+  cv.glow(bx + bs / 2, by + bs / 2, bs, accent, 0.18);
   cv.roundRect(bx, by, bs, bs, 16, C.dark, 0.9);
-  cv.strokeRoundRect(bx, by, bs, bs, 16, 3, C.gold);
+  cv.strokeRoundRect(bx, by, bs, bs, 16, 3, accent);
   cv.strokeRoundRect(bx + 7, by + 7, bs - 14, bs - 14, 11, 1, C.goldDim, 0.8);
-  const crestTier = ['simple', 'silver', 'gold', 'diamond', 'emerald', 'ruby', 'sapphire', 'eternal']
-    [clamp(Math.floor(level / 2), 0, 7)];
-  drawFittedImage(cv, loadRingImage(crestTier), bx + 12, by + 12, bs - 24, bs - 24);
-  if (!loadRingImage(crestTier)) {
+  const crestTier = logo && logo.kind === 'preset' && logo.tier
+    ? logo.tier
+    : ['simple', 'silver', 'gold', 'diamond', 'emerald', 'ruby', 'sapphire', 'eternal'][clamp(Math.floor(level / 2), 0, 7)];
+  const crestImg = logo && logo.kind === 'upload'
+    ? (d.logoImage || null)
+    : loadRingImage(crestTier);
+  drawFittedImage(cv, crestImg, bx + 12, by + 12, bs - 24, bs - 24);
+  if (!crestImg) {
     cv.text(String(d.tag || 'CLAN'), bx + bs / 2, by + bs / 2 - 14, 22, C.goldBright, { align: 'center', weight: 0.2, maxWidth: bs - 20 });
+  }
+  if (logo && logo.kind === 'preset' && logo.letters) {
+    cv.roundRect(bx + bs / 2 - 48, by + bs - 56, 96, 36, 8, accent, 0.92);
+    cv.text(logo.letters, bx + bs / 2, by + bs - 49, 19, C.dark, { align: 'center', weight: 0.22, maxWidth: 88 });
   }
 
   const nx = 236;

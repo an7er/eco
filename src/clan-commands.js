@@ -4,6 +4,8 @@ const eco = require('./economy');
 const clanProgress = require('./clan-progress');
 const clanAmbush = require('./clan-ambush');
 const clanCard = require('./clan-card');
+const clanLogo = require('./clan-logo');
+const ringAssets = require('./ring-assets');
 const {
   money, mentionedId, isAdmin, baseEmbed, fmtDuration, clamp, randInt, bar
 } = require('./utils');
@@ -171,6 +173,8 @@ clanCommands.clan = async (msg, args) => {
           warCooldownUntil: userClan.war_cooldown_until, warReady: !(Number(userClan.war_cooldown_until) > Date.now()),
           ambushCooldownUntil: userClan.ambush_cooldown_until, ambushReady: !(Number(userClan.ambush_cooldown_until) > Date.now()),
           perks, quest,
+          logo: clanLogo.parseLogo(userClan),
+          logoImage: clanLogo.loadUploadImage(userClan.id),
           members: members.map(m => ({ user_id: m.user_id, role: m.role, contributes: m.contributes,
             name: (msg.client && msg.client.users && msg.client.users.cache && msg.client.users.cache.get(m.user_id)
               && msg.client.users.cache.get(m.user_id).username) || null }))
@@ -309,6 +313,61 @@ clanCommands.clan = async (msg, args) => {
       return clanAmbush.startAmbush(msg, args[1]);
     }
 
+    case 'logo': {
+      if (!userClan) return replies.err(msg, 'You are not in a clan.');
+      const current = clanLogo.parseLogo(userClan);
+      const first = Number(userClan.logo_changes) === 0;
+      const cost = first ? 0 : clanLogo.LOGO_CHANGE_COST;
+      const sub = String(args[1] || '').toLowerCase();
+      if (!sub && !(msg.attachments && msg.attachments.size)) {
+        return replies.embed(msg, new EmbedBuilder()
+          .setTitle(`🖼️ Clan Crest — ${userClan.name} [${userClan.tag}]`)
+          .setColor(0xf5a623)
+          .setDescription(
+            `**Current crest:** ${clanLogo.describeLogo(current)}\n` +
+            `**Next change:** ${cost ? money(cost) : 'FREE (first logo)'}\n\n` +
+            '**Owner only** — attach a PNG or use:\n' +
+            '`.clan logo` (with PNG attached) · `.clan logo https://…/logo.png`\n' +
+            '`.clan logo preset <ringTier> <letters> <#hex>` (e.g. `.clan logo preset diamond BH #9fe8ff`)\n' +
+            '`.clan logo clear` — back to your level ring\n' +
+            `Available ring tiers: ${ringAssets.RING_DEFS.map(r => r.tier).join(', ')}`
+          )
+        );
+      }
+      if (userClan.owner_id !== msg.author.id) {
+        return replies.err(msg, 'Only the clan owner can change the clan crest.');
+      }
+      if (sub === 'clear') {
+        if (!current) return replies.err(msg, 'Your clan is already using the default level ring.');
+        if (cost > 0 && u.cash < cost) return replies.err(msg, `Need **${money(cost)}** to change your crest.`);
+        if (cost > 0 && !eco.takeCash(msg.author.id, cost, 'clan_logo', 'clear logo')) return replies.err(msg, 'Not enough cash.');
+        clanLogo.clearLogo(userClan.id);
+        db.db.prepare('UPDATE clans SET logo_changes = logo_changes + 1 WHERE id = ?').run(userClan.id);
+        db.logAdmin(msg.author.id, 'clan_logo_clear', `clan=${userClan.id} cost=${cost}`);
+        return replies.ok(msg, `🖼️ Clan crest cleared — back to your level ring.${cost ? ` (${money(cost)})` : ' (free first change)'}`);
+      }
+      if (cost > 0 && u.cash < cost) return replies.err(msg, `Need **${money(cost)}** to change your crest (first logo is free).`);
+      let logo = null;
+      try {
+        const att = msg.attachments && msg.attachments.first && msg.attachments.first();
+        if (att) logo = await clanLogo.setLogoFromImage(userClan.id, att.url || att);
+        else if (/^https?:\/\//i.test(sub)) logo = await clanLogo.setLogoFromImage(userClan.id, args[1]);
+        else if (sub === 'preset') logo = clanLogo.setLogoPreset(userClan.id, {
+          tier: args[2] || '', letters: args[3] || '', color: args[4] || '#e8bf6a'
+        });
+        else return replies.err(msg, 'Attach a PNG, paste an http(s) PNG URL, or use `preset <tier> <letters> <#hex>` / `clear`.');
+      } catch (err) {
+        return replies.err(msg, err.message);
+      }
+      if (cost > 0 && !eco.takeCash(msg.author.id, cost, 'clan_logo', 'change logo')) {
+        return replies.err(msg, `Need **${money(cost)}** to change your crest.`);
+      }
+      db.db.prepare('UPDATE clans SET logo = ?, logo_changes = logo_changes + 1 WHERE id = ?')
+        .run(JSON.stringify(logo), userClan.id);
+      db.logAdmin(msg.author.id, 'clan_logo_set', `clan=${userClan.id} kind=${logo.kind} cost=${cost}`);
+      return replies.ok(msg, `🖼️ Clan crest updated (${clanLogo.describeLogo(logo)})! ${cost ? `Paid ${money(cost)}.` : 'First logo was free — future changes cost 25,000$.'} Type \`.clan\` to see your new banner.`);
+    }
+
     case 'quest': {
       if (!userClan) return replies.err(msg, 'You are not in a clan.');
       const quest = clanProgress.clanQuestInfo(userClan.id, userClan.level);
@@ -345,6 +404,7 @@ clanCommands.clan = async (msg, args) => {
           '.clan wars list — View active wars\n' +
           '.clan rob <tag> — Officer/Owner: rob another clan\n' +
           '.clan quest — View this week\'s clan quest\n' +
+          '.clan logo [PNG|URL|preset|clear] — Owner: customise clan crest\n' +
           '.clan ambush [1|2|3] — Royal Caravan Ambush raid (2-5 raiders)\n'
         );
       return replies.embed(msg, embed);

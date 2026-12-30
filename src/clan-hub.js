@@ -6,6 +6,7 @@ const db = require('./db');
 const eco = require('./economy');
 const clanProgress = require('./clan-progress');
 const clanCard = require('./clan-card');
+const clanLogo = require('./clan-logo');
 const { money, bar } = require('./utils');
 const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
@@ -63,7 +64,10 @@ function mainComponents(nonce, ownerId, clan) {
       btn(nonce, ownerId, 'transfer', '👑 Transfer', ButtonStyle.Secondary),
       btn(nonce, ownerId, 'leave', '🚪 Leave', ButtonStyle.Danger)
     ),
-    row(btn(nonce, ownerId, 'help', '📖 All Commands', ButtonStyle.Secondary))
+    row(
+      btn(nonce, ownerId, 'crest', '🖼️ Clan Crest', ButtonStyle.Secondary),
+      btn(nonce, ownerId, 'help', '📖 All Commands', ButtonStyle.Secondary)
+    )
   ];
 }
 
@@ -101,6 +105,8 @@ async function buildHubPayload(ownerId, nonce, client = null) {
     warCooldownUntil: clan.war_cooldown_until, warReady: !(Number(clan.war_cooldown_until) > now),
     ambushCooldownUntil: clan.ambush_cooldown_until, ambushReady: !(Number(clan.ambush_cooldown_until) > now),
     perks, quest,
+    logo: clanLogo.parseLogo(clan),
+    logoImage: clanLogo.loadUploadImage(clan.id),
     members: members.map(m => {
       const u = client && client.users && client.users.cache && client.users.cache.get(m.user_id);
       return { user_id: m.user_id, role: m.role, contributes: m.contributes, name: u && u.username };
@@ -242,6 +248,25 @@ async function subMenuPayload(ownerId, nonce, action, client) {
       components: [selectRow(nonce, ownerId, 'join_target', 'Choose a clan to join…', options), backRow(nonce, ownerId)]
     };
   }
+  if (action === 'crest') {
+    if (!clan) return { embeds: [embed('🖼️ Clan Crest', 'You are not in a clan.')], components: [backRow(nonce, ownerId)] };
+    const cur = clanLogo.parseLogo(clan);
+    const cost = Number(clan.logo_changes) === 0 ? 0 : clanLogo.LOGO_CHANGE_COST;
+    const isOwner = clan.owner_id === ownerId;
+    return {
+      embeds: [embed('🖼️ Clan Crest Designer',
+        `**Current:** ${clanLogo.describeLogo(cur)}\n` +
+        `**Next change:** ${cost ? money(cost) : 'FREE (first logo)'}\n` +
+        (isOwner
+          ? 'Choose **Image URL** (PNG link) or **Preset Designer** (ring + letters + colour). To attach a PNG file directly, use `.clan logo` with the image attached.'
+          : 'Only the clan owner can change the crest.'))],
+      components: isOwner ? [row(
+        btn(nonce, ownerId, 'crest_url', '🔗 Image URL', ButtonStyle.Primary),
+        btn(nonce, ownerId, 'crest_preset', '🎨 Preset Designer', ButtonStyle.Success),
+        btn(nonce, ownerId, 'crest_clear', '↩ Default', ButtonStyle.Danger)
+      ), backRow(nonce, ownerId)] : [backRow(nonce, ownerId)]
+    };
+  }
   if (action === 'help') {
     return {
       embeds: [embed('📖 Clan Commands',
@@ -322,16 +347,31 @@ async function startClanHub(msg) {
         { id: 'tag', label: 'Clan tag (2-6 letters/numbers)', placeholder: 'e.g. MLE', required: false }
       ]);
     }
+    if (action === 'crest_url' || action === 'crest_preset') {
+      const c = getClan(ownerId);
+      if (!c || c.owner_id !== ownerId) {
+        return inter.reply({ content: 'Only the clan owner can change the crest.', ephemeral: true }).catch(() => {});
+      }
+      if (action === 'crest_url') {
+        return openModal(inter, action, [{ id: 'url', label: 'PNG image URL', placeholder: 'https://…/logo.png' }]);
+      }
+      return openModal(inter, action, [
+        { id: 'tier', label: 'Ring design tier (optional)', placeholder: 'diamond', required: false },
+        { id: 'letters', label: 'Initials 1-4 chars (optional)', placeholder: 'BH', required: false },
+        { id: 'color', label: 'Accent colour (#RRGGBB)', placeholder: '#e8bf6a', required: false }
+      ]);
+    }
 
     await inter.deferUpdate().catch(() => {});
     if (action === 'refresh') return refresh(inter);
     if (action === 'back') return refresh(inter);
-    if (['bank', 'quest', 'ambush', 'wars', 'wars_declare', 'rob', 'officer', 'kick', 'transfer', 'leave', 'join', 'help'].includes(action)) {
+    if (['bank', 'quest', 'ambush', 'wars', 'wars_declare', 'rob', 'officer', 'kick', 'transfer', 'leave', 'join', 'help', 'crest'].includes(action)) {
       return refresh(inter, action);
     }
     if (action === 'bank_status') return refresh(inter, 'bank_status');
     if (action === 'wars_list') return runCmd(inter, ['wars', 'list']);
     if (action === 'leave_confirm') return runCmd(inter, ['leave']);
+    if (action === 'crest_clear') return runCmd(inter, ['logo', 'clear']);
     if (action === 'ambush_tier' && inter.values && inter.values[0]) {
       try {
         const ambush = require('./clan-ambush');
@@ -379,6 +419,15 @@ async function handleClanHubModal(inter) {
   } else if (action === 'bank_deposit' || action === 'bank_withdraw') {
     const amount = String(inter.fields.getTextInputValue('amount') || '').trim();
     args = ['bank', action === 'bank_deposit' ? 'deposit' : 'withdraw', amount];
+  } else if (action === 'crest_url') {
+    args = ['logo', String(inter.fields.getTextInputValue('url') || '').trim()];
+    bannerAfter = true;
+  } else if (action === 'crest_preset') {
+    const tier = String(inter.fields.getTextInputValue('tier') || '').trim();
+    const letters = String(inter.fields.getTextInputValue('letters') || '').trim();
+    const color = String(inter.fields.getTextInputValue('color') || '').trim() || '#e8bf6a';
+    args = ['logo', 'preset', tier, letters, color];
+    bannerAfter = true;
   } else {
     args = [];
     bannerAfter = false;
