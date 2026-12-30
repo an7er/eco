@@ -2,10 +2,12 @@ const config = require('./config');
 const db = require('./db');
 const eco = require('./economy');
 const clanProgress = require('./clan-progress');
+const clanAmbush = require('./clan-ambush');
+const clanCard = require('./clan-card');
 const {
   money, mentionedId, isAdmin, baseEmbed, fmtDuration, clamp, randInt, bar
 } = require('./utils');
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder } = require('discord.js');
 
 const clanCommands = {};
 
@@ -137,6 +139,29 @@ clanCommands.clan = async (msg, args) => {
             (quest.claimed ? ' (claimed)' : '') + ' — `.clan quest`' : '')
         )
         .setFooter({ text: 'Use .clan help for commands' });
+      try {
+        let ownerUser = null;
+        if (msg.client && msg.client.users && msg.client.users.fetch) {
+          try { ownerUser = await msg.client.users.fetch(userClan.owner_id); } catch (_) { /* fallback */ }
+        }
+        const png = clanCard.renderClanCard({
+          name: userClan.name, tag: userClan.tag,
+          ownerName: (ownerUser && (ownerUser.displayName || ownerUser.username)) || `USER ${String(userClan.owner_id).slice(-4)}`,
+          level: userClan.level, xp: userClan.xp, xpNeeded: clanProgress.xpForLevel(userClan.level),
+          bank: userClan.bank, memberCount: members.length,
+          power: Math.floor(Number(userClan.level) * 100 + (Number(userClan.bank) || 0) / 10000 + members.length * 20),
+          warCooldownUntil: userClan.war_cooldown_until, warReady: !(Number(userClan.war_cooldown_until) > Date.now()),
+          ambushCooldownUntil: userClan.ambush_cooldown_until, ambushReady: !(Number(userClan.ambush_cooldown_until) > Date.now()),
+          perks, quest,
+          members: members.map(m => ({ user_id: m.user_id, role: m.role, contributes: m.contributes,
+            name: (msg.client && msg.client.users && msg.client.users.cache && msg.client.users.cache.get(m.user_id)
+              && msg.client.users.cache.get(m.user_id).username) || null }))
+        });
+        embed.setImage('attachment://clan-card.png');
+        return msg.reply({ embeds: [embed], files: [new AttachmentBuilder(png, { name: 'clan-card.png' })] });
+      } catch (e) {
+        console.error('clan card render failed:', e.message);
+      }
       return replies.embed(msg, embed);
     }
 
@@ -262,6 +287,10 @@ clanCommands.clan = async (msg, args) => {
         `**${userClan.name}** [${userClan.tag}] declared war on **${targetClan.name}** [${targetClan.tag}]!\nView wars with \`.clan wars list\`.`, 0xe74c3c));
     }
 
+    case 'ambush': {
+      return clanAmbush.startAmbush(msg, args[1]);
+    }
+
     case 'quest': {
       if (!userClan) return replies.err(msg, 'You are not in a clan.');
       const quest = clanProgress.clanQuestInfo(userClan.id, userClan.level);
@@ -297,7 +326,8 @@ clanCommands.clan = async (msg, args) => {
           '.clan wars — Declare war on another clan\n' +
           '.clan wars list — View active wars\n' +
           '.clan rob <tag> — Officer/Owner: rob another clan\n' +
-          '.clan quest — View this week\'s clan quest\n'
+          '.clan quest — View this week\'s clan quest\n' +
+          '.clan ambush [1|2|3] — Royal Caravan Ambush raid (2-5 raiders)\n'
         );
       return replies.embed(msg, embed);
     }

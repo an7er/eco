@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS clans (
   level INTEGER NOT NULL DEFAULT 1,
   xp INTEGER NOT NULL DEFAULT 0,
   war_cooldown_until INTEGER NOT NULL DEFAULT 0,
+  ambush_cooldown_until INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS clan_members (
@@ -164,6 +165,11 @@ try {
   if (!userCols.includes('properties')) db.exec('ALTER TABLE users ADD COLUMN properties TEXT');
   if (!userCols.includes('criminalLevel')) db.exec('ALTER TABLE users ADD COLUMN criminalLevel INTEGER NOT NULL DEFAULT 0');
 } catch (e) { console.error('[db] properties migration failed:', e.message); }
+
+try {
+  const clanCols = db.prepare('PRAGMA table_info(clans)').all().map(c => c.name);
+  if (!clanCols.includes('ambush_cooldown_until')) db.exec('ALTER TABLE clans ADD COLUMN ambush_cooldown_until INTEGER NOT NULL DEFAULT 0');
+} catch (e) { console.error('[db] clans migration failed:', e.message); }
 
 try {
   const marriageCols = db.prepare('PRAGMA table_info(marriages)').all().map(c => c.name);

@@ -845,6 +845,10 @@ commands.rob = async (msg, args) => {
   const cooldownKey = 'rob:' + id;
   const left = eco.onCooldown(u, cooldownKey, config.robCooldown);
   if (left) return cooldownReply(msg, left, `.rob @${id}`);
+  const injured = Number(u.cooldowns && u.cooldowns.robInjuryUntil) || 0;
+  if (injured > Date.now()) {
+    return replies.err(msg, `You're injured from a failed caravan ambush. Recover in **${fmtDuration(injured - Date.now())}**.`);
+  }
   if (eco.inJail(u)) return replies.err(msg, 'You are in jail! Wait for your release.');
 
   const target = eco.get(id);
