@@ -1264,10 +1264,10 @@ const SHOP_CATEGORIES = [
   { id: 'houses', emoji: '🏠', name: 'Houses', desc: 'Passive income houses', types: ['house'] },
   { id: 'farms', emoji: '🌾', name: 'Farms', desc: 'Passive income farms', types: ['farm'] },
   { id: 'properties', emoji: '🏢', name: 'Properties', desc: 'Upgradable properties (own up to 8)', types: ['property'] },
-  { id: 'rings', emoji: '', name: 'Wedding Rings', desc: 'All 24 rings on one page — with ring pictures', types: ['ring'] }
+  { id: 'rings', emoji: '', name: 'Wedding Rings', desc: 'All 24 rings — 4 pages of 6, with ring pictures', types: ['ring'] }
 ];
 const SHOP_PAGE_SIZE = 6;
-const RING_PAGE_SIZE = 50; // all rings on one page
+const RING_PAGE_SIZE = 6; // 24 rings -> 4 pages
 // Every shop component id is bound to the player who opened it, e.g.
 // `shop_category:<userId>`, `shop_page:<userId>:<cat>:<page>`,
 // `shop_back:<userId>`. Other players clicking someone else's shop get a
