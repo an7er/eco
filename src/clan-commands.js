@@ -52,9 +52,22 @@ clanCommands.clan = async (msg, args) => {
   switch (action) {
     case 'create': {
       if (userClan) return replies.err(msg, 'You are already in a clan!');
-      const name = args[1];
-      const tag = args[2] || name.slice(0, 4);
-      if (!name) return replies.err(msg, 'Usage: .clan create <name> [tag]');
+      const raw = args.slice(1).join(' ').trim();
+      if (!raw) return replies.err(msg, 'Usage: .clan create <name> [tag]');
+      const parts = raw.split(/\s+/);
+      const last = parts[parts.length - 1];
+      let name, tag;
+      if (parts.length > 1 && /^[A-Za-z0-9]{2,6}$/.test(last)) {
+        tag = last.toUpperCase();
+        name = parts.slice(0, -1).join(' ');
+      } else {
+        name = raw;
+        tag = raw.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 4);
+      }
+      if (name.length < 2) return replies.err(msg, 'Clan name must be at least 2 characters.');
+      if (tag.length < 2) {
+        return replies.err(msg, 'Clan tag must be 2–6 letters/numbers (e.g. `.clan create Moonlight MLE`).');
+      }
       if (!eco.takeCash(msg.author.id, config.clanCreateCost, 'clan_create', name)) {
         return replies.err(msg, `Need **${money(config.clanCreateCost)}** to create a clan.`);
       }
