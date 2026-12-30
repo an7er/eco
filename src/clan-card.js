@@ -7,7 +7,9 @@ const { CardCanvas, encodePNG, decodePNG } = require('./profile-card');
 const { drawFittedImage, loadRingImage } = require('./marriage-card');
 const { money } = require('./utils');
 
-const W = 1600, H = 800;
+// Logical layout is 1600x800; rendered at 2000x1000 (1.25x) so text stays
+// crisp and large when Discord scales the image down in chat.
+const LW = 1600, LH = 800, S = 1.25, W = LW * S, H = LH * S;
 const BG_FILE = path.join(__dirname, '..', 'assets', 'clan-banner-bg.png');
 let bgCache = null;
 
@@ -79,11 +81,29 @@ function fmtShort(ms) {
   return `${s}s`;
 }
 
+// Proxies logical 1600x800 coordinates onto the 2000x1000 canvas.
+class ScaledCanvas {
+  constructor(base) { this.base = base; this.w = W; this.h = H; }
+  blend(x, y, c, a) { return this.base.blend(x * S, y * S, c, a); }
+  roundRect(x, y, w, h, r, c, a) { return this.base.roundRect(x * S, y * S, w * S, h * S, r * S, c, a); }
+  strokeRoundRect(x, y, w, h, r, t, c, a) { return this.base.strokeRoundRect(x * S, y * S, w * S, h * S, r * S, t * S, c, a); }
+  circle(cx, cy, r, c, a) { return this.base.circle(cx * S, cy * S, r * S, c, a); }
+  strokeCircle(cx, cy, r, t, c, a) { return this.base.strokeCircle(cx * S, cy * S, r * S, t * S, c, a); }
+  line(x1, y1, x2, y2, t, c, a) { return this.base.line(x1 * S, y1 * S, x2 * S, y2 * S, t * S, c, a); }
+  glow(cx, cy, r, c, s) { return this.base.glow(cx * S, cy * S, r * S, c, s); }
+  text(str, x, y, size, color, opts = {}) {
+    return this.base.text(str, x * S, y * S, size * S, color,
+      { ...opts, maxWidth: opts.maxWidth ? opts.maxWidth * S : undefined }) / S;
+  }
+  measure(str, size) { return this.base.measure(str, size * S) / S; }
+}
+
 function renderClanCard(d) {
-  const cv = new CardCanvas(W, H, hex('#08070d'));
+  const base = new CardCanvas(W, H, hex('#08070d'));
   const bg = loadBannerBg();
-  if (bg && bg.width === W && bg.height === H) blitExact(cv, bg);
-  else drawFittedImage(cv, bg, 0, 0, W, H);
+  if (bg && bg.width === W && bg.height === H) blitExact(base, bg);
+  else drawFittedImage(base, bg, 0, 0, W, H);
+  const cv = new ScaledCanvas(base);
 
   const perks = d.perks || { robBonusPct: 50, lootBonusPct: 0, maxMembers: 20, bankSharePct: 10 };
   const quest = d.quest || null;
@@ -92,10 +112,10 @@ function renderClanCard(d) {
   const level = Number(d.level) || 1;
 
   // Subtle black translucent bands (over the pre-blurred background) for crisp words.
-  cv.roundRect(24, 24, W - 48, 196, 18, C.dark, 0.62);
-  cv.strokeRoundRect(24, 24, W - 48, 196, 18, 1.6, C.goldDim, 0.85);
-  cv.roundRect(24, 498, W - 48, 278, 18, C.dark, 0.68);
-  cv.strokeRoundRect(24, 498, W - 48, 278, 18, 1.6, C.goldDim, 0.85);
+  cv.roundRect(24, 24, LW - 48, 196, 18, C.dark, 0.62);
+  cv.strokeRoundRect(24, 24, LW - 48, 196, 18, 1.6, C.goldDim, 0.85);
+  cv.roundRect(24, 498, LW - 48, 278, 18, C.dark, 0.68);
+  cv.strokeRoundRect(24, 498, LW - 48, 278, 18, 1.6, C.goldDim, 0.85);
 
   // Header: framed ring crest + huge name + tag/owner + level/XP bar + power
   const bx = 48, by = 44, bs = 156;
@@ -111,7 +131,7 @@ function renderClanCard(d) {
   const crestImg = logo && logo.kind === 'upload'
     ? (d.logoImage || null)
     : loadRingImage(crestTier);
-  drawFittedImage(cv, crestImg, bx + 12, by + 12, bs - 24, bs - 24);
+  drawFittedImage(base, crestImg, (bx + 12) * S, (by + 12) * S, (bs - 24) * S, (bs - 24) * S);
   if (!crestImg) {
     cv.text(String(d.tag || 'CLAN'), bx + bs / 2, by + bs / 2 - 14, 22, C.goldBright, { align: 'center', weight: 0.2, maxWidth: bs - 20 });
   }
@@ -134,9 +154,9 @@ function renderClanCard(d) {
   if (pct > 0) cv.roundRect(nx, 198, Math.max(10, barW * pct), 10, 5, C.gold);
 
   const power = d.power != null ? d.power : Math.floor(level * 100 + (Number(d.bank) || 0) / 10000 + (d.memberCount || 0) * 20);
-  cv.text('CLAN POWER', W - 60, 78, 14, C.gold, { align: 'right', weight: 0.17 });
-  cv.text(String(power), W - 60, 104, 40, C.goldBright, { align: 'right', weight: 0.21 });
-  cv.text(`BONUSES +${perks.robBonusPct} PCT ROB`, W - 60, 162, 13, C.muted, { align: 'right', weight: 0.15, maxWidth: 350 });
+  cv.text('CLAN POWER', LW - 60, 78, 14, C.gold, { align: 'right', weight: 0.17 });
+  cv.text(String(power), LW - 60, 104, 40, C.goldBright, { align: 'right', weight: 0.21 });
+  cv.text(`BONUSES +${perks.robBonusPct} PCT ROB`, LW - 60, 162, 13, C.muted, { align: 'right', weight: 0.15, maxWidth: 350 });
 
   // Bottom band: 6 big stat tiles
   const stats = [
@@ -151,12 +171,12 @@ function renderClanCard(d) {
   stats.forEach((st, i) => tile(cv, 48 + i * (tw + gap), ty, tw, th, st.label, st.value, st.sub, st.color));
 
   cv.text(`ROB +${perks.robBonusPct} PCT   ·   WAR LOOT +${perks.lootBonusPct} PCT   ·   BANK SHARE ${perks.bankSharePct} PCT   ·   MAX MEMBERS ${perks.maxMembers}`,
-    48, 654, 16, C.text, { weight: 0.18, maxWidth: W - 96 });
+    48, 654, 16, C.text, { weight: 0.18, maxWidth: LW - 96 });
 
   if (quest) {
     cv.text(`WEEKLY QUEST: ${quest.kind.toUpperCase()} ${quest.progress}/${quest.target}${quest.claimed ? ' COMPLETED' : ''}   ·   REWARD ${Number(quest.reward_xp) || 0} XP + ${money(quest.reward_bank || 0)}`,
-      48, 686, 14, quest.claimed ? C.goldBright : C.muted, { weight: 0.16, maxWidth: W - 96 });
-    const qW = W - 96, qPct = clamp(quest.progress / Math.max(1, quest.target), 0, 1);
+      48, 686, 14, quest.claimed ? C.goldBright : C.muted, { weight: 0.16, maxWidth: LW - 96 });
+    const qW = LW - 96, qPct = clamp(quest.progress / Math.max(1, quest.target), 0, 1);
     cv.roundRect(48, 706, qW, 8, 4, C.tile, 0.9);
     if (qPct > 0) cv.roundRect(48, 706, Math.max(8, qW * qPct), 8, 4, C.gold);
   }
@@ -174,9 +194,9 @@ function renderClanCard(d) {
   } else {
     cv.text('NO MEMBERS YET', 260, 732, 12, C.muted, { weight: 0.16 });
   }
-  cv.text('CLAN QUEST   ·   CLAN AMBUSH   ·   CLAN WARS', W - 48, 754, 11, C.goldDim, { align: 'right', weight: 0.15 });
+  cv.text('CLAN QUEST   ·   CLAN AMBUSH   ·   CLAN WARS', LW - 48, 754, 11, C.goldDim, { align: 'right', weight: 0.15 });
 
-  return encodePNG(cv);
+  return encodePNG(base);
 }
 
 module.exports = { renderClanCard, loadBannerBg };

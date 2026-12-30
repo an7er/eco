@@ -313,6 +313,22 @@ clanCommands.clan = async (msg, args) => {
       return clanAmbush.startAmbush(msg, args[1]);
     }
 
+    case 'edit': {
+      if (!userClan) return replies.err(msg, 'You are not in a clan.');
+      if (userClan.owner_id !== msg.author.id) return replies.err(msg, 'Only the clan owner can edit the clan.');
+      const name = String(args[1] || '').trim().slice(0, 40);
+      const tag = args[2] ? String(args[2]).trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) : userClan.tag;
+      if (name.length < 2) return replies.err(msg, 'Usage: `.clan edit <name> [tag]` (name must be 2–40 characters).');
+      if (tag.length < 2) return replies.err(msg, 'Clan tag must be 2–6 letters/numbers.');
+      const dupName = db.db.prepare('SELECT id FROM clans WHERE lower(name) = lower(?) AND id != ?').get(name, userClan.id);
+      if (dupName) return replies.err(msg, `A clan named "${name}" already exists.`);
+      const dupTag = db.db.prepare('SELECT id FROM clans WHERE upper(tag) = ? AND id != ?').get(tag, userClan.id);
+      if (dupTag) return replies.err(msg, `Tag [${tag}] is already taken.`);
+      db.db.prepare('UPDATE clans SET name = ?, tag = ? WHERE id = ?').run(name, tag, userClan.id);
+      db.logAdmin(msg.author.id, 'clan_edit', `clan=${userClan.id} ${userClan.name}[${userClan.tag}] -> ${name}[${tag}]`);
+      return replies.ok(msg, `✏️ Clan updated to **${name}** [${tag}]! Type \`.clan\` to see your new banner.`);
+    }
+
     case 'logo': {
       if (!userClan) return replies.err(msg, 'You are not in a clan.');
       const current = clanLogo.parseLogo(userClan);
@@ -405,6 +421,7 @@ clanCommands.clan = async (msg, args) => {
           '.clan rob <tag> — Officer/Owner: rob another clan\n' +
           '.clan quest — View this week\'s clan quest\n' +
           '.clan logo [PNG|URL|preset|clear] — Owner: customise clan crest\n' +
+          '.clan edit <name> [tag] — Owner: rename clan / change tag\n' +
           '.clan ambush [1|2|3] — Royal Caravan Ambush raid (2-5 raiders)\n'
         );
       return replies.embed(msg, embed);

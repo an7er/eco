@@ -66,6 +66,7 @@ function mainComponents(nonce, ownerId, clan) {
     ),
     row(
       btn(nonce, ownerId, 'crest', '🖼️ Clan Crest', ButtonStyle.Secondary),
+      ...(clan.owner_id === ownerId ? [btn(nonce, ownerId, 'edit', '✏️ Edit Clan', ButtonStyle.Primary)] : []),
       btn(nonce, ownerId, 'help', '📖 All Commands', ButtonStyle.Secondary)
     )
   ];
@@ -347,6 +348,16 @@ async function startClanHub(msg) {
         { id: 'tag', label: 'Clan tag (2-6 letters/numbers)', placeholder: 'e.g. MLE', required: false }
       ]);
     }
+    if (action === 'edit') {
+      const c = getClan(ownerId);
+      if (!c || c.owner_id !== ownerId) {
+        return inter.reply({ content: 'Only the clan owner can edit the clan.', ephemeral: true }).catch(() => {});
+      }
+      return openModal(inter, 'edit', [
+        { id: 'name', label: 'Clan name', placeholder: c.name },
+        { id: 'tag', label: 'Clan tag (2-6 letters/numbers)', placeholder: c.tag, required: false }
+      ]);
+    }
     if (action === 'crest_url' || action === 'crest_preset') {
       const c = getClan(ownerId);
       if (!c || c.owner_id !== ownerId) {
@@ -419,6 +430,11 @@ async function handleClanHubModal(inter) {
   } else if (action === 'bank_deposit' || action === 'bank_withdraw') {
     const amount = String(inter.fields.getTextInputValue('amount') || '').trim();
     args = ['bank', action === 'bank_deposit' ? 'deposit' : 'withdraw', amount];
+  } else if (action === 'edit') {
+    const name = String(inter.fields.getTextInputValue('name') || '').trim();
+    const tag = String(inter.fields.getTextInputValue('tag') || '').trim();
+    args = tag ? ['edit', name, tag] : ['edit', name];
+    bannerAfter = true;
   } else if (action === 'crest_url') {
     args = ['logo', String(inter.fields.getTextInputValue('url') || '').trim()];
     bannerAfter = true;
