@@ -13,6 +13,7 @@ const income = require('./income');
 const adminOps = require('./admin-ops');
 const cardStore = require('./card-store');
 const ringAssets = require('./ring-assets');
+const clanProgress = require('./clan-progress');
 
 // Announcement pings are chunked: Discord caps message content at 2000 chars
 // (~85 mentions) and allowed_mentions.users at 100 entries, so large groups
@@ -716,13 +717,195 @@ function startPanel(client) {
     }
   });
 
+  // ---------- Admin Clan Manager ----------
+  function parseUserIds(raw) {
+    const parts = Array.isArray(raw) ? raw : String(raw || '').split(/[\s,;]+/);
+    return [...new Set(parts
+      .map(x => String(x == null ? '' : x).replace(/^<@!?(\d+)>$/, '$1').trim())
+      .filter(x => /^\d{5,25}$/.test(x)))];
+  }
+  async function resolveMemberConflicts(ids, targetClanId, confirmMove) {
+    const conflicts = [];
+    for (const id of ids) {
+      const row = db.db.prepare(`SELECT cm.clan_id, cm.role, c.name, c.tag
+        FROM clan_members cm JOIN clans c ON c.id = cm.clan_id WHERE cm.user_id = ?`).get(id);
+      if (!row || row.clan_id === targetClanId) continue;
+      if (row.role === 'owner') {
+        return { error: `${id} is the owner of ${row.name} [${row.tag}]. Disband or transfer that clan first.` };
+      }
+      conflicts.push({ user_id: id, clan_id: row.clan_id, clan_name: row.name, clan_tag: row.tag });
+    }
+    if (conflicts.length && !confirmMove) {
+      return { error: 'MOVE_CONFIRM', conflicts };
+    }
+    const del = db.db.prepare('DELETE FROM clan_members WHERE user_id = ?');
+    for (const c of conflicts) {
+      del.run(c.user_id);
+      db.logAdmin('panel', 'clan_admin_move', `user=${c.user_id} from=${c.clan_id} to=${targetClanId || 'new'}`);
+    }
+    return { conflicts };
+  }
+  async function clansOverview() {
+    const clans = db.db.prepare('SELECT * FROM clans ORDER BY name COLLATE NOCASE').all();
+    const members = db.db.prepare(`SELECT cm.clan_id, cm.user_id, cm.role, cm.joined_at, cm.contributes
+      FROM clan_members cm ORDER BY cm.role DESC, cm.contributes DESC, cm.joined_at ASC`).all();
+    const allIds = [...new Set([...clans.map(c => String(c.owner_id)), ...members.map(m => m.user_id)])];
+    const names = await resolveNames(allIds);
+    const byClan = new Map();
+    for (const m of members) {
+      if (!byClan.has(m.clan_id)) byClan.set(m.clan_id, []);
+      byClan.get(m.clan_id).push({ ...m, name: names.get(m.user_id) || null });
+    }
+    return clans.map(c => {
+      const list = byClan.get(c.id) || [];
+      const perks = clanProgress.clanPerks(c.level);
+      return {
+        ...c,
+        owner_name: names.get(String(c.owner_id)) || null,
+        member_count: list.length,
+        xp_needed: clanProgress.xpForLevel(c.level),
+        perks,
+        quest: clanProgress.clanQuestInfo(c.id, c.level),
+        power: Math.floor(Number(c.level) * 100 + (Number(c.bank) || 0) / 10000 + list.length * 20),
+        members: list
+      };
+    });
+  }
+
+  admin.get('/clans', async (req, res) => {
+    try { res.json({ clans: await clansOverview() }); }
+    catch (err) {
+      console.error('[panel] clans failed:', err && err.message ? err.message : err);
+      res.status(500).json({ error: 'Could not load clans.' });
+    }
+  });
+
+  admin.post('/clans', async (req, res) => {
+    try {
+      const body = req.body || {};
+      const action = String(body.action || 'create');
+      const getClan = id => db.db.prepare('SELECT * FROM clans WHERE id = ?').get(Number(id));
+
+      if (action === 'create') {
+        const name = String(body.name || '').trim().slice(0, 40);
+        const tag = String(body.tag || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+        const ownerId = String(body.ownerId || '').replace(/^<@!?(\d+)>$/, '$1').trim();
+        if (name.length < 2) return res.status(400).json({ error: 'Clan name must be 2–40 characters.' });
+        if (tag.length < 2) return res.status(400).json({ error: 'Clan tag must be 2–6 letters/numbers.' });
+        if (!/^\d{5,25}$/.test(ownerId)) return res.status(400).json({ error: 'Enter the owner\'s Discord user ID (numbers only).' });
+        if (db.db.prepare('SELECT 1 FROM clans WHERE lower(name) = lower(?)').get(name)) {
+          return res.status(400).json({ error: `A clan named "${name}" already exists.` });
+        }
+        if (db.db.prepare('SELECT 1 FROM clans WHERE upper(tag) = ?').get(tag)) {
+          return res.status(400).json({ error: `Tag [${tag}] is already taken.` });
+        }
+        const bank = Math.max(0, Math.floor(Number(body.bank) || 0));
+        const level = Math.max(1, Math.min(100, Math.floor(Number(body.level) || 1)));
+        const xp = Math.max(0, Math.floor(Number(body.xp) || 0));
+        const cooldownDays = Math.max(0, Number(body.cooldownDays) || 0);
+        if (cooldownDays > 3650) return res.status(400).json({ error: 'War cooldown cannot exceed 3650 days.' });
+        const memberIds = parseUserIds(body.memberIds);
+        const conf = await resolveMemberConflicts([ownerId, ...memberIds].filter(x => x !== ownerId), null, !!body.confirmMove);
+        if (conf.error) return res.status(conf.error === 'MOVE_CONFIRM' ? 409 : 400).json(conf);
+        const maxMembers = clanProgress.clanPerks(level).maxMembers;
+        if (1 + memberIds.length > maxMembers) {
+          return res.status(400).json({ error: `Level ${level} clan supports at most ${maxMembers} members.` });
+        }
+        const now = Date.now();
+        const info = db.db.prepare(`INSERT INTO clans (name, tag, owner_id, bank, level, xp, war_cooldown_until, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(name, tag, ownerId, bank, level, xp, cooldownDays > 0 ? now + Math.round(cooldownDays * 86400000) : 0, now);
+        const clanId = Number(info.lastInsertRowid);
+        const insMember = db.db.prepare('INSERT OR REPLACE INTO clan_members (user_id, clan_id, role, joined_at, contributes) VALUES (?, ?, ?, ?, 0)');
+        insMember.run(ownerId, clanId, 'owner', now);
+        for (const id of memberIds) insMember.run(id, clanId, 'member', now);
+        db.logAdmin('panel', 'clan_admin_create',
+          `${name} [${tag}] owner=${ownerId} members=${1 + memberIds.length} bank=${bank} level=${level} xp=${xp}`);
+        return res.json({ ok: true, clan: getClan(clanId), clans: await clansOverview() });
+      }
+
+      const clan = getClan(body.id);
+      if (!clan) return res.status(404).json({ error: 'Clan not found.' });
+
+      if (action === 'update') {
+        const name = body.name !== undefined ? String(body.name).trim().slice(0, 40) : clan.name;
+        const tag = body.tag !== undefined ? String(body.tag).trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) : clan.tag;
+        if (name.length < 2 || tag.length < 2) return res.status(400).json({ error: 'Name and tag must be at least 2 characters.' });
+        const dupName = db.db.prepare('SELECT id FROM clans WHERE lower(name) = lower(?) AND id != ?').get(name, clan.id);
+        if (dupName) return res.status(400).json({ error: `A clan named "${name}" already exists.` });
+        const dupTag = db.db.prepare('SELECT id FROM clans WHERE upper(tag) = ? AND id != ?').get(tag, clan.id);
+        if (dupTag) return res.status(400).json({ error: `Tag [${tag}] is already taken.` });
+        const bank = body.bank !== undefined ? Math.max(0, Math.floor(Number(body.bank) || 0)) : clan.bank;
+        const level = body.level !== undefined ? Math.max(1, Math.min(100, Math.floor(Number(body.level) || 1))) : clan.level;
+        const xp = body.xp !== undefined ? Math.max(0, Math.floor(Number(body.xp) || 0)) : clan.xp;
+        let cooldownUntil = clan.war_cooldown_until;
+        if (body.cooldownDays !== undefined) {
+          const days = Math.max(0, Number(body.cooldownDays) || 0);
+          if (days > 3650) return res.status(400).json({ error: 'War cooldown cannot exceed 3650 days.' });
+          cooldownUntil = days > 0 ? Date.now() + Math.round(days * 86400000) : 0;
+        }
+        db.db.prepare('UPDATE clans SET name=?, tag=?, bank=?, level=?, xp=?, war_cooldown_until=? WHERE id=?')
+          .run(name, tag, bank, level, xp, cooldownUntil, clan.id);
+        db.logAdmin('panel', 'clan_admin_update',
+          `clan=${clan.id} ${name} [${tag}] bank=${bank} level=${level} xp=${xp} cooldown=${cooldownUntil}`);
+        return res.json({ ok: true, clans: await clansOverview() });
+      }
+
+      if (action === 'add_members') {
+        const ids = parseUserIds(body.memberIds);
+        if (!ids.length) return res.status(400).json({ error: 'Enter at least one Discord user ID.' });
+        const conf = await resolveMemberConflicts(ids, clan.id, !!body.confirmMove);
+        if (conf.error) return res.status(conf.error === 'MOVE_CONFIRM' ? 409 : 400).json(conf);
+        const cur = db.db.prepare('SELECT COUNT(*) AS c FROM clan_members WHERE clan_id = ?').get(clan.id).c;
+        const maxMembers = clanProgress.clanPerks(clan.level).maxMembers;
+        const fresh = ids.filter(id => !db.db.prepare('SELECT 1 FROM clan_members WHERE user_id = ? AND clan_id = ?').get(id, clan.id));
+        if (cur + fresh.length > maxMembers) {
+          return res.status(400).json({ error: `Clan is full (max ${maxMembers} at level ${clan.level}).` });
+        }
+        const insMember = db.db.prepare('INSERT INTO clan_members (user_id, clan_id, role, joined_at, contributes) VALUES (?, ?, ?, ?, 0)');
+        for (const id of fresh) insMember.run(id, clan.id, 'member', Date.now());
+        db.logAdmin('panel', 'clan_admin_add_members', `clan=${clan.id} added=${fresh.join(',') || 'none'}`);
+        return res.json({ ok: true, added: fresh.length, clans: await clansOverview() });
+      }
+
+      if (action === 'remove_member') {
+        const id = String(body.userId || '').trim();
+        const row = db.db.prepare('SELECT * FROM clan_members WHERE user_id = ? AND clan_id = ?').get(id, clan.id);
+        if (!row) return res.status(404).json({ error: 'That user is not in this clan.' });
+        if (row.role === 'owner' || clan.owner_id === id) {
+          return res.status(400).json({ error: 'Cannot remove the clan owner. Change the owner first.' });
+        }
+        db.db.prepare('DELETE FROM clan_members WHERE user_id = ?').run(id);
+        db.logAdmin('panel', 'clan_admin_remove_member', `clan=${clan.id} user=${id}`);
+        return res.json({ ok: true, clans: await clansOverview() });
+      }
+
+      if (action === 'set_owner') {
+        const id = String(body.userId || '').replace(/^<@!?(\d+)>$/, '$1').trim();
+        if (!/^\d{5,25}$/.test(id)) return res.status(400).json({ error: 'Invalid Discord user ID.' });
+        const row = db.db.prepare('SELECT * FROM clan_members WHERE user_id = ? AND clan_id = ?').get(id, clan.id);
+        if (!row) return res.status(400).json({ error: 'That user must be a member of this clan first.' });
+        const tx = db.db.transaction(() => {
+          db.db.prepare("UPDATE clan_members SET role = 'member' WHERE clan_id = ? AND role = 'owner'").run(clan.id);
+          db.db.prepare("UPDATE clan_members SET role = 'owner' WHERE user_id = ? AND clan_id = ?").run(id, clan.id);
+          db.db.prepare('UPDATE clans SET owner_id = ? WHERE id = ?').run(id, clan.id);
+        });
+        tx();
+        db.logAdmin('panel', 'clan_admin_set_owner', `clan=${clan.id} owner=${id}`);
+        return res.json({ ok: true, clans: await clansOverview() });
+      }
+
+      return res.status(400).json({ error: 'Unknown clan action.' });
+    } catch (err) {
+      console.error('[panel] clan manager failed:', err && err.message ? err.message : err);
+      res.status(500).json({ error: 'Clan manager action failed.' });
+    }
+  });
+
   // ---------- Clan Wars ----------
   admin.get('/clan-wars', async (req, res) => {
     try {
-      const clans = db.db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM clan_members cm WHERE cm.clan_id = c.id) AS members
-        FROM clans c ORDER BY c.name COLLATE NOCASE`).all();
-      const ownerNames = await resolveNames(clans.map(c => String(c.owner_id)));
-      for (const c of clans) c.owner_name = ownerNames.get(String(c.owner_id)) || null;
+      const clans = await clansOverview();
       const wars = db.db.prepare(`SELECT w.*, a.name AS a_name, a.tag AS a_tag, b.name AS b_name, b.tag AS b_tag,
           wc.name AS winner_name, wc.tag AS winner_tag
         FROM clan_wars w

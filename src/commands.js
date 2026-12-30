@@ -14,6 +14,7 @@ const income = require('./income');
 const profileCard = require('./profile-card');
 const marriageCard = require('./marriage-card');
 const ringAssets = require('./ring-assets');
+const clanProgress = require('./clan-progress');
 const cardRender = require('./card-render');
 const itemEmojis = require('./item-emojis');
 const {
@@ -364,6 +365,12 @@ commands.profile = async (msg, args = []) => {
   return msg.reply({ embeds: [embed] });
 };
 
+// Clan XP / shared bank / weekly quest progress; never breaks the core command.
+function progressClan(userId, action, earned = 0) {
+  try { clanProgress.awardClanProgress(userId, action, earned); }
+  catch (e) { console.error('[clan] progress failed:', e.message); }
+}
+
 commands.daily = async (msg) => {
   const u = eco.get(msg.author.id);
   const left = eco.onCooldown(u, 'daily', config.dailyCooldown);
@@ -372,6 +379,7 @@ commands.daily = async (msg) => {
   const rankPct = (Number(config.rankBonusPercent) || 0) * rank.level;
   const amt = Math.round(randInt(config.dailyMin, config.dailyMax) * (1 + rankPct / 100));
   eco.mint(msg.author.id, amt, 'daily', 'daily claim');
+  progressClan(msg.author.id, 'daily', amt);
   const fresh = eco.get(msg.author.id);
   eco.setCooldown(fresh, 'daily');
   eco.save(fresh);
@@ -386,6 +394,7 @@ commands.work = async (msg) => {
   const rankPct = (Number(config.rankBonusPercent) || 0) * rank.level;
   const amt = Math.round(randInt(config.workMin, config.workMax) * (1 + rankPct / 100));
   eco.mint(msg.author.id, amt, 'work', 'work claim');
+  progressClan(msg.author.id, 'work', amt);
   const fresh = eco.get(msg.author.id);
   eco.setCooldown(fresh, 'work');
   eco.save(fresh);
@@ -452,6 +461,7 @@ commands.fish = async (msg) => {
         eco.save(uu);
         if (res.broken) return msg.reply('🎣 Your rod broke! No catch this time.');
         games.trackAction(msg.author.id, 'fish');
+        progressClan(msg.author.id, 'fish', 0);
         const text = Object.entries(res.loot).map(([k, v]) => `${k}: ${v}`).join(', ');
         const haul = res.doubled ? ` ✨ **DOUBLE HAUL ×2!**${res.doubleChance ? ` (${res.doubleChance}% Power chance)` : ''}` : '';
         msg.reply(`🎣 You caught: **${text}**${perfect ? ' (PERFECT!)' : ''}${haul}`);
@@ -513,6 +523,7 @@ commands.mine = async (msg) => {
         uu.quests.mines = (uu.quests.mines || 0) + 1;
         eco.save(uu);
         games.trackAction(msg.author.id, 'mine');
+        progressClan(msg.author.id, 'mine', 0);
         const text = Object.entries(res.loot).map(([k, v]) => `${ORE_ICON[k] || ''}${k}: ${v}`).join(', ');
         const rareNote = res.loot.special ? ' ⭐ SPECIAL ORE!' : ((res.loot.diamond || res.loot.netherite) ? ' ✨ Rare find!' : '');
         const specialLine = res.loot.special ? `\n⭐ **SPECIAL ORE FOUND!** You mined **${res.loot.special} special**!` : '';
@@ -550,6 +561,7 @@ commands.crime = async (msg) => {
   }
   eco.save(u);
   if (reward > 0) eco.mint(msg.author.id, reward, 'crime', 'success');
+  if (reward > 0) progressClan(msg.author.id, 'crime', reward);
   replies.ok(msg, text);
 };
 
@@ -1018,6 +1030,7 @@ commands.quest = async (msg) => {
     u.quests.claim = true;
     eco.save(u);
     eco.mint(msg.author.id, 800, 'quest', 'daily quest');
+    progressClan(msg.author.id, 'quest', 800);
     return replies.ok(msg, `✅ Quest complete! Reward: **${money(800)}**`);
   }
   replies.ok(msg, `📋 Daily quest: Mine 5 times today. Progress: **${progress}/5**`);

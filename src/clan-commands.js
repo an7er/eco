@@ -1,8 +1,9 @@
 const config = require('./config');
 const db = require('./db');
 const eco = require('./economy');
+const clanProgress = require('./clan-progress');
 const {
-  money, mentionedId, isAdmin, baseEmbed, fmtDuration, clamp, randInt
+  money, mentionedId, isAdmin, baseEmbed, fmtDuration, clamp, randInt, bar
 } = require('./utils');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 
@@ -111,6 +112,8 @@ clanCommands.clan = async (msg, args) => {
         return replies.err(msg, 'You are not in a clan. Use .clan create to start one.');
       }
       const members = getClanMembers(userClan.id);
+      const perks = clanProgress.clanPerks(userClan.level);
+      const quest = clanProgress.clanQuestInfo(userClan.id, userClan.level);
       const embed = new EmbedBuilder()
         .setTitle(`🏛️ ${userClan.name} [${userClan.tag}]`)
         .setColor(0xf0b232)
@@ -118,15 +121,21 @@ clanCommands.clan = async (msg, args) => {
           { name: '👑 Owner', value: `<@${userClan.owner_id}>`, inline: true },
           { name: '🏦 Level', value: `${userClan.level}`, inline: true },
           { name: '💰 Bank', value: money(userClan.bank), inline: true },
-          { name: '👥 Members', value: `${members.length}/${config.clanMaxMembers}`, inline: true },
-          { name: '⭐ XP', value: `${userClan.xp}`, inline: true },
+          { name: '👥 Members', value: `${members.length}/${perks.maxMembers}`, inline: true },
+          { name: '⭐ XP', value: `${userClan.xp}/${clanProgress.xpForLevel(userClan.level)}`, inline: true },
           { name: '🔥 War Cooldown', value: userClan.war_cooldown_until > Date.now()
             ? `ends in ${fmtDuration(userClan.war_cooldown_until - Date.now())}`
-            : 'Ready', inline: true }
+            : 'Ready', inline: true },
+          { name: '⚔️ Clan Bonuses', value:
+            `Rob +${perks.robBonusPct}% · War loot +${perks.lootBonusPct}% · Bank ${perks.bankSharePct}% · Max ${perks.maxMembers}`, inline: false }
         )
-        .setDescription(members.map(m =>
-          `${m.role === 'owner' ? '👑' : m.role === 'officer' ? '👮' : '👤'} **<@${m.user_id}>**`
-        ).join('\n'))
+        .setDescription(
+          members.map(m =>
+            `${m.role === 'owner' ? '👑' : m.role === 'officer' ? '👮' : '👤'} **<@${m.user_id}>**`
+          ).join('\n') +
+          (quest ? `\n\n📋 Weekly quest: **${quest.kind.toUpperCase()} ${quest.progress}/${quest.target}**` +
+            (quest.claimed ? ' (claimed)' : '') + ' — `.clan quest`' : '')
+        )
         .setFooter({ text: 'Use .clan help for commands' });
       return replies.embed(msg, embed);
     }
@@ -253,6 +262,24 @@ clanCommands.clan = async (msg, args) => {
         `**${userClan.name}** [${userClan.tag}] declared war on **${targetClan.name}** [${targetClan.tag}]!\nView wars with \`.clan wars list\`.`, 0xe74c3c));
     }
 
+    case 'quest': {
+      if (!userClan) return replies.err(msg, 'You are not in a clan.');
+      const quest = clanProgress.clanQuestInfo(userClan.id, userClan.level);
+      if (!quest) return replies.err(msg, 'No weekly clan quest available.');
+      const reward = `**+${quest.reward_xp} Clan XP** · **${money(quest.reward_bank)}** to clan bank`;
+      return replies.embed(msg, new EmbedBuilder()
+        .setTitle(`📋 Weekly Clan Quest — ${userClan.name} [${userClan.tag}]`)
+        .setColor(quest.claimed ? 0x2ecc71 : 0x5865f2)
+        .setDescription(
+          `**Objective:** ${quest.kind.toUpperCase()} ${quest.progress}/${quest.target}\n` +
+          bar(quest.progress, quest.target, 18) + '\n' +
+          `**Reward:** ${reward}\n` +
+          `**Status:** ${quest.claimed ? '✅ Completed' : `Resets in ${quest.days_left} day${quest.days_left === 1 ? '' : 's'}`}\n` +
+          `Level up by working, questing and claiming daily — every member contributes!`
+        )
+      );
+    }
+
     case 'help': {
       const embed = new EmbedBuilder()
         .setTitle('🏛️ Clan Commands')
@@ -269,7 +296,8 @@ clanCommands.clan = async (msg, args) => {
           '.clan officer @user — Owner: promote/demote officer\n' +
           '.clan wars — Declare war on another clan\n' +
           '.clan wars list — View active wars\n' +
-          '.clan rob <tag> — Officer/Owner: rob another clan\n'
+          '.clan rob <tag> — Officer/Owner: rob another clan\n' +
+          '.clan quest — View this week\'s clan quest\n'
         );
       return replies.embed(msg, embed);
     }
@@ -293,8 +321,9 @@ clanCommands.clan = async (msg, args) => {
         return replies.err(msg, `Your clan is on cooldown. Try again in ${fmtDuration(userClan.war_cooldown_until - now)}.`);
       }
 
-      // Calculate take amount (10-30% + clan rob bonus)
-      const robPct = Math.floor(randInt(10, 30) * (1 + config.clanRobBonusPct / 100));
+      // Calculate take amount (10-30% + level-scaled clan rob bonus)
+      const perks = clanProgress.clanPerks(userClan.level);
+      const robPct = Math.floor(randInt(10, 30) * (1 + perks.robBonusPct / 100));
       const takeAmt = Math.floor(targetClan.bank * robPct / 100);
       if (takeAmt <= 0) return replies.err(msg, 'Nothing to steal.');
 
@@ -328,6 +357,7 @@ clanCommands.clan = async (msg, args) => {
       db.db.prepare('UPDATE clans SET bank = bank + ? WHERE id = ?').run(takeAmt, userClan.id);
 
       db.logAdmin(msg.author.id, 'clan_rob', `robbed ${targetClan.id} for ${takeAmt}`);
+      try { clanProgress.advanceQuest(userClan.id, 'clan_rob_win', 0, userClan.level); } catch (_) { /* ignore */ }
 
       return replies.embed(msg, new EmbedBuilder()
         .setTitle('⚔️ Clan Robbery Successful!')

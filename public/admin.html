@@ -582,6 +582,24 @@
             </div>
           </div>
           <div class="card">
+            <div class="card-h"><h2>🛡️ Create a clan for a team</h2><span class="hint">free admin creation — no 50k player fee</span></div>
+            <div class="fieldgrid">
+              <div class="field"><label>Clan name</label><input id="ccName" type="text" maxlength="40" placeholder="e.g. Moonlight Elite"></div>
+              <div class="field"><label>Tag (2–6 letters/numbers)</label><input id="ccTag" type="text" maxlength="6" placeholder="e.g. MLE"></div>
+              <div class="field"><label>Owner Discord user ID</label><input id="ccOwner" type="text" inputmode="numeric" placeholder="1210232918841102337"></div>
+              <div class="field"><label>Starting bank ($)</label><input id="ccBank" type="number" min="0" value="0"></div>
+              <div class="field"><label>Level</label><input id="ccLevel" type="number" min="1" max="100" value="1"></div>
+              <div class="field"><label>XP</label><input id="ccXp" type="number" min="0" value="0"></div>
+              <div class="field"><label>War cooldown (days)</label><input id="ccCooldown" type="number" min="0" step="0.5" value="0"></div>
+              <div class="field" style="grid-column:1/-1"><label>Initial members — Discord user IDs (comma, space or new line)</label><textarea id="ccMembers" rows="2" style="min-height:64px" placeholder="1001301983958937671, 2001301983958937672"></textarea></div>
+            </div>
+            <div class="row" style="margin-top:12px">
+              <button class="btn gold sm" id="ccCreate">＋ Create clan</button>
+              <span class="muted">Members already in another clan trigger a confirmation before moving.</span>
+            </div>
+          </div>
+          <div class="card" id="cwManageCard" style="display:none"></div>
+          <div class="card">
             <div class="card-h"><h2>📜 All clan wars</h2><button class="btn grey sm" id="cwRefresh">↻ Refresh</button></div>
             <div id="cwBox" class="muted">Loading…</div>
           </div>
@@ -836,7 +854,10 @@ async function api(url, options = {}) {
     const fallback = res.status >= 500
       ? 'Server error (' + res.status + ') — check the Wispbyte console.'
       : 'Request failed (HTTP ' + res.status + ')';
-    throw new Error(data.error || fallback);
+    const err = new Error(data.error || fallback);
+    err.status = res.status;
+    err.data = data;
+    throw err;
   }
   return data;
 }
@@ -1204,13 +1225,14 @@ async function clanWarPost(payload, okText) {
 async function loadClanWars() {
   try {
     const d = await api('/api/admin/clan-wars');
+    clanCache = d.clans || [];
     const c = d.counts || {};
     $('cwCards').innerHTML =
       statCard('Total wars', fmtInt(c.total || 0), 'declared by players + panel', 'violet') +
       statCard('Active', fmtInt(c.active || 0), 'currently running', 'red') +
       statCard('Pending', fmtInt(c.pending || 0), 'waiting to start', 'gold') +
       statCard('Clans', fmtInt((d.clans || []).length), `${fmtInt(c.finished || 0)} finished · ${fmtInt(c.cancelled || 0)} cancelled`, 'blue');
-    const clanOpts = (d.clans || []).map(cl => `<option value="${cl.id}">${esc(cl.name)} [${esc(cl.tag)}] — ${cl.members} member${cl.members === 1 ? '' : 's'}</option>`).join('');
+    const clanOpts = (d.clans || []).map(cl => `<option value="${cl.id}">${esc(cl.name)} [${esc(cl.tag)}] — Lv${cl.level} · ${cl.member_count || 0} member${cl.member_count === 1 ? '' : 's'}</option>`).join('');
     const aSel = $('cwClanA'), bSel = $('cwClanB');
     const prevA = aSel.value, prevB = bSel.value;
     aSel.innerHTML = clanOpts || '<option value="">No clans yet</option>';
@@ -1222,21 +1244,26 @@ async function loadClanWars() {
       const alt = d.clans.find(x => String(x.id) !== aSel.value);
       if (alt) bSel.value = String(alt.id);
     }
-    $('cwClanHint').textContent = `${(d.clans || []).length} clan(s) · ${fmtInt((d.clans || []).reduce((s, x) => s + (Number(x.members) || 0), 0))} members`;
+    $('cwClanHint').textContent = `${(d.clans || []).length} clan(s) · ${fmtInt((d.clans || []).reduce((s, x) => s + (Number(x.member_count) || 0), 0))} members`;
     const clanRows = (d.clans || []).map(cl => {
       const cd = Number(cl.war_cooldown_until) > Date.now();
+      const q = cl.quest;
       return `<tr>
         <td><span class="tag gold">${esc(cl.tag)}</span></td>
         <td><b>${esc(cl.name)}</b></td>
         <td>${playerCell(cl.owner_name, String(cl.owner_id), 24)}</td>
-        <td class="num">Lv ${cl.level}</td>
-        <td class="num">${fmtInt(cl.members || 0)}</td>
+        <td class="num">Lv ${cl.level} <span class="muted">${fmtInt(cl.xp || 0)}/${fmtInt(cl.xp_needed || 100)} XP</span></td>
+        <td class="num">${fmtInt(cl.member_count || 0)}/${cl.perks ? cl.perks.maxMembers : 20}</td>
         <td class="num">${fmt(cl.bank)}</td>
+        <td class="num">${fmtInt(cl.power || 0)}</td>
+        <td>${q ? `${esc(q.kind.toUpperCase())} ${fmtInt(q.progress)}/${fmtInt(q.target)}${q.claimed ? ' ✓' : ''}` : '—'}</td>
         <td>${cd ? '⏳ ' + fmtTime(cl.war_cooldown_until) : '<span class="badge on">READY</span>'}</td>
+        <td style="white-space:nowrap"><button class="btn primary xs" data-cw-manage="${cl.id}">Manage</button></td>
       </tr>`;
     }).join('');
-    $('cwClansBox').innerHTML = table('<th>Tag</th><th>Clan</th><th>Owner</th><th class="num">Level</th><th class="num">Members</th><th class="num">Bank</th><th>War cooldown</th>',
-      clanRows, 'No clans yet — players create one with .clan create <name> [tag].');
+    $('cwClansBox').innerHTML = table('<th>Tag</th><th>Clan</th><th>Owner</th><th class="num">Level / XP</th><th class="num">Members</th><th class="num">Bank</th><th class="num">Power</th><th>Weekly quest</th><th>War cooldown</th><th></th>',
+      clanRows, 'No clans yet — create one below for a team.');
+    $('cwClansBox').querySelectorAll('[data-cw-manage]').forEach(b => b.onclick = () => openClanManage(Number(b.dataset.cwManage)));
     const statusBadge = s => s === 'active' ? '<span class="badge on">ACTIVE</span>'
       : s === 'pending' ? '<span class="badge warn">PENDING</span>'
         : s === 'finished' ? '<span class="badge blue">FINISHED</span>'
@@ -1291,6 +1318,117 @@ $('cwDeclare').onclick = () => {
   clanWarPost({ action: 'declare', clanAId, clanBId, status: $('cwStatus').value }, 'Clan war declared');
 };
 $('cwRefresh').onclick = loadClanWars;
+
+// ---------- Admin clan manager (create / edit / members / quests) ----------
+let clanCache = [];
+let clanManageId = null;
+
+async function clanPost(payload, okText) {
+  try {
+    const r = await api('/api/admin/clans', { method: 'POST', body: JSON.stringify(payload) });
+    toast(okText);
+    await loadClanWars();
+    if (clanManageId && payload.id === clanManageId) openClanManage(clanManageId);
+    return r;
+  } catch (e) {
+    if (e.status === 409 && e.data && e.data.error === 'MOVE_CONFIRM') {
+      const list = (e.data.conflicts || []).map(c => `${c.user_id} — ${c.clan_name} [${c.clan_tag}]`).join('\n');
+      if (confirm(`These player(s) are already in another clan:\n\n${list}\n\nMove them into this clan? Their old membership will be removed.`)) {
+        return clanPost({ ...payload, confirmMove: true }, okText);
+      }
+      return null;
+    }
+    toast(e.message, 'err');
+    return null;
+  }
+}
+
+$('ccCreate').onclick = async () => {
+  const name = $('ccName').value.trim();
+  const tag = $('ccTag').value.trim().toUpperCase();
+  const ownerId = $('ccOwner').value.trim();
+  if (!name || !tag) return toast('Enter a clan name and tag.', 'err');
+  if (!/^\d{5,25}$/.test(ownerId)) return toast('Enter the owner\'s Discord user ID (numbers only).', 'err');
+  const payload = {
+    action: 'create', name, tag, ownerId,
+    bank: Number($('ccBank').value) || 0,
+    level: Number($('ccLevel').value) || 1,
+    xp: Number($('ccXp').value) || 0,
+    cooldownDays: Number($('ccCooldown').value) || 0,
+    memberIds: $('ccMembers').value
+  };
+  const r = await clanPost(payload, `Clan ${name} [${tag}] created`);
+  if (r && r.ok) {
+    $('ccName').value = ''; $('ccTag').value = ''; $('ccOwner').value = '';
+    $('ccBank').value = '0'; $('ccLevel').value = '1'; $('ccXp').value = '0';
+    $('ccCooldown').value = '0'; $('ccMembers').value = '';
+  }
+};
+
+function openClanManage(id) {
+  const cl = clanCache.find(x => Number(x.id) === Number(id));
+  if (!cl) return;
+  clanManageId = cl.id;
+  const box = $('cwManageCard');
+  box.style.display = '';
+  const q = cl.quest;
+  const memberRows = (cl.members || []).map(m => `<tr>
+    <td>${playerCell(m.name, String(m.user_id), 24)}</td>
+    <td><span class="tag ${m.role === 'owner' ? 'gold' : ''}">${esc(m.role)}</span></td>
+    <td class="num">${fmtInt(m.contributes || 0)}</td>
+    <td class="muted" style="white-space:nowrap">${fmtTime(m.joined_at)}</td>
+    <td style="white-space:nowrap">
+      ${m.role === 'owner' ? '' : `<button class="btn primary xs" data-cm-owner="${esc(m.user_id)}">Set owner</button> `}
+      ${m.role === 'owner' ? '' : `<button class="btn red xs" data-cm-remove="${esc(m.user_id)}">Remove</button>`}
+    </td>
+  </tr>`).join('');
+  box.innerHTML = `
+    <div class="card-h"><h2>⚙️ Manage ${esc(cl.name)} [${esc(cl.tag)}]</h2>
+      <button class="btn grey sm" id="cmClose">✕ Close</button></div>
+    <div class="fieldgrid">
+      <div class="field"><label>Name</label><input id="cmName" type="text" value="${esc(cl.name)}" maxlength="40"></div>
+      <div class="field"><label>Tag</label><input id="cmTag" type="text" value="${esc(cl.tag)}" maxlength="6"></div>
+      <div class="field"><label>Bank ($)</label><input id="cmBank" type="number" min="0" value="${Number(cl.bank) || 0}"></div>
+      <div class="field"><label>Level</label><input id="cmLevel" type="number" min="1" max="100" value="${Number(cl.level) || 1}"></div>
+      <div class="field"><label>XP</label><input id="cmXp" type="number" min="0" value="${Number(cl.xp) || 0}"></div>
+      <div class="field"><label>War cooldown (days from now)</label><input id="cmCooldown" type="number" min="0" step="0.5" value="0"></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary sm" id="cmSave">💾 Save clan</button>
+      <span class="muted">XP needed for next level: ${fmtInt(cl.xp_needed || 100)} · Power: ${fmtInt(cl.power || 0)} · Rob +${cl.perks ? cl.perks.robBonusPct : 50}% · Bank ${cl.perks ? cl.perks.bankSharePct : 10}%</span>
+    </div>
+    ${q ? `<div class="note">Weekly quest: <b>${esc(q.kind.toUpperCase())} ${fmtInt(q.progress)}/${fmtInt(q.target)}</b> ${q.claimed ? '✅ completed' : `· resets in ${q.days_left} day(s)`} · reward ${fmtInt(q.reward_xp)} XP + ${fmt(q.reward_bank)}. Members gain Clan XP &amp; bank share from <code>.work</code>, <code>.quest</code>, <code>.daily</code>, <code>.mine</code>, <code>.fish</code>, <code>.crime</code>.</div>` : ''}
+    <div class="row" style="margin-top:14px;align-items:flex-end">
+      <div class="field" style="flex:1;min-width:220px"><label>Add members — Discord user IDs (comma, space or new line)</label><textarea id="cmAddIds" rows="2" style="min-height:64px" placeholder="1001301983958937671, 2001301983958937672"></textarea></div>
+      <button class="btn green sm" id="cmAdd">＋ Add members</button>
+    </div>
+    <h3 style="margin-top:16px">👥 Members (${(cl.members || []).length}/${cl.perks ? cl.perks.maxMembers : 20})</h3>
+    ${table('<th>Player</th><th>Role</th><th class="num">Contributes</th><th>Joined</th><th>Actions</th>', memberRows, 'No members yet.')}
+  `;
+  $('cmClose').onclick = () => { clanManageId = null; box.style.display = 'none'; };
+  $('cmSave').onclick = () => clanPost({
+    action: 'update', id: cl.id,
+    name: $('cmName').value.trim(), tag: $('cmTag').value.trim().toUpperCase(),
+    bank: Number($('cmBank').value) || 0,
+    level: Number($('cmLevel').value) || 1,
+    xp: Number($('cmXp').value) || 0,
+    cooldownDays: Number($('cmCooldown').value) || 0
+  }, 'Clan updated');
+  $('cmAdd').onclick = () => {
+    const ids = $('cmAddIds').value.trim();
+    if (!ids) return toast('Enter at least one Discord user ID.', 'err');
+    clanPost({ action: 'add_members', id: cl.id, memberIds: ids }, 'Members added');
+  };
+  box.querySelectorAll('[data-cm-remove]').forEach(b => b.onclick = () => {
+    if (!confirm('Remove this member from the clan?')) return;
+    clanPost({ action: 'remove_member', id: cl.id, userId: b.dataset.cmRemove }, 'Member removed');
+  });
+  box.querySelectorAll('[data-cm-owner]').forEach(b => b.onclick = () => {
+    if (!confirm('Make this member the clan owner?')) return;
+    clanPost({ action: 'set_owner', id: cl.id, userId: b.dataset.cmOwner }, 'Owner updated');
+  });
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
 
 // ---------- Marriage ----------
 let mrCache = null;
