@@ -159,6 +159,14 @@ client.on(Events.MessageCreate, async (message) => {
 
 // ---------- Game buttons & shop components ----------
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isModalSubmit() && String(interaction.customId || '').startsWith('clanhubmodal:')) {
+    try { await require('./clan-hub').handleClanHubModal(interaction); }
+    catch (err) {
+      console.error('Clan hub modal failed:', err && err.message ? err.message : err);
+      await interaction.reply({ content: 'Clan action failed — type `.clan` again.', ephemeral: true }).catch(() => {});
+    }
+    return;
+  }
   if (interaction.isStringSelectMenu()) {
     if (String(interaction.customId || '').startsWith('shop_')) {
       try { await handleShopSelect(interaction); }

@@ -45,11 +45,16 @@ function getClanInfo(clanId) {
 // ---------- Clan Commands ----------
 
 clanCommands.clan = async (msg, args) => {
-  const action = args[0] || 'info';
+  const action = args.length ? String(args[0] || '').toLowerCase() : '';
   const u = eco.get(msg.author.id);
   const userClan = getClan(msg.author.id);
 
   switch (action) {
+    case '':
+    case 'hub': {
+      return require('./clan-hub').startClanHub(msg);
+    }
+
     case 'create': {
       if (userClan) return replies.err(msg, 'You are already in a clan!');
       const raw = args.slice(1).join(' ').trim();
