@@ -137,27 +137,9 @@ clanCommands.clan = async (msg, args) => {
       const perks = clanProgress.clanPerks(userClan.level);
       const quest = clanProgress.clanQuestInfo(userClan.id, userClan.level);
       const embed = new EmbedBuilder()
-        .setTitle(`🏛️ ${userClan.name} [${userClan.tag}]`)
-        .setColor(0xf0b232)
-        .addFields(
-          { name: '👑 Owner', value: `<@${userClan.owner_id}>`, inline: true },
-          { name: '🏦 Level', value: `${userClan.level}`, inline: true },
-          { name: '💰 Bank', value: money(userClan.bank), inline: true },
-          { name: '👥 Members', value: `${members.length}/${perks.maxMembers}`, inline: true },
-          { name: '⭐ XP', value: `${userClan.xp}/${clanProgress.xpForLevel(userClan.level)}`, inline: true },
-          { name: '🔥 War Cooldown', value: userClan.war_cooldown_until > Date.now()
-            ? `ends in ${fmtDuration(userClan.war_cooldown_until - Date.now())}`
-            : 'Ready', inline: true },
-          { name: '⚔️ Clan Bonuses', value:
-            `Rob +${perks.robBonusPct}% · War loot +${perks.lootBonusPct}% · Bank ${perks.bankSharePct}% · Max ${perks.maxMembers}`, inline: false }
-        )
-        .setDescription(
-          members.map(m =>
-            `${m.role === 'owner' ? '👑' : m.role === 'officer' ? '👮' : '👤'} **<@${m.user_id}>**`
-          ).join('\n') +
-          (quest ? `\n\n📋 Weekly quest: **${quest.kind.toUpperCase()} ${quest.progress}/${quest.target}**` +
-            (quest.claimed ? ' (claimed)' : '') + ' — `.clan quest`' : '')
-        )
+        .setTitle(`🏛️ ${userClan.name} [${userClan.tag}] — Clan Banner`)
+        .setColor(0xF5A623)
+        .setDescription(members.slice(0, 10).map(m => `<@${m.user_id}>`).join(', ') || '')
         .setFooter({ text: 'Use .clan help for commands' });
       try {
         let ownerUser = null;

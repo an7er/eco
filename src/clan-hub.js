@@ -113,15 +113,11 @@ async function buildHubPayload(ownerId, nonce, client = null) {
       return { user_id: m.user_id, role: m.role, contributes: m.contributes, name: u && u.username };
     })
   });
+  const mentions = members.slice(0, 10).map(m => `<@${m.user_id}>`).join(', ');
   const e = new EmbedBuilder()
     .setTitle(`🏛️ ${clan.name} [${clan.tag}] — Clan Banner`)
     .setColor(0xF5A623)
-    .setDescription(
-      `**Owner:** <@${clan.owner_id}> · **Level ${clan.level}** · **${clan.xp}/${clanProgress.xpForLevel(clan.level)} XP**\n` +
-      `**Bank:** ${money(clan.bank)} · **Members:** ${members.length}/${perks.maxMembers}\n` +
-      `**Bonuses:** Rob +${perks.robBonusPct}% · War loot +${perks.lootBonusPct}% · Bank ${perks.bankSharePct}%\n` +
-      (quest ? `**Weekly Quest:** ${quest.kind.toUpperCase()} ${bar(quest.progress, quest.target, 10)} ${quest.progress}/${quest.target}${quest.claimed ? ' ✅' : ''}` : '')
-    )
+    .setDescription(mentions ? `**Active raiders:** ${mentions}` : '')
     .setImage('attachment://clan-banner.png')
     .setFooter({ text: 'Pick a button below — no need to type .clan commands' });
   return {

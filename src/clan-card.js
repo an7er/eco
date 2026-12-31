@@ -1,13 +1,14 @@
-// Tall portrait Clan Banner for `.clan` / `.clan info`.
-// Discord caps image width in chat (~432px) but not height, so a portrait
-// 1200x2000 poster renders much larger and clearer than a wide landscape card.
+// Wide 16:9 Clan Banner (1200x675) for `.clan` / `.clan info`.
+// Pure programmatic drawing over the darkened fortress background
+// (assets/clan-banner-bg.png with a 65% black gradient overlay) — no AI text
+// or generated icons. Large bold text (24-52px) stays readable on PC & mobile.
 const fs = require('fs');
 const path = require('path');
 const { CardCanvas, encodePNG, decodePNG } = require('./profile-card');
 const { drawFittedImage, loadRingImage } = require('./marriage-card');
 const { money } = require('./utils');
 
-const W = 1200, H = 2000;
+const W = 1200, H = 675;
 const BG_FILE = path.join(__dirname, '..', 'assets', 'clan-banner-bg.png');
 let bgCache = null;
 
@@ -37,37 +38,46 @@ const mix = (a, b, t) => [
   Math.round(a[2] + (b[2] - a[2]) * t)
 ];
 const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const fmtMoney = n => Math.round(Number(n) || 0).toLocaleString('en-US') + '$';
 
 const C = {
-  dark: hex('#07060b'), tile: hex('#100e18'),
-  gold: hex('#e8bf6a'), goldDim: hex('#9c7838'),
-  goldBright: hex('#ffe5a3'), text: hex('#faf5fd'),
-  muted: hex('#b6adc4'), blue: hex('#8bb4ff'),
-  rose: hex('#e879a6'), violet: hex('#b79aff'), green: hex('#5eead4')
+  bg: hex('#07060b'), card: hex('#141519'),
+  gold: hex('#f5a623'), goldDim: hex('#9c7838'),
+  goldBright: hex('#ffe5a3'), white: hex('#ffffff'),
+  muted: hex('#c4bdca'), green: hex('#4ade80')
 };
 
-function drawAvatar(cv, cx, cy, R, name) {
-  let h = 0;
-  for (const ch of String(name || '?')) h = (h * 31 + ch.codePointAt(0)) >>> 0;
-  const hue = h % 360;
-  cv.circle(cx, cy, R, (x, y) => mix(
-    [Math.round(95 + 45 * Math.sin(hue)), Math.round(75 + 35 * Math.sin(hue + 2)), Math.round(125 + 35 * Math.sin(hue + 4))],
-    C.tile, clamp((y - (cy - R)) / (2 * R), 0, 1)
-  ));
-  cv.strokeCircle(cx, cy, R, 1.6, C.goldDim, 0.8);
-  const initials = String(name || '?').trim().split(/\s+/).map(s => s[0] || '').join('').slice(0, 2) || '?';
-  const isz = Math.max(13, Math.round(R * 0.85));
-  cv.text(initials, cx - cv.measure(initials, isz) / 2, cy - isz / 2, isz, C.text, { weight: 0.2 });
-}
-
-function tile(cv, x, y, w, h, label, value, sub, color) {
-  cv.roundRect(x, y, w, h, 16, C.tile, 0.9);
-  cv.strokeRoundRect(x, y, w, h, 16, 1.8, mix(C.goldDim, color, 0.4), 0.9);
-  cv.text(label, x + 20, y + 16, 18, mix(C.muted, color, 0.45), { weight: 0.17, maxWidth: w - 40 });
-  let size = 44;
-  while (size > 20 && cv.measure(value || '-', size) > w - 40) size -= 1;
-  cv.text(value || '-', x + 20, y + 48, size, C.text, { weight: 0.21, maxWidth: w - 40 });
-  if (sub) cv.text(sub, x + 20, y + h - 30, 14, C.muted, { weight: 0.15, maxWidth: w - 40 });
+// Default crest: pure-code dark-fantasy castle shield (no ring / AI icon).
+function drawCastleShield(cv, x, y, s) {
+  const col = C.gold;
+  const pts = [
+    [x + 8, y + 8], [x + s - 8, y + 8], [x + s - 8, y + s * 0.62],
+    [x + s / 2, y + s - 8], [x + 8, y + s * 0.62]
+  ];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    cv.line(a[0], a[1], b[0], b[1], 3, col);
+  }
+  cv.roundRect(x + 10, y + 10, s - 20, s - 20, 4, C.bg, 0.65);
+  // Castle walls & towers
+  cv.roundRect(x + s * 0.2, y + s * 0.52, s * 0.6, s * 0.22, 2, col, 0.22);
+  cv.strokeRoundRect(x + s * 0.2, y + s * 0.52, s * 0.6, s * 0.22, 2, 1.6, col);
+  for (const tx of [0.2, 0.68]) {
+    cv.roundRect(x + s * tx, y + s * 0.34, s * 0.12, s * 0.4, 1, col, 0.25);
+    cv.strokeRoundRect(x + s * tx, y + s * 0.34, s * 0.12, s * 0.4, 1, 1.4, col);
+    for (let k = 0; k < 3; k++) {
+      cv.line(x + s * tx + k * s * 0.04, y + s * 0.34,
+        x + s * tx + k * s * 0.04, y + s * 0.28, 1.8, col);
+    }
+  }
+  // Central keep + pointed roof
+  cv.roundRect(x + s * 0.41, y + s * 0.26, s * 0.18, s * 0.48, 1, col, 0.28);
+  cv.strokeRoundRect(x + s * 0.41, y + s * 0.26, s * 0.18, s * 0.48, 1, 1.6, col);
+  cv.line(x + s * 0.39, y + s * 0.26, x + s * 0.5, y + s * 0.12, 2.2, col);
+  cv.line(x + s * 0.61, y + s * 0.26, x + s * 0.5, y + s * 0.12, 2.2, col);
+  // Gate
+  cv.roundRect(x + s * 0.46, y + s * 0.6, s * 0.08, s * 0.14, 4, C.bg, 0.9);
+  cv.strokeRoundRect(x + s * 0.46, y + s * 0.6, s * 0.08, s * 0.14, 4, 1.2, col);
 }
 
 function fmtShort(ms) {
@@ -78,109 +88,92 @@ function fmtShort(ms) {
   return `${s}s`;
 }
 
+function statCard(cv, x, y, w, h, label, value, color = C.white, size = 42, sub = '') {
+  cv.roundRect(x, y, w, h, 12, C.card, 0.85);
+  cv.strokeRoundRect(x, y, w, h, 12, 1.2, C.gold, 0.9);
+  cv.text(label, x + 18, y + 16, 22, C.muted, { weight: 0.18, maxWidth: w - 36 });
+  let vs = size;
+  while (vs > 20 && cv.measure(value || '-', vs) > w - 36) vs -= 1;
+  cv.text(value || '-', x + 18, y + 56, vs, color, { weight: 0.21, maxWidth: w - 36 });
+  if (sub) cv.text(sub, x + 18, y + h - 28, 15, C.muted, { weight: 0.15, maxWidth: w - 36 });
+}
+
 function renderClanCard(d) {
-  const cv = new CardCanvas(W, H, hex('#08070d'));
+  const cv = new CardCanvas(W, H, C.bg);
   const bg = loadBannerBg();
   if (bg && bg.width === W && bg.height === H) blitExact(cv, bg);
   else drawFittedImage(cv, bg, 0, 0, W, H);
 
+  cv.strokeRoundRect(10, 10, W - 20, H - 20, 16, 2, C.goldDim, 0.85);
+
+  const level = Number(d.level) || 1;
+  const xpNeed = d.xpNeeded || 100;
   const perks = d.perks || { robBonusPct: 50, lootBonusPct: 0, maxMembers: 20, bankSharePct: 10 };
   const quest = d.quest || null;
-  const now = Date.now();
-  const xpNeed = d.xpNeeded || 100;
-  const level = Number(d.level) || 1;
+  const power = d.power != null ? d.power : Math.floor(level * 100 + (Number(d.bank) || 0) / 10000 + (d.memberCount || 0) * 20);
   const logo = d.logo || null;
   const accent = logo && /^#[0-9a-f]{6}$/i.test(logo.color || '') ? hex(logo.color) : C.gold;
+  const now = Date.now();
 
-  // Ornate outer frame
-  cv.strokeRoundRect(16, 16, W - 32, H - 32, 24, 3, C.goldDim, 0.9);
-  cv.strokeRoundRect(26, 26, W - 52, H - 52, 18, 1.2, C.border || hex('#3a3242'), 0.7);
-
-  // ---------- Top header panel ----------
-  cv.roundRect(36, 36, W - 72, 570, 22, C.dark, 0.66);
-  cv.strokeRoundRect(36, 36, W - 72, 570, 22, 2, C.goldDim, 0.9);
-
-  const bx = 60, by = 62, bs = 220;
-  cv.glow(bx + bs / 2, by + bs / 2, bs, accent, 0.2);
-  cv.roundRect(bx, by, bs, bs, 18, C.dark, 0.92);
-  cv.strokeRoundRect(bx, by, bs, bs, 18, 4, accent);
-  cv.strokeRoundRect(bx + 9, by + 9, bs - 18, bs - 18, 12, 1.5, C.goldDim, 0.8);
-  const crestTier = logo && logo.kind === 'preset' && logo.tier
-    ? logo.tier
-    : ['simple', 'silver', 'gold', 'diamond', 'emerald', 'ruby', 'sapphire', 'eternal'][clamp(Math.floor(level / 2), 0, 7)];
-  const crestImg = logo && logo.kind === 'upload' ? (d.logoImage || null) : loadRingImage(crestTier);
-  drawFittedImage(cv, crestImg, bx + 16, by + 16, bs - 32, bs - 32);
-  if (!crestImg) {
-    cv.text(String(d.tag || 'CLAN'), bx + bs / 2, by + bs / 2 - 20, 30, C.goldBright, { align: 'center', weight: 0.2, maxWidth: bs - 24 });
-  }
-  if (logo && logo.kind === 'preset' && logo.letters) {
-    cv.roundRect(bx + bs / 2 - 70, by + bs - 76, 140, 50, 10, accent, 0.94);
-    cv.text(logo.letters, bx + bs / 2, by + bs - 66, 28, C.dark, { align: 'center', weight: 0.22, maxWidth: 128 });
-  }
-
-  const nx = 316;
-  cv.text('CLAN PROFILE', nx, 62, 20, C.gold, { weight: 0.18 });
-  let nameSize = 72;
-  const name = String(d.name || 'Clan');
-  while (nameSize > 30 && cv.measure(name, nameSize) > W - nx - 60) nameSize -= 1;
-  cv.text(name, nx, 92, nameSize, C.text, { weight: 0.21, maxWidth: W - nx - 60 });
-  cv.text(`TAG ${String(d.tag || '')}`, nx, 188, 34, C.goldBright, { weight: 0.19, maxWidth: W - nx - 60 });
-  cv.text(`OWNER: ${String(d.ownerName || 'Unknown')}`, nx, 236, 28, C.text, { weight: 0.18, maxWidth: W - nx - 60 });
-  cv.text(`LEVEL ${level}  ·  ${d.xp || 0}/${xpNeed} XP`, nx, 286, 24, C.muted, { weight: 0.16, maxWidth: W - nx - 60 });
-  const barW = W - nx - 60;
-  cv.roundRect(nx, 324, barW, 16, 8, C.tile, 0.9);
-  const pct = clamp((Number(d.xp) || 0) / Math.max(1, xpNeed), 0, 1);
-  if (pct > 0) cv.roundRect(nx, 324, Math.max(16, barW * pct), 16, 8, C.gold);
-
-  const power = d.power != null ? d.power : Math.floor(level * 100 + (Number(d.bank) || 0) / 10000 + (d.memberCount || 0) * 20);
-  cv.text('CLAN POWER', W - 60, 372, 22, C.gold, { align: 'right', weight: 0.17 });
-  cv.text(String(power), W - 60, 406, 60, C.goldBright, { align: 'right', weight: 0.21 });
-  cv.text(`ROB +${perks.robBonusPct} PCT   ·   WAR LOOT +${perks.lootBonusPct} PCT   ·   BANK ${perks.bankSharePct} PCT   ·   MAX ${perks.maxMembers}`,
-    60, 520, 22, C.text, { weight: 0.18, maxWidth: W - 120 });
-
-  // ---------- Middle: castle & crescent moon artwork window ----------
-  cv.strokeRoundRect(36, 640, W - 72, 570, 18, 2.5, C.goldDim, 0.85);
-
-  // ---------- Bottom stats panel ----------
-  cv.roundRect(36, 1230, W - 72, 734, 22, C.dark, 0.72);
-  cv.strokeRoundRect(36, 1230, W - 72, 734, 22, 2, C.goldDim, 0.9);
-  const stats = [
-    { label: 'CLAN BANK', value: money(d.bank || 0), sub: 'SHARED TREASURY', color: C.blue },
-    { label: 'MEMBERS', value: `${d.memberCount || 0}/${perks.maxMembers}`, sub: 'ACTIVE RAIDERS', color: C.violet },
-    { label: 'POWER', value: String(power), sub: 'LEVEL + BANK + SQUAD', color: C.rose },
-    { label: 'WAR COOLDOWN', value: d.warReady ? 'READY' : fmtShort(d.warCooldownUntil - now), sub: 'CLAN ROB / WAR', color: C.gold },
-    { label: 'AMBUSH COOLDOWN', value: d.ambushReady ? 'READY' : fmtShort(d.ambushCooldownUntil - now), sub: 'CARAVAN RAIDS', color: C.blue },
-    { label: 'WEEKLY QUEST', value: quest ? `${quest.progress}/${quest.target}` : '—', sub: quest ? quest.kind.toUpperCase() + (quest.claimed ? ' DONE' : '') : 'NO QUEST', color: C.green }
-  ];
-  const tw = 540, th = 136, gx = 24, gy = 20;
-  stats.forEach((st, i) => tile(cv,
-    60 + (i % 2) * (tw + gx), 1252 + Math.floor(i / 2) * (th + gy), tw, th, st.label, st.value, st.sub, st.color));
-
-  if (quest) {
-    cv.text(`WEEKLY QUEST: ${quest.kind.toUpperCase()} ${quest.progress}/${quest.target}${quest.claimed ? ' COMPLETED' : ''}`,
-      60, 1722, 20, quest.claimed ? C.goldBright : C.muted, { weight: 0.16, maxWidth: W - 120 });
-    cv.text(`REWARD ${Number(quest.reward_xp) || 0} XP + ${money(quest.reward_bank || 0)}`,
-      W - 60, 1722, 20, C.gold, { align: 'right', weight: 0.17, maxWidth: 420 });
-    const qW = W - 120, qPct = clamp(quest.progress / Math.max(1, quest.target), 0, 1);
-    cv.roundRect(60, 1756, qW, 14, 7, C.tile, 0.9);
-    if (qPct > 0) cv.roundRect(60, 1756, Math.max(14, qW * qPct), 14, 7, C.gold);
-  }
-
-  const members = (d.members || []).slice(0, 8);
-  cv.text('RAIDING PARTY', 60, 1794, 20, C.gold, { weight: 0.17 });
-  if (members.length) {
-    members.forEach((m, i) => {
-      const x = 60 + (i % 4) * 275;
-      const y = 1834 + Math.floor(i / 4) * 60;
-      drawAvatar(cv, x + 22, y + 22, 21, m.name || m.user_id);
-      const label = String(m.name || ('USER ' + String(m.user_id).slice(-4))).toUpperCase().slice(0, 13);
-      cv.text(label, x + 52, y + 8, 16, m.role === 'owner' ? C.goldBright : C.text, { weight: 0.15, maxWidth: 210 });
-      cv.text(m.role === 'owner' ? 'OWNER' : 'MEMBER', x + 52, y + 30, 12, C.muted, { weight: 0.14, maxWidth: 210 });
-    });
+  // ---------- Top header: icon + name/tag + owner/level + XP bar ----------
+  const ix = 26, iy = 22, is = 96;
+  cv.glow(ix + is / 2, iy + is / 2, is, accent, 0.16);
+  cv.roundRect(ix, iy, is, is, 10, C.bg, 0.9);
+  cv.strokeRoundRect(ix, iy, is, is, 10, 2.5, accent);
+  if (logo && logo.kind === 'upload' && d.logoImage) {
+    drawFittedImage(cv, d.logoImage, ix + 6, iy + 6, is - 12, is - 12);
+  } else if (logo && logo.kind === 'preset') {
+    drawFittedImage(cv, loadRingImage(logo.tier || 'simple'), ix + 8, iy + 8, is - 16, is - 16);
+    if (logo.letters) {
+      cv.roundRect(ix + 10, iy + is - 34, is - 20, 26, 5, accent, 0.94);
+      cv.text(logo.letters, ix + is / 2, iy + is - 30, 16, C.bg, { align: 'center', weight: 0.22, maxWidth: is - 26 });
+    }
   } else {
-    cv.text('NO MEMBERS YET', 300, 1860, 20, C.muted, { weight: 0.16 });
+    drawCastleShield(cv, ix, iy, is);
   }
-  cv.text('CLAN QUEST   ·   CLAN AMBUSH   ·   CLAN WARS', W - 60, 1940, 16, C.goldDim, { align: 'right', weight: 0.15 });
+
+  const nx = 142;
+  let titleSize = 52;
+  const title = `${String(d.name || 'Clan')} [${String(d.tag || '')}]`;
+  while (titleSize > 28 && cv.measure(title, titleSize) > W - nx - 28) titleSize -= 1;
+  cv.text(title, nx, 28, titleSize, C.white, { weight: 0.22, maxWidth: W - nx - 28 });
+
+  let ownerSize = 26;
+  const ownerLine = `OWNER: ${String(d.ownerName || 'Unknown')}  ·  LEVEL ${level} (${d.xp || 0}/${xpNeed} XP)`;
+  while (ownerSize > 18 && cv.measure(ownerLine, ownerSize) > W - nx - 28) ownerSize -= 1;
+  cv.text(ownerLine, nx, 92, ownerSize, C.gold, { weight: 0.19, maxWidth: W - nx - 28 });
+
+  const barW = W - nx - 28;
+  cv.roundRect(nx, 126, barW, 10, 5, C.card, 0.9);
+  const pct = clamp((Number(d.xp) || 0) / Math.max(1, xpNeed), 0, 1);
+  if (pct > 0) cv.roundRect(nx, 126, Math.max(10, barW * pct), 10, 5, C.gold);
+
+  // ---------- Middle stat grid: 2 rows x 3 columns ----------
+  const cw = 368, ch = 158, gx = 18, gy = 18, x0 = 26, y0 = 148;
+  const warReady = d.warReady !== false && !(Number(d.warCooldownUntil) > now);
+  const ambReady = d.ambushReady !== false && !(Number(d.ambushCooldownUntil) > now);
+  const stats = [
+    { label: 'CLAN BANK', value: fmtMoney(d.bank), color: C.white, size: 42, sub: 'SHARED TREASURY' },
+    { label: 'MEMBERS', value: `${d.memberCount || 0} / ${perks.maxMembers}`, color: C.white, size: 42, sub: 'ACTIVE RAIDERS' },
+    { label: 'CLAN POWER', value: String(power), color: C.white, size: 42, sub: 'LEVEL + BANK + SQUAD' },
+    { label: 'WAR COOLDOWN', value: warReady ? 'READY' : fmtShort(d.warCooldownUntil - now), color: warReady ? C.green : C.white, size: 36 },
+    { label: 'AMBUSH COOLDOWN', value: ambReady ? 'READY' : fmtShort(d.ambushCooldownUntil - now), color: ambReady ? C.green : C.white, size: 36 },
+    { label: 'WEEKLY QUEST', value: quest ? `${quest.kind.toUpperCase()} ${quest.progress}/${quest.target}` : 'NO QUEST', color: C.white, size: 36 }
+  ];
+  stats.forEach((st, i) => statCard(cv,
+    x0 + (i % 3) * (cw + gx), y0 + Math.floor(i / 3) * (ch + gy),
+    cw, ch, st.label, st.value, st.color, st.size, st.sub || ''));
+
+  // ---------- Bottom bar: bonuses ----------
+  cv.roundRect(26, 502, W - 52, 148, 14, C.bg, 0.72);
+  cv.strokeRoundRect(26, 502, W - 52, 148, 14, 1.2, C.goldDim, 0.9);
+  cv.text(`BONUSES: ROB +${perks.robBonusPct}%  ·  WAR LOOT +${perks.lootBonusPct}%  ·  BANK +${perks.bankSharePct}%`,
+    48, 524, 24, C.white, { weight: 0.19, maxWidth: W - 96 });
+  if (quest) {
+    cv.text(`WEEKLY QUEST: ${quest.kind.toUpperCase()} ${quest.progress}/${quest.target}${quest.claimed ? ' COMPLETED' : ''}  ·  REWARD ${Number(quest.reward_xp) || 0} XP + ${fmtMoney(quest.reward_bank)}`,
+      48, 566, 20, quest.claimed ? C.goldBright : C.muted, { weight: 0.16, maxWidth: W - 96 });
+  }
+  cv.text('CLAN QUEST   ·   CLAN AMBUSH   ·   CLAN WARS', W - 48, 618, 16, C.goldDim, { align: 'right', weight: 0.15 });
 
   return encodePNG(cv);
 }
