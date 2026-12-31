@@ -139,6 +139,16 @@ CREATE TABLE IF NOT EXISTS clan_xp_daily (
   xp INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, day)
 );
+CREATE TABLE IF NOT EXISTS clan_ledger (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  clan_id INTEGER NOT NULL,
+  user_id TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL,
+  amount INTEGER NOT NULL DEFAULT 0,
+  detail TEXT NOT NULL DEFAULT '',
+  time INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_clan_ledger_clan_time ON clan_ledger(clan_id, time DESC);
 CREATE TABLE IF NOT EXISTS clan_quests (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   week_key TEXT NOT NULL,

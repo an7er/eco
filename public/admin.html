@@ -588,6 +588,8 @@
               <div class="field"><label>Clan work max ($)</label><input id="cwrWorkMax" type="number" min="0" value="5000"></div>
               <div class="field"><label>Clan daily min ($)</label><input id="cwrDailyMin" type="number" min="0" value="3000"></div>
               <div class="field"><label>Clan daily max ($)</label><input id="cwrDailyMax" type="number" min="0" value="8000"></div>
+              <div class="field"><label>Clan fish min ($)</label><input id="cwrFishMin" type="number" min="0" value="1500"></div>
+              <div class="field"><label>Clan fish max ($)</label><input id="cwrFishMax" type="number" min="0" value="4000"></div>
             </div>
             <div class="row" style="margin-top:12px">
               <button class="btn gold sm" id="cwrSave">💾 Save clan rewards</button>
@@ -1245,6 +1247,8 @@ async function loadClanWars() {
       if (rew.clanWorkMax !== undefined) $('cwrWorkMax').value = rew.clanWorkMax;
       if (rew.clanDailyMin !== undefined) $('cwrDailyMin').value = rew.clanDailyMin;
       if (rew.clanDailyMax !== undefined) $('cwrDailyMax').value = rew.clanDailyMax;
+      if (rew.clanFishMin !== undefined) $('cwrFishMin').value = rew.clanFishMin;
+      if (rew.clanFishMax !== undefined) $('cwrFishMax').value = rew.clanFishMax;
     } catch (_) { /* ignore */ }
     const c = d.counts || {};
     $('cwCards').innerHTML =
@@ -1344,7 +1348,9 @@ $('cwrSave').onclick = async () => {
       clanWorkMin: Number($('cwrWorkMin').value) || 0,
       clanWorkMax: Number($('cwrWorkMax').value) || 0,
       clanDailyMin: Number($('cwrDailyMin').value) || 0,
-      clanDailyMax: Number($('cwrDailyMax').value) || 0
+      clanDailyMax: Number($('cwrDailyMax').value) || 0,
+      clanFishMin: Number($('cwrFishMin').value) || 0,
+      clanFishMax: Number($('cwrFishMax').value) || 0
     }) });
     toast('Clan work & daily rewards saved');
   } catch (e) { toast(e.message, 'err'); }
@@ -1452,6 +1458,10 @@ async function openClanManage(id) {
     </div>
     <h3 style="margin-top:16px">👥 Members (${(cl.members || []).length}/${cl.perks ? cl.perks.maxMembers : 20})</h3>
     ${table('<th>Player</th><th>Role</th><th class="num">Contributes</th><th>Joined</th><th>Actions</th>', memberRows, 'No members yet.')}
+    <h3 style="margin-top:16px">📜 Income &amp; spend ledger (latest 20)</h3>
+    ${table('<th>Time</th><th>Kind</th><th>Player</th><th class="num">Amount</th><th>Detail</th>',
+      (cl.ledger || []).map(l => `<tr><td class="muted" style="white-space:nowrap">${fmtTime(l.time)}</td><td><span class="tag">${esc(l.kind)}</span></td><td>${esc(l.user_id || '—')}</td><td class="num ${l.amount >= 0 ? 'pos' : 'neg'}">${fmt(l.amount)}</td><td class="muted">${esc(l.detail || '')}</td></tr>`).join(''),
+      'No clan income recorded yet.')}
   `;
   $('cmClose').onclick = () => { clanManageId = null; box.style.display = 'none'; };
   $('cmSave').onclick = () => clanPost({

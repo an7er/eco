@@ -35,8 +35,22 @@ function daysLeftInWeek(ts = Date.now()) {
 // Admin-editable clan work / daily cash rewards (persisted in settings table).
 const DEFAULT_CLAN_REWARDS = {
   clanWorkMin: 2000, clanWorkMax: 5000,
-  clanDailyMin: 3000, clanDailyMax: 8000
+  clanDailyMin: 3000, clanDailyMax: 8000,
+  clanFishMin: 1500, clanFishMax: 4000
 };
+
+function logClanLedger(clanId, userId, kind, amount = 0, detail = '') {
+  try {
+    db.db.prepare('INSERT INTO clan_ledger (clan_id, user_id, kind, amount, detail, time) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(Number(clanId) || 0, String(userId || ''), String(kind || ''), Math.round(Number(amount) || 0), String(detail || '').slice(0, 200), Date.now());
+  } catch (_) { /* never breaks gameplay */ }
+}
+function getClanLedger(clanId, limit = 20) {
+  try {
+    return db.db.prepare('SELECT * FROM clan_ledger WHERE clan_id = ? ORDER BY id DESC LIMIT ?')
+      .all(Number(clanId), Math.max(1, Math.min(100, Number(limit) || 20)));
+  } catch (_) { return []; }
+}
 function clanRewardSettings() {
   const out = {};
   for (const [k, def] of Object.entries(DEFAULT_CLAN_REWARDS)) {
@@ -173,7 +187,11 @@ function awardClanProgress(userId, action, earned = 0) {
     ? Math.floor(earned * Math.min(0.25, rule.share + (perks.bankSharePct - 10) / 100))
     : 0;
   const result = applyXp(membership.clan_id, grantedXp, share);
+  if (share > 0) logClanLedger(membership.clan_id, userId, 'bank_share', share, action);
   const quest = advanceQuest(membership.clan_id, action, earned, result ? result.level : membership.level);
+  if (quest && quest.completed) {
+    logClanLedger(membership.clan_id, '', 'quest_reward', quest.quest.reward_bank, quest.quest.kind);
+  }
   return { clanId: membership.clan_id, xp: grantedXp, bank: share, level: result && result.level, quest };
 }
 
@@ -195,6 +213,7 @@ try {
 
 module.exports = {
   DAY_MS, DAILY_XP_CAP, QUEST_KINDS, DEFAULT_CLAN_REWARDS, clanRewardSettings,
+  logClanLedger, getClanLedger,
   dayKey, weekKey, daysLeftInWeek, xpForLevel, clanPerks,
   applyXp, awardClanProgress, advanceQuest, ensureClanQuest, clanQuestInfo
 };

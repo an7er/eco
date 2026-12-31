@@ -76,6 +76,10 @@ function mainComponents(nonce, ownerId, clan) {
     row(
       btn(nonce, ownerId, 'clanwork', '💼 Clan Work', ButtonStyle.Success),
       btn(nonce, ownerId, 'clandaily', '☀️ Clan Daily', ButtonStyle.Primary),
+      btn(nonce, ownerId, 'clanfish', '🎣 Clan Fish', ButtonStyle.Primary),
+      btn(nonce, ownerId, 'ledger', '📜 Ledger', ButtonStyle.Secondary)
+    ),
+    row(
       btn(nonce, ownerId, 'crest', '🖼️ Clan Crest', ButtonStyle.Secondary),
       ...(clan.owner_id === ownerId ? [btn(nonce, ownerId, 'edit', '✏️ Edit Clan', ButtonStyle.Secondary)] : []),
       btn(nonce, ownerId, 'help', '📖 All Commands', ButtonStyle.Secondary)
@@ -161,12 +165,18 @@ async function subMenuPayload(ownerId, nonce, action, client) {
       embeds: [embed('🏦 Clan Bank', clan
         ? `**Balance:** ${money(clan.bank)}\nDeposit or withdraw with a pop-up form — no typing needed.`
         : 'Join or create a clan first.')],
-      components: clan ? [row(
-        btn(nonce, ownerId, 'bank_status', '📊 Status', ButtonStyle.Secondary),
-        btn(nonce, ownerId, 'bank_deposit', '＋ Deposit', ButtonStyle.Success),
-        btn(nonce, ownerId, 'bank_withdraw', '－ Withdraw', ButtonStyle.Primary),
-        btn(nonce, ownerId, 'back', '◀ Back', ButtonStyle.Secondary)
-      )] : [backRow(nonce, ownerId)]
+      components: clan ? [
+        row(
+          btn(nonce, ownerId, 'bank_status', '📊 Status', ButtonStyle.Secondary),
+          btn(nonce, ownerId, 'bank_deposit', '＋ Deposit', ButtonStyle.Success),
+          btn(nonce, ownerId, 'bank_dep_all', '＋ Deposit All', ButtonStyle.Success),
+          btn(nonce, ownerId, 'back', '◀ Back', ButtonStyle.Secondary)
+        ),
+        row(
+          btn(nonce, ownerId, 'bank_withdraw', '－ Withdraw', ButtonStyle.Primary),
+          ...(clan.owner_id === ownerId ? [btn(nonce, ownerId, 'bank_wit_all', '－ Withdraw All', ButtonStyle.Danger)] : [])
+        )
+      ] : [backRow(nonce, ownerId)]
     };
   }
   if (action === 'bank_status') {
@@ -393,6 +403,10 @@ async function startClanHub(msg) {
     if (action === 'bank_status') return refresh(inter, 'bank_status');
     if (action === 'clanwork') return runCmd(inter, ['work']);
     if (action === 'clandaily') return runCmd(inter, ['daily']);
+    if (action === 'clanfish') return runCmd(inter, ['fish']);
+    if (action === 'ledger') return runCmd(inter, ['ledger']);
+    if (action === 'bank_dep_all') return runCmd(inter, ['bank', 'dep', 'all']);
+    if (action === 'bank_wit_all') return runCmd(inter, ['bank', 'wit', 'all']);
     if (action === 'wars_list') return runCmd(inter, ['wars', 'list']);
     if (action === 'leave_confirm') return runCmd(inter, ['leave']);
     if (action === 'crest_clear') return runCmd(inter, ['logo', 'clear']);

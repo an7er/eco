@@ -47,7 +47,10 @@ function getClanInfo(clanId) {
 // ---------- Clan Commands ----------
 
 clanCommands.clan = async (msg, args) => {
-  const action = args.length ? String(args[0] || '').toLowerCase() : '';
+  const rawAction = args.length ? String(args[0] || '').toLowerCase() : '';
+  const bankAlias = { dep: 'bank', deposit: 'bank', wit: 'bank', withdraw: 'bank' };
+  const action = bankAlias[rawAction] || rawAction;
+  if (bankAlias[rawAction]) args = ['bank', rawAction, ...args.slice(1)];
   const u = eco.get(msg.author.id);
   const userClan = getClan(msg.author.id);
 
@@ -181,32 +184,37 @@ clanCommands.clan = async (msg, args) => {
     case 'bank': {
       if (!userClan) return replies.err(msg, 'You are not in a clan.');
       const clan = getClanInfo(userClan.id);
-      const action2 = args[1] || 'status';
-      if (action2 === 'deposit') {
-        const amt = parseInt(args[2]);
+      const action2 = String(args[1] || 'status').toLowerCase();
+      const isDeposit = action2 === 'dep' || action2 === 'deposit';
+      const isWithdraw = action2 === 'wit' || action2 === 'withdraw';
+      const rawAmt = String(args[2] || '').toLowerCase();
+      if (isDeposit) {
+        const amt = rawAmt === 'all' ? Math.floor(Number(u.cash) || 0) : parseInt(rawAmt, 10);
         if (!amt || amt <= 0 || amt > u.cash) {
-          return replies.err(msg, `Usage: .clan bank deposit <amount> (max ${money(u.cash)})`);
+          return replies.err(msg, `Usage: .clan dep <amount|all> (max ${money(u.cash)})`);
         }
         u.cash -= amt;
         eco.save(u);
         db.db.prepare('UPDATE clans SET bank = bank + ? WHERE id = ?').run(amt, userClan.id);
+        clanProgress.logClanLedger(userClan.id, msg.author.id, 'deposit', amt, rawAmt === 'all' ? 'all' : '');
         db.logAdmin(msg.author.id, 'clan_bank_deposit', `clan=${userClan.id} amount=${amt}`);
-        return replies.ok(msg, `💰 Deposited **${money(amt)}** into clan bank!`);
+        return replies.ok(msg, `💰 Deposited **${money(amt)}** into **${userClan.name}** bank!`);
       }
-      if (action2 === 'withdraw') {
-        const amt = parseInt(args[2]);
-        if (!amt || amt <= 0) return replies.err(msg, 'Usage: .clan bank withdraw <amount>');
+      if (isWithdraw) {
+        const amt = rawAmt === 'all' ? Math.floor(Number(clan.bank) || 0) : parseInt(rawAmt, 10);
+        if (!amt || amt <= 0) return replies.err(msg, 'Usage: .clan wit <amount|all>');
         if (clan.owner_id !== msg.author.id) return replies.err(msg, 'Only clan owner can withdraw.');
         if (amt > clan.bank) return replies.err(msg, 'Not enough in clan bank.');
         db.db.prepare('UPDATE clans SET bank = bank - ? WHERE id = ?').run(amt, userClan.id);
         eco.mint(msg.author.id, amt, 'clan_bank_withdraw', 'clan bank');
+        clanProgress.logClanLedger(userClan.id, msg.author.id, 'withdraw', -amt, rawAmt === 'all' ? 'all' : '');
         db.logAdmin(msg.author.id, 'clan_bank_withdraw', `clan=${userClan.id} amount=${amt}`);
-        return replies.ok(msg, `💸 Withdrew **${money(amt)}** from clan bank!`);
+        return replies.ok(msg, `💸 Withdrew **${money(amt)}** from **${userClan.name}** bank!`);
       }
       return replies.embed(msg, new EmbedBuilder()
         .setTitle(`🏦 Clan Bank — ${userClan.name}`)
-        .setColor(0x5865f2)
-        .setDescription(`**Balance:** ${money(clan.bank)}\n\nUse .clan bank deposit <amount> to add funds.\nOwner can withdraw with .clan bank withdraw <amount>.`)
+        .setColor(0xF5A623)
+        .setDescription(`**Balance:** ${money(clan.bank)}\n\nUse \`.clan dep <amount|all>\` to add funds.\nOwner can withdraw with \`.clan wit <amount|all>\`.`)
       );
     }
 
@@ -388,7 +396,7 @@ clanCommands.clan = async (msg, args) => {
           bar(quest.progress, quest.target, 18) + '\n' +
           `**Reward:** ${reward}\n` +
           `**Status:** ${quest.claimed ? '✅ Completed' : `Resets in ${quest.days_left} day${quest.days_left === 1 ? '' : 's'}`}\n` +
-          'Every member adds progress with `.clan work`, `.clan daily`, `.work`, `.quest`, `.daily`, `.mine`, `.fish`, `.crime`!'
+          'Every member adds progress with `.clan work`, `.clan daily`, `.clan fish`, `.work`, `.quest`, `.daily`, `.mine`, `.fish`, `.crime`!'
         )
       );
     }
@@ -419,6 +427,34 @@ clanCommands.clan = async (msg, args) => {
         0xf5a623));
     }
 
+    case 'fish': {
+      if (!userClan) return replies.err(msg, 'You are not in a clan. Use `.clan create` or `.clan join`.');
+      const left = eco.onCooldown(u, 'clanfish', 30 * 60 * 1000);
+      if (left) return replies.embed(msg, baseEmbed('⏳ Clan Fish Cooldown', `Wait **${fmtDuration(left)}** before your next \`.clan fish\`.`, 0xf5a623));
+      const settings = clanProgress.clanRewardSettings();
+      const amt = randInt(settings.clanFishMin, settings.clanFishMax);
+      eco.mint(msg.author.id, amt, 'clan_fish', `${userClan.name} fishing`);
+      try { clanProgress.awardClanProgress(msg.author.id, 'fish', amt); } catch (_) { /* ignore */ }
+      const fresh = eco.get(msg.author.id);
+      eco.setCooldown(fresh, 'clanfish');
+      eco.save(fresh);
+      return replies.embed(msg, baseEmbed('🎣 Clan Fish',
+        `You caught **${money(amt)}** worth of fish for **${userClan.name}** [${userClan.tag}]!\n` +
+        `Clan XP, contribution, shared bank bonus and weekly quest progress applied. Next \`.clan fish\` in **30m**.`,
+        0x5865f2));
+    }
+
+    case 'ledger': {
+      if (!userClan) return replies.err(msg, 'You are not in a clan.');
+      const rows = clanProgress.getClanLedger(userClan.id, 15);
+      const lines = rows.map(r =>
+        `${r.amount >= 0 ? '＋' : '－'}${money(Math.abs(r.amount))} · **${r.kind}**${r.user_id ? ` <@${r.user_id}>` : ''} · <t:${Math.floor(r.time / 1000)}:R>`
+      );
+      return replies.embed(msg, baseEmbed(`📜 ${userClan.name} Ledger`,
+        lines.join('\n') || 'No clan income recorded yet — deposit, work, fish, rob or ambush to fill the ledger.',
+        0xF5A623));
+    }
+
     case 'help': {
       const embed = new EmbedBuilder()
         .setTitle('🏛️ Clan Commands')
@@ -439,6 +475,9 @@ clanCommands.clan = async (msg, args) => {
           '.clan quest — View this week\'s clan quest\n' +
           '.clan work — Earn clan work reward (adds Clan XP)\n' +
           '.clan daily — Claim clan daily reward (adds Clan XP)\n' +
+          '.clan fish — Catch fish for cash + Clan XP (30 min)\n' +
+          '.clan dep <amt|all> — Deposit to clan bank · .clan wit <amt|all> — Owner withdraw\n' +
+          '.clan ledger — View clan income & spend history\n' +
           '.clan logo [PNG|URL|preset|clear] — Owner: customise clan crest\n' +
           '.clan edit <name> [tag] — Owner: rename clan / change tag\n' +
           '.clan ambush [1|2|3] — Royal Caravan Ambush raid (2-5 raiders)\n'
@@ -484,6 +523,7 @@ clanCommands.clan = async (msg, args) => {
         const fine = Math.floor(userClan.bank * 0.1);
         if (fine > 0) {
           db.db.prepare('UPDATE clans SET bank = bank - ? WHERE id = ?').run(fine, userClan.id);
+          clanProgress.logClanLedger(userClan.id, msg.author.id, 'clan_rob_loss', -fine, targetClan.tag);
         }
         return replies.embed(msg, new EmbedBuilder()
           .setTitle('⚔️ Clan Robbery Failed!')
@@ -501,6 +541,8 @@ clanCommands.clan = async (msg, args) => {
       db.db.prepare('UPDATE clans SET bank = bank + ? WHERE id = ?').run(takeAmt, userClan.id);
 
       db.logAdmin(msg.author.id, 'clan_rob', `robbed ${targetClan.id} for ${takeAmt}`);
+      clanProgress.logClanLedger(userClan.id, msg.author.id, 'clan_rob_win', takeAmt, targetClan.tag);
+      clanProgress.logClanLedger(targetClan.id, msg.author.id, 'clan_rob_loss', -takeAmt, userClan.tag);
       try { clanProgress.advanceQuest(userClan.id, 'clan_rob_win', 0, userClan.level); } catch (_) { /* ignore */ }
 
       return replies.embed(msg, new EmbedBuilder()

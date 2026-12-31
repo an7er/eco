@@ -125,8 +125,11 @@ const CLAN_HELP_TEXT =
   '`.clan logo [PNG|URL|preset|clear]` — owner: customise clan crest (first free, then 25,000$)\n' +
   '`.clan work` — clan work payout + Clan XP (hourly)\n' +
   '`.clan daily` — clan daily payout + Clan XP (24h)\n' +
+  '`.clan fish` — clan fishing payout + Clan XP (30 min)\n' +
   '`.clan quest` — view this week\'s clan quest\n' +
+  '`.clan dep <amt|all>` — deposit into clan bank · `.clan wit <amt|all>` — owner withdraw\n' +
   '`.clan bank deposit|withdraw <amt>` — shared clan treasury\n' +
+  '`.clan ledger` — view clan income & spend history\n' +
   '`.clan transfer @user` — owner: transfer leadership\n' +
   '`.clan officer @user` — promote/demote officer\n' +
   '`.clan kick @user` — remove a member\n' +
@@ -150,7 +153,7 @@ commands.help = async (msg, args = []) => {
     `**Grow House:** \`.grow\` \`.hood\` (basement + 🔄 Refresh button) \`.hideout\` \`.products\` \`.plant name [n]\` \`.plots\` \`.harvest\` \`.stock\` \`.sellstock name|all [qty]\` \`.orders\` \`.serve #\` \`.cosmetics\` \`.buycosmetic id|#\` \`.equipcos id|#\` \`.design\` \`.routes\` \`.dispatch name|#\` \`.deliveries\` \`.crew\` \`.recruit\` \`.train #\` \`.fronts\` \`.buyfront name|#\` \`.upgradefront name|#\` \`.collectfronts\` \`.heat\` \`.notices\` \`.coop\` \`.glb\` \`.slb\` \`.pass\` \`.guide [1-8]\` (full guide)\n` +
     `**Games:** \`.slots amt\` \`.dice amt\` \`.roulette red|black|num amt\` \`.rps @user move amt\` \`.flagquiz\` \`.treasure\` \`.raid\` \`.petbattle @user amt\` \`.minelb\`\n` +
     `**Weekly:** \`.tournament\` · **Auction:** \`.auction kind # price\` \`.auctions\` \`.bid # amount\`\n` +
-    `**Clan:** \`.clan\` (banner + buttons) \`.clan create <name> [tag]\` \`.clan join <tag>\` \`.clan leave\` \`.clan info\` \`.clan edit <name> [tag]\` \`.clan logo [PNG|URL|preset|clear]\` \`.clan work\` \`.clan daily\` \`.clan quest\` \`.clan bank deposit|withdraw <amt>\` \`.clan transfer @user\` \`.clan officer @user\` \`.clan kick @user\` \`.clan wars [tag|list]\` \`.clan rob <tag>\` \`.clan ambush [1|2|3]\` (\`.help clan\` for details)\n` +
+    `**Clan:** \`.clan\` (banner + buttons) \`.clan create <name> [tag]\` \`.clan join <tag>\` \`.clan leave\` \`.clan info\` \`.clan edit <name> [tag]\` \`.clan logo [PNG|URL|preset|clear]\` \`.clan work\` \`.clan daily\` \`.clan fish\` \`.clan dep <amt|all>\` \`.clan wit <amt|all>\` \`.clan ledger\` \`.clan quest\` \`.clan bank deposit|withdraw <amt>\` \`.clan transfer @user\` \`.clan officer @user\` \`.clan kick @user\` \`.clan wars [tag|list]\` \`.clan rob <tag>\` \`.clan ambush [1|2|3]\` (\`.help clan\` for details)\n` +
     `**Other:** \`.ask question\` \`.notify\` \`.help\``,
     0x5865f2);
   replies.embed(msg, e);

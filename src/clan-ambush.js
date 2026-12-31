@@ -153,6 +153,7 @@ function resolveAmbush(s) {
     const xp = clanProgress.applyXp(s.clanId, s.tier.xp, bankCut + leftover);
     try { clanProgress.advanceQuest(s.clanId, 'clan_rob_win', 0, xp ? xp.level : 1); } catch (_) { /* ignore */ }
     db.db.prepare('UPDATE clans SET ambush_cooldown_until = ? WHERE id = ?').run(cooldownUntil, s.clanId);
+    clanProgress.logClanLedger(s.clanId, s.starterId, 'ambush_win', bankCut + leftover, `tier=${s.tier.tier}`);
     db.logAdmin('system', 'clan_ambush_win',
       `clan=${s.clanId} tier=${s.tier.tier} raiders=${s.joined.join(',')} total=${total} bank=${bankCut + leftover} share=${share} odds=${odds}`);
     result = { win: true, odds, total, bankCut: bankCut + leftover, share, cooldownUntil, level: xp && xp.level, leveled: xp && xp.leveled > 0 };
@@ -166,6 +167,8 @@ function resolveAmbush(s) {
       eco.save(u);
     }
     db.db.prepare('UPDATE clans SET ambush_cooldown_until = ? WHERE id = ?').run(cooldownUntil, s.clanId);
+    const totalFine = s.joined.reduce((sum, id) => sum + Math.min(s.tier.fine, Math.max(0, Number(eco.get(id).cash) || 0)), 0);
+    if (totalFine > 0) clanProgress.logClanLedger(s.clanId, s.starterId, 'ambush_loss', -totalFine, `tier=${s.tier.tier}`);
     db.logAdmin('system', 'clan_ambush_fail',
       `clan=${s.clanId} tier=${s.tier.tier} raiders=${s.joined.join(',')} fine=${s.tier.fine} odds=${odds}`);
     result = { win: false, odds, cooldownUntil };

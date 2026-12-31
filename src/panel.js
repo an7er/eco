@@ -783,6 +783,7 @@ function startPanel(client) {
         perks,
         quest: clanProgress.clanQuestInfo(c.id, c.level),
         power: Math.floor(Number(c.level) * 100 + (Number(c.bank) || 0) / 10000 + list.length * 20),
+        ledger: clanProgress.getClanLedger(c.id, 20),
         members: list
       };
     });
@@ -798,7 +799,7 @@ function startPanel(client) {
       const body = req.body || {};
       const candidate = clanProgress.clanRewardSettings();
       let changed = 0;
-      for (const key of ['clanWorkMin', 'clanWorkMax', 'clanDailyMin', 'clanDailyMax']) {
+      for (const key of ['clanWorkMin', 'clanWorkMax', 'clanDailyMin', 'clanDailyMax', 'clanFishMin', 'clanFishMax']) {
         if (body[key] === undefined) continue;
         const n = Math.floor(Number(body[key]));
         if (!Number.isFinite(n) || n < 0 || n > 1e12) {
@@ -809,7 +810,7 @@ function startPanel(client) {
       if (candidate.clanWorkMax < candidate.clanWorkMin || candidate.clanDailyMax < candidate.clanDailyMin) {
         return res.status(400).json({ error: 'Max reward cannot be less than min reward.' });
       }
-      for (const key of ['clanWorkMin', 'clanWorkMax', 'clanDailyMin', 'clanDailyMax']) {
+      for (const key of ['clanWorkMin', 'clanWorkMax', 'clanDailyMin', 'clanDailyMax', 'clanFishMin', 'clanFishMax']) {
         if (body[key] !== undefined) { db.setSetting('cfg_' + key, String(candidate[key])); changed++; }
       }
       if (changed) db.logAdmin('panel', 'clan_rewards_update', JSON.stringify(candidate));
@@ -1023,6 +1024,12 @@ function startPanel(client) {
         const loot = Math.max(0, Math.floor(Number(body.loot) || 0));
         db.db.prepare(`UPDATE clan_wars SET status = 'finished', ended_at = ?, winner_clan_id = ?, loot = ? WHERE id = ?`)
           .run(Date.now(), winner, loot, war.id);
+        // Auto-pay loot to the winning clan bank + XP, and record in its ledger.
+        if (winner && loot > 0) {
+          const xp = Math.max(10, Math.floor(loot / 10000));
+          clanProgress.applyXp(winner, xp, loot);
+          clanProgress.logClanLedger(winner, 'panel', 'war_loot', loot, `war=${war.id}`);
+        }
         db.logAdmin('panel', 'clan_war_finish', `war=${war.id} winner=${winner ?? 'draw'} loot=${loot}`);
         return res.json({ ok: true, war: getWar(war.id) });
       }
