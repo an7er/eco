@@ -582,6 +582,19 @@
             </div>
           </div>
           <div class="card">
+            <div class="card-h"><h2>💼 .clan work &amp; .clan daily rewards</h2><span class="hint">min–max $ paid to each member · also grants Clan XP &amp; bank share</span></div>
+            <div class="fieldgrid">
+              <div class="field"><label>Clan work min ($)</label><input id="cwrWorkMin" type="number" min="0" value="2000"></div>
+              <div class="field"><label>Clan work max ($)</label><input id="cwrWorkMax" type="number" min="0" value="5000"></div>
+              <div class="field"><label>Clan daily min ($)</label><input id="cwrDailyMin" type="number" min="0" value="3000"></div>
+              <div class="field"><label>Clan daily max ($)</label><input id="cwrDailyMax" type="number" min="0" value="8000"></div>
+            </div>
+            <div class="row" style="margin-top:12px">
+              <button class="btn gold sm" id="cwrSave">💾 Save clan rewards</button>
+              <span class="muted">Set min = max for a fixed payout.</span>
+            </div>
+          </div>
+          <div class="card">
             <div class="card-h"><h2>🛡️ Create a clan for a team</h2><span class="hint">free admin creation — no 50k player fee</span></div>
             <div class="fieldgrid">
               <div class="field"><label>Clan name</label><input id="ccName" type="text" maxlength="40" placeholder="e.g. Moonlight Elite"></div>
@@ -1226,6 +1239,13 @@ async function loadClanWars() {
   try {
     const d = await api('/api/admin/clan-wars');
     clanCache = d.clans || [];
+    try {
+      const rew = (await api('/api/admin/clan-settings')).rewards || {};
+      if (rew.clanWorkMin !== undefined) $('cwrWorkMin').value = rew.clanWorkMin;
+      if (rew.clanWorkMax !== undefined) $('cwrWorkMax').value = rew.clanWorkMax;
+      if (rew.clanDailyMin !== undefined) $('cwrDailyMin').value = rew.clanDailyMin;
+      if (rew.clanDailyMax !== undefined) $('cwrDailyMax').value = rew.clanDailyMax;
+    } catch (_) { /* ignore */ }
     const c = d.counts || {};
     $('cwCards').innerHTML =
       statCard('Total wars', fmtInt(c.total || 0), 'declared by players + panel', 'violet') +
@@ -1318,6 +1338,17 @@ $('cwDeclare').onclick = () => {
   clanWarPost({ action: 'declare', clanAId, clanBId, status: $('cwStatus').value }, 'Clan war declared');
 };
 $('cwRefresh').onclick = loadClanWars;
+$('cwrSave').onclick = async () => {
+  try {
+    await api('/api/admin/clan-settings', { method: 'POST', body: JSON.stringify({
+      clanWorkMin: Number($('cwrWorkMin').value) || 0,
+      clanWorkMax: Number($('cwrWorkMax').value) || 0,
+      clanDailyMin: Number($('cwrDailyMin').value) || 0,
+      clanDailyMax: Number($('cwrDailyMax').value) || 0
+    }) });
+    toast('Clan work & daily rewards saved');
+  } catch (e) { toast(e.message, 'err'); }
+};
 
 // ---------- Admin clan manager (create / edit / members / quests) ----------
 let clanCache = [];

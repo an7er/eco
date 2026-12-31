@@ -32,6 +32,23 @@ function daysLeftInWeek(ts = Date.now()) {
   return 8 - day;
 }
 
+// Admin-editable clan work / daily cash rewards (persisted in settings table).
+const DEFAULT_CLAN_REWARDS = {
+  clanWorkMin: 2000, clanWorkMax: 5000,
+  clanDailyMin: 3000, clanDailyMax: 8000
+};
+function clanRewardSettings() {
+  const out = {};
+  for (const [k, def] of Object.entries(DEFAULT_CLAN_REWARDS)) {
+    const raw = db.getSetting('cfg_' + k);
+    const n = raw === null || raw === undefined || String(raw).trim() === '' ? NaN : Math.floor(Number(raw));
+    out[k] = Number.isFinite(n) && n >= 0 ? n : def;
+  }
+  if (out.clanWorkMax < out.clanWorkMin) out.clanWorkMax = out.clanWorkMin;
+  if (out.clanDailyMax < out.clanDailyMin) out.clanDailyMax = out.clanDailyMin;
+  return out;
+}
+
 function xpForLevel(level) {
   return 100 * Math.max(1, Number(level) || 1);
 }
@@ -177,7 +194,7 @@ try {
 } catch (_) { /* ignore */ }
 
 module.exports = {
-  DAY_MS, DAILY_XP_CAP, QUEST_KINDS,
+  DAY_MS, DAILY_XP_CAP, QUEST_KINDS, DEFAULT_CLAN_REWARDS, clanRewardSettings,
   dayKey, weekKey, daysLeftInWeek, xpForLevel, clanPerks,
   applyXp, awardClanProgress, advanceQuest, ensureClanQuest, clanQuestInfo
 };

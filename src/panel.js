@@ -788,6 +788,38 @@ function startPanel(client) {
     });
   }
 
+  // ---------- Clan work / daily reward settings ----------
+  admin.get('/clan-settings', (req, res) => {
+    res.json({ rewards: clanProgress.clanRewardSettings() });
+  });
+
+  admin.post('/clan-settings', (req, res) => {
+    try {
+      const body = req.body || {};
+      const candidate = clanProgress.clanRewardSettings();
+      let changed = 0;
+      for (const key of ['clanWorkMin', 'clanWorkMax', 'clanDailyMin', 'clanDailyMax']) {
+        if (body[key] === undefined) continue;
+        const n = Math.floor(Number(body[key]));
+        if (!Number.isFinite(n) || n < 0 || n > 1e12) {
+          return res.status(400).json({ error: `${key} must be 0 or a positive whole number.` });
+        }
+        candidate[key] = n;
+      }
+      if (candidate.clanWorkMax < candidate.clanWorkMin || candidate.clanDailyMax < candidate.clanDailyMin) {
+        return res.status(400).json({ error: 'Max reward cannot be less than min reward.' });
+      }
+      for (const key of ['clanWorkMin', 'clanWorkMax', 'clanDailyMin', 'clanDailyMax']) {
+        if (body[key] !== undefined) { db.setSetting('cfg_' + key, String(candidate[key])); changed++; }
+      }
+      if (changed) db.logAdmin('panel', 'clan_rewards_update', JSON.stringify(candidate));
+      return res.json({ ok: true, rewards: candidate });
+    } catch (err) {
+      console.error('[panel] clan-settings failed:', err && err.message ? err.message : err);
+      res.status(500).json({ error: 'Could not save clan rewards.' });
+    }
+  });
+
   admin.get('/clans', async (req, res) => {
     try { res.json({ clans: await clansOverview() }); }
     catch (err) {

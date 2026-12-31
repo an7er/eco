@@ -74,8 +74,10 @@ function mainComponents(nonce, ownerId, clan) {
       btn(nonce, ownerId, 'leave', '🚪 Leave', ButtonStyle.Danger)
     ),
     row(
+      btn(nonce, ownerId, 'clanwork', '💼 Clan Work', ButtonStyle.Success),
+      btn(nonce, ownerId, 'clandaily', '☀️ Clan Daily', ButtonStyle.Primary),
       btn(nonce, ownerId, 'crest', '🖼️ Clan Crest', ButtonStyle.Secondary),
-      ...(clan.owner_id === ownerId ? [btn(nonce, ownerId, 'edit', '✏️ Edit Clan', ButtonStyle.Primary)] : []),
+      ...(clan.owner_id === ownerId ? [btn(nonce, ownerId, 'edit', '✏️ Edit Clan', ButtonStyle.Secondary)] : []),
       btn(nonce, ownerId, 'help', '📖 All Commands', ButtonStyle.Secondary)
     )
   ];
@@ -389,6 +391,8 @@ async function startClanHub(msg) {
       return refresh(inter, action);
     }
     if (action === 'bank_status') return refresh(inter, 'bank_status');
+    if (action === 'clanwork') return runCmd(inter, ['work']);
+    if (action === 'clandaily') return runCmd(inter, ['daily']);
     if (action === 'wars_list') return runCmd(inter, ['wars', 'list']);
     if (action === 'leave_confirm') return runCmd(inter, ['leave']);
     if (action === 'crest_clear') return runCmd(inter, ['logo', 'clear']);

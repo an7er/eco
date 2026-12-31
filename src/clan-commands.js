@@ -388,9 +388,35 @@ clanCommands.clan = async (msg, args) => {
           bar(quest.progress, quest.target, 18) + '\n' +
           `**Reward:** ${reward}\n` +
           `**Status:** ${quest.claimed ? '✅ Completed' : `Resets in ${quest.days_left} day${quest.days_left === 1 ? '' : 's'}`}\n` +
-          `Level up by working, questing and claiming daily — every member contributes!`
+          'Every member adds progress with `.clan work`, `.clan daily`, `.work`, `.quest`, `.daily`, `.mine`, `.fish`, `.crime`!'
         )
       );
+    }
+
+    case 'work':
+    case 'daily': {
+      if (!userClan) return replies.err(msg, 'You are not in a clan. Use `.clan create` or `.clan join`.');
+      const isWork = action === 'work';
+      const key = isWork ? 'clanwork' : 'clandaily';
+      const cd = isWork ? config.workCooldown : config.dailyCooldown;
+      const settings = clanProgress.clanRewardSettings();
+      const amt = randInt(
+        isWork ? settings.clanWorkMin : settings.clanDailyMin,
+        isWork ? settings.clanWorkMax : settings.clanDailyMax
+      );
+      const left = eco.onCooldown(u, key, cd);
+      if (left) return replies.embed(msg, baseEmbed(isWork ? '⏳ Clan Work Cooldown' : '⏳ Clan Daily Cooldown',
+        `Wait **${fmtDuration(left)}** before your next \`.clan ${action}\`.`, 0xf5a623));
+      eco.mint(msg.author.id, amt, 'clan_' + action, `${userClan.name} ${action}`);
+      try { clanProgress.awardClanProgress(msg.author.id, isWork ? 'work' : 'daily', amt); } catch (_) { /* ignore */ }
+      const fresh = eco.get(msg.author.id);
+      eco.setCooldown(fresh, key);
+      eco.save(fresh);
+      return replies.embed(msg, baseEmbed(
+        isWork ? '💼 Clan Work' : '☀️ Clan Daily',
+        `You earned **${money(amt)}** for **${userClan.name}** [${userClan.tag}]!\n` +
+        `Clan XP, contribution and shared bank bonus applied. Next \`.clan ${action}\` in **${fmtDuration(cd)}**.`,
+        0xf5a623));
     }
 
     case 'help': {
@@ -411,6 +437,8 @@ clanCommands.clan = async (msg, args) => {
           '.clan wars list — View active wars\n' +
           '.clan rob <tag> — Officer/Owner: rob another clan\n' +
           '.clan quest — View this week\'s clan quest\n' +
+          '.clan work — Earn clan work reward (adds Clan XP)\n' +
+          '.clan daily — Claim clan daily reward (adds Clan XP)\n' +
           '.clan logo [PNG|URL|preset|clear] — Owner: customise clan crest\n' +
           '.clan edit <name> [tag] — Owner: rename clan / change tag\n' +
           '.clan ambush [1|2|3] — Royal Caravan Ambush raid (2-5 raiders)\n'
