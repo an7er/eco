@@ -102,14 +102,14 @@ function fmtShort(ms) {
   return `${s}s`;
 }
 
-function statCard(cv, x, y, w, h, label, value, color = C.white, size = 44, sub = '') {
+function statCard(cv, x, y, w, h, label, value, color = C.white, size = 50, sub = '') {
   cv.roundRect(x, y, w, h, 13, C.card, 0.87);
-  cv.strokeRoundRect(x, y, w, h, 13, 1.8, C.gold, 0.95);
-  cv.text(label, x + 22, y + 18, 24, C.muted, { weight: 0.19, maxWidth: w - 44 });
+  cv.strokeRoundRect(x, y, w, h, 13, 2, C.gold, 0.95);
+  cv.text(label, x + 24, y + 16, 28, C.muted, { weight: 0.19, maxWidth: w - 48 });
   let vs = size;
-  while (vs > 22 && cv.measure(value || '-', vs) > w - 44) vs -= 1;
-  cv.text(value || '-', x + 22, y + 60, vs, color, { weight: 0.22, maxWidth: w - 44 });
-  if (sub) cv.text(sub, x + 22, y + h - 30, 17, C.muted, { weight: 0.16, maxWidth: w - 44 });
+  while (vs > 24 && cv.measure(value || '-', vs) > w - 48) vs -= 1;
+  cv.text(value || '-', x + 24, y + 56, vs, color, { weight: 0.22, maxWidth: w - 48 });
+  if (sub) cv.text(sub, x + 24, y + h - 28, 20, C.muted, { weight: 0.16, maxWidth: w - 48 });
 }
 
 function renderClanCard(d) {
@@ -130,65 +130,65 @@ function renderClanCard(d) {
   const accent = logo && /^#[0-9a-f]{6}$/i.test(logo.color || '') ? hex(logo.color) : C.gold;
   const now = Date.now();
 
-  // ---------- Top header ----------
-  const ix = 26, iy = 22, is = 100;
-  cv.glow(ix + is / 2, iy + is / 2, is, accent, 0.16);
-  cv.roundRect(ix, iy, is, is, 10, C.bg, 0.9);
-  cv.strokeRoundRect(ix, iy, is, is, 10, 3, accent);
+  // ---------- Top header (big crest, 150px logical = 200px rendered) ----------
+  const ix = 24, iy = 18, is = 150;
+  cv.glow(ix + is / 2, iy + is / 2, is, accent, 0.18);
+  cv.roundRect(ix, iy, is, is, 12, C.bg, 0.9);
+  cv.strokeRoundRect(ix, iy, is, is, 12, 3.5, accent);
   if (logo && logo.kind === 'upload' && d.logoImage) {
-    drawFittedImage(base, d.logoImage, (ix + 6) * S, (iy + 6) * S, (is - 12) * S, (is - 12) * S);
+    drawFittedImage(base, d.logoImage, (ix + 9) * S, (iy + 9) * S, (is - 18) * S, (is - 18) * S);
   } else if (logo && logo.kind === 'preset') {
-    drawFittedImage(base, loadRingImage(logo.tier || 'simple'), (ix + 8) * S, (iy + 8) * S, (is - 16) * S, (is - 16) * S);
+    drawFittedImage(base, loadRingImage(logo.tier || 'simple'), (ix + 12) * S, (iy + 12) * S, (is - 24) * S, (is - 24) * S);
     if (logo.letters) {
-      cv.roundRect(ix + 10, iy + is - 34, is - 20, 26, 5, accent, 0.94);
-      cv.text(logo.letters, ix + is / 2, iy + is - 30, 17, C.bg, { align: 'center', weight: 0.22, maxWidth: is - 26 });
+      cv.roundRect(ix + 14, iy + is - 44, is - 28, 34, 7, accent, 0.94);
+      cv.text(logo.letters, ix + is / 2, iy + is - 38, 22, C.bg, { align: 'center', weight: 0.22, maxWidth: is - 36 });
     }
   } else {
     drawCastleShield(cv, ix, iy, is);
   }
 
-  const nx = 146;
-  let titleSize = 54;
+  const nx = 198;
+  let titleSize = 62;
   const title = `${String(d.name || 'Clan')} [${String(d.tag || '')}]`;
-  while (titleSize > 30 && cv.measure(title, titleSize) > LW - nx - 28) titleSize -= 1;
-  cv.text(title, nx, 26, titleSize, C.white, { weight: 0.22, maxWidth: LW - nx - 28 });
+  while (titleSize > 32 && cv.measure(title, titleSize) > LW - nx - 24) titleSize -= 1;
+  cv.text(title, nx, 24, titleSize, C.white, { weight: 0.22, maxWidth: LW - nx - 24 });
 
-  let ownerSize = 28;
+  let ownerSize = 32;
   const ownerLine = `OWNER: ${String(d.ownerName || 'Unknown')}  ·  LEVEL ${level} (${d.xp || 0}/${xpNeed} XP)`;
-  while (ownerSize > 19 && cv.measure(ownerLine, ownerSize) > LW - nx - 28) ownerSize -= 1;
-  cv.text(ownerLine, nx, 92, ownerSize, C.gold, { weight: 0.2, maxWidth: LW - nx - 28 });
+  while (ownerSize > 20 && cv.measure(ownerLine, ownerSize) > LW - nx - 24) ownerSize -= 1;
+  cv.text(ownerLine, nx, 100, ownerSize, C.gold, { weight: 0.2, maxWidth: LW - nx - 24 });
 
-  const barW = LW - nx - 28;
-  cv.roundRect(nx, 128, barW, 11, 5, C.card, 0.92);
+  const barW = LW - nx - 24;
+  cv.roundRect(nx, 144, barW, 12, 6, C.card, 0.92);
   const pct = clamp((Number(d.xp) || 0) / Math.max(1, xpNeed), 0, 1);
-  if (pct > 0) cv.roundRect(nx, 128, Math.max(11, barW * pct), 11, 5, C.gold);
+  if (pct > 0) cv.roundRect(nx, 144, Math.max(12, barW * pct), 12, 6, C.gold);
 
   // ---------- Middle stat grid (2 rows x 3 columns) ----------
-  const cw = 368, ch = 158, gx = 18, gy = 18, x0 = 26, y0 = 150;
+  const cw = 368, ch = 156, gx = 18, gy = 16, x0 = 26, y0 = 172;
   const warReady = d.warReady !== false && !(Number(d.warCooldownUntil) > now);
   const ambReady = d.ambushReady !== false && !(Number(d.ambushCooldownUntil) > now);
   const stats = [
-    { label: 'CLAN BANK', value: fmtMoney(d.bank), color: C.white, size: 44, sub: 'SHARED TREASURY' },
-    { label: 'MEMBERS', value: `${d.memberCount || 0} / ${perks.maxMembers}`, color: C.white, size: 44, sub: 'ACTIVE RAIDERS' },
-    { label: 'CLAN POWER', value: String(power), color: C.white, size: 44, sub: 'LEVEL + BANK + SQUAD' },
-    { label: 'WAR COOLDOWN', value: warReady ? 'READY' : fmtShort(d.warCooldownUntil - now), color: warReady ? C.green : C.white, size: 38 },
-    { label: 'AMBUSH COOLDOWN', value: ambReady ? 'READY' : fmtShort(d.ambushCooldownUntil - now), color: ambReady ? C.green : C.white, size: 38 },
-    { label: 'WEEKLY QUEST', value: quest ? `${quest.kind.toUpperCase()} ${quest.progress}/${quest.target}` : 'NO QUEST', color: C.white, size: 38 }
+    { label: 'CLAN BANK', value: fmtMoney(d.bank), color: C.white, size: 50, sub: 'SHARED TREASURY' },
+    { label: 'MEMBERS', value: `${d.memberCount || 0} / ${perks.maxMembers}`, color: C.white, size: 50, sub: 'ACTIVE RAIDERS' },
+    { label: 'CLAN POWER', value: String(power), color: C.white, size: 50, sub: 'LEVEL + BANK + SQUAD' },
+    { label: 'WAR COOLDOWN', value: warReady ? 'READY' : fmtShort(d.warCooldownUntil - now), color: warReady ? C.green : C.white, size: 44 },
+    { label: 'AMBUSH COOLDOWN', value: ambReady ? 'READY' : fmtShort(d.ambushCooldownUntil - now), color: ambReady ? C.green : C.white, size: 44 },
+    { label: 'WEEKLY QUEST', value: quest ? `${quest.kind.toUpperCase()} ${quest.progress}/${quest.target}` : 'NO QUEST', color: C.white, size: 44 }
   ];
   stats.forEach((st, i) => statCard(cv,
     x0 + (i % 3) * (cw + gx), y0 + Math.floor(i / 3) * (ch + gy),
     cw, ch, st.label, st.value, st.color, st.size, st.sub || ''));
 
   // ---------- Bottom bar ----------
-  cv.roundRect(26, 502, LW - 52, 148, 14, C.bg, 0.74);
-  cv.strokeRoundRect(26, 502, LW - 52, 148, 14, 1.6, C.goldDim, 0.95);
+  cv.roundRect(26, 514, LW - 52, 142, 14, C.bg, 0.74);
+  cv.strokeRoundRect(26, 514, LW - 52, 142, 14, 1.8, C.goldDim, 0.95);
   cv.text(`BONUSES: ROB +${perks.robBonusPct}%  ·  WAR LOOT +${perks.lootBonusPct}%  ·  BANK +${perks.bankSharePct}%`,
-    48, 524, 26, C.white, { weight: 0.2, maxWidth: LW - 96 });
+    48, 532, 28, C.white, { weight: 0.2, maxWidth: LW - 96 });
   if (quest) {
     cv.text(`WEEKLY QUEST: ${quest.kind.toUpperCase()} ${quest.progress}/${quest.target}${quest.claimed ? ' COMPLETED' : ''}  ·  REWARD ${Number(quest.reward_xp) || 0} XP + ${fmtMoney(quest.reward_bank)}`,
-      48, 568, 22, quest.claimed ? C.goldBright : C.muted, { weight: 0.17, maxWidth: LW - 96 });
+      48, 576, 24, quest.claimed ? C.goldBright : C.muted, { weight: 0.17, maxWidth: LW - 96 });
   }
-  cv.text('CLAN QUEST   ·   CLAN AMBUSH   ·   CLAN WARS', LW - 48, 616, 18, C.goldDim, { align: 'right', weight: 0.16 });
+  cv.text('CLAN QUEST   ·   CLAN AMBUSH   ·   CLAN WARS', LW - 48, 622, 19, C.goldDim, { align: 'right', weight: 0.16 });
 
   return encodePNG(base);
 }

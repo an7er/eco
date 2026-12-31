@@ -161,8 +161,11 @@ clanCommands.clan = async (msg, args) => {
             name: (msg.client && msg.client.users && msg.client.users.cache && msg.client.users.cache.get(m.user_id)
               && msg.client.users.cache.get(m.user_id).username) || null }))
         });
-        embed.setImage('attachment://clan-card.png');
-        return msg.reply({ embeds: [embed], files: [new AttachmentBuilder(png, { name: 'clan-card.png' })] });
+        const mentions = members.slice(0, 10).map(m => `<@${m.user_id}>`).join(', ');
+        return msg.reply({
+          content: `**${userClan.name} [${userClan.tag}]**${mentions ? ` · ${mentions}` : ''}`,
+          files: [new AttachmentBuilder(png, { name: 'clan-card.png' })]
+        });
       } catch (e) {
         console.error('clan card render failed:', e.message);
       }

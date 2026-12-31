@@ -114,14 +114,10 @@ async function buildHubPayload(ownerId, nonce, client = null) {
     })
   });
   const mentions = members.slice(0, 10).map(m => `<@${m.user_id}>`).join(', ');
-  const e = new EmbedBuilder()
-    .setTitle(`🏛️ ${clan.name} [${clan.tag}] — Clan Banner`)
-    .setColor(0xF5A623)
-    .setDescription(mentions ? `**Active raiders:** ${mentions}` : '')
-    .setImage('attachment://clan-banner.png')
-    .setFooter({ text: 'Pick a button below — no need to type .clan commands' });
+  // Sent as a direct image attachment (not inside an embed) so Discord gives
+  // it the full inline chat width with no embed padding.
   return {
-    embeds: [e],
+    content: `**${clan.name} [${clan.tag}]**${mentions ? ` · ${mentions}` : ''}`,
     files: [new AttachmentBuilder(png, { name: 'clan-banner.png' })],
     components: mainComponents(nonce, ownerId, clan)
   };
