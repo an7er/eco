@@ -1435,7 +1435,7 @@ async function openClanManage(id) {
       <button class="btn primary sm" id="cmSave">💾 Save clan</button>
       <span class="muted">XP needed for next level: ${fmtInt(cl.xp_needed || 100)} · Power: ${fmtInt(cl.power || 0)} · Rob +${cl.perks ? cl.perks.robBonusPct : 50}% · Bank ${cl.perks ? cl.perks.bankSharePct : 10}%</span>
     </div>
-    ${q ? `<div class="note">Weekly quest: <b>${esc(q.kind.toUpperCase())} ${fmtInt(q.progress)}/${fmtInt(q.target)}</b> ${q.claimed ? '✅ completed' : `· resets in ${q.days_left} day(s)`} · reward ${fmtInt(q.reward_xp)} XP + ${fmt(q.reward_bank)}. Members gain Clan XP &amp; bank share from <code>.work</code>, <code>.quest</code>, <code>.daily</code>, <code>.mine</code>, <code>.fish</code>, <code>.crime</code>.</div>` : ''}
+    ${q ? `<div class="note">Weekly quest: <b>${esc(q.kind.toUpperCase())} ${fmtInt(q.progress)}/${fmtInt(q.target)}</b> ${q.claimed ? `✅ completed · next quest in ${Math.ceil((q.next_in_ms || 0) / 3600000)}h ${Math.floor(((q.next_in_ms || 0) % 3600000) / 60000)}m` : '· new quest 24h after completion'} · reward ${fmtInt(q.reward_xp)} XP + ${fmt(q.reward_bank)}. Members gain Clan XP &amp; bank share from <code>.work</code>, <code>.quest</code>, <code>.daily</code>, <code>.mine</code>, <code>.fish</code>, <code>.crime</code>.</div>` : ''}
     <div class="ed-sec" style="margin-top:14px">
       <h3>🖼️ Clan crest / logo</h3>
       <div class="row" style="align-items:center">

@@ -119,9 +119,11 @@ function takeDailyXp(userId, day, amount) {
   return amount;
 }
 
-function questSpec(clanId, level, week = weekKey()) {
+const QUEST_COOLDOWN_MS = 24 * 60 * 60 * 1000; // refresh 24h after completion
+
+function questSpec(clanId, level, cycleKey) {
   let h = 2166136261;
-  for (const ch of `${clanId}:${week}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  for (const ch of `${clanId}:${cycleKey}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
   const kind = QUEST_KINDS[h % QUEST_KINDS.length];
   const targets = { work: 40, quest: 8, daily: 15, mine: 60, fish: 30, earn: 2000000, rob: 1 };
   return {
@@ -132,18 +134,23 @@ function questSpec(clanId, level, week = weekKey()) {
   };
 }
 
+// One quest at a time per clan. After it is claimed, the next quest starts
+// automatically 24 hours later (cycle key keeps each quest row unique).
 function ensureClanQuest(clanId, level = 1) {
-  const week = weekKey();
-  let row = db.db.prepare('SELECT * FROM clan_quests WHERE week_key = ? AND clan_id = ?').get(week, clanId);
-  if (!row) {
-    const spec = questSpec(clanId, level, week);
-    db.db.prepare(`INSERT OR IGNORE INTO clan_quests
-      (week_key, clan_id, kind, target, progress, reward_xp, reward_bank, claimed)
-      VALUES (?, ?, ?, ?, 0, ?, ?, 0)`)
-      .run(week, clanId, spec.kind, spec.target, spec.reward_xp, spec.reward_bank);
-    row = db.db.prepare('SELECT * FROM clan_quests WHERE week_key = ? AND clan_id = ?').get(week, clanId);
+  const now = Date.now();
+  const row = db.db.prepare('SELECT * FROM clan_quests WHERE clan_id = ? ORDER BY id DESC LIMIT 1').get(clanId);
+  if (row) {
+    const claimedAt = Number(row.claimed_at) || 0;
+    if (!row.claimed || (claimedAt && claimedAt + QUEST_COOLDOWN_MS > now)) return row;
   }
-  return row || null;
+  const cycle = row ? (Number(row.cycle) || 0) + 1 : 0;
+  const cycleKey = `${dayKey(now)}-c${cycle}`;
+  const spec = questSpec(clanId, level, cycleKey);
+  db.db.prepare(`INSERT OR IGNORE INTO clan_quests
+    (week_key, clan_id, kind, target, progress, reward_xp, reward_bank, claimed, claimed_at, cycle)
+    VALUES (?, ?, ?, ?, 0, ?, ?, 0, 0, ?)`)
+    .run(cycleKey, clanId, spec.kind, spec.target, spec.reward_xp, spec.reward_bank, cycle);
+  return db.db.prepare('SELECT * FROM clan_quests WHERE clan_id = ? ORDER BY id DESC LIMIT 1').get(clanId) || null;
 }
 
 function advanceQuest(clanId, action, earned, level) {
@@ -157,11 +164,12 @@ function advanceQuest(clanId, action, earned, level) {
   const safeProgress = Math.min(quest.target, (Number(quest.progress) || 0) + delta);
   db.db.prepare('UPDATE clan_quests SET progress = ? WHERE id = ?').run(safeProgress, quest.id);
   if (safeProgress >= quest.target) {
-    db.db.prepare('UPDATE clan_quests SET claimed = 1 WHERE id = ?').run(quest.id);
+    const doneAt = Date.now();
+    db.db.prepare('UPDATE clan_quests SET claimed = 1, claimed_at = ? WHERE id = ?').run(doneAt, quest.id);
     const res = applyXp(clanId, quest.reward_xp, quest.reward_bank);
     db.logAdmin('system', 'clan_quest_complete',
       `clan=${clanId} kind=${quest.kind} xp=${quest.reward_xp} bank=${quest.reward_bank}`);
-    return { completed: true, quest: { ...quest, progress: safeProgress, claimed: 1 }, result: res };
+    return { completed: true, quest: { ...quest, progress: safeProgress, claimed: 1, claimed_at: doneAt }, result: res };
   }
   return { completed: false, quest: { ...quest, progress: safeProgress } };
 }
@@ -198,10 +206,14 @@ function awardClanProgress(userId, action, earned = 0) {
 function clanQuestInfo(clanId, level = 1) {
   const quest = ensureClanQuest(clanId, level);
   if (!quest) return null;
+  const claimedAt = Number(quest.claimed_at) || 0;
+  const nextInMs = quest.claimed && claimedAt
+    ? Math.max(0, claimedAt + QUEST_COOLDOWN_MS - Date.now()) : 0;
   return {
     kind: quest.kind, target: quest.target, progress: quest.progress,
     reward_xp: quest.reward_xp, reward_bank: quest.reward_bank,
-    claimed: !!quest.claimed, week: quest.week_key, days_left: daysLeftInWeek()
+    claimed: !!quest.claimed, week: quest.week_key,
+    claimed_at: claimedAt, next_in_ms: nextInMs, days_left: 0
   };
 }
 
@@ -212,7 +224,7 @@ try {
 } catch (_) { /* ignore */ }
 
 module.exports = {
-  DAY_MS, DAILY_XP_CAP, QUEST_KINDS, DEFAULT_CLAN_REWARDS, clanRewardSettings,
+  DAY_MS, DAILY_XP_CAP, QUEST_COOLDOWN_MS, QUEST_KINDS, DEFAULT_CLAN_REWARDS, clanRewardSettings,
   logClanLedger, getClanLedger,
   dayKey, weekKey, daysLeftInWeek, xpForLevel, clanPerks,
   applyXp, awardClanProgress, advanceQuest, ensureClanQuest, clanQuestInfo

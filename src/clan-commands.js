@@ -395,7 +395,7 @@ clanCommands.clan = async (msg, args) => {
           `**Objective:** ${quest.kind.toUpperCase()} ${quest.progress}/${quest.target}\n` +
           bar(quest.progress, quest.target, 18) + '\n' +
           `**Reward:** ${reward}\n` +
-          `**Status:** ${quest.claimed ? '✅ Completed' : `Resets in ${quest.days_left} day${quest.days_left === 1 ? '' : 's'}`}\n` +
+          `**Status:** ${quest.claimed ? `✅ Completed · Next quest in **${fmtDuration(quest.next_in_ms)}**` : 'Active — next quest starts 24h after completion'}\n` +
           'Every member adds progress with `.clan work`, `.clan daily`, `.clan fish`, `.work`, `.quest`, `.daily`, `.mine`, `.fish`, `.crime`!'
         )
       );

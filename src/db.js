@@ -159,6 +159,8 @@ CREATE TABLE IF NOT EXISTS clan_quests (
   reward_xp INTEGER NOT NULL DEFAULT 0,
   reward_bank INTEGER NOT NULL DEFAULT 0,
   claimed INTEGER NOT NULL DEFAULT 0,
+  claimed_at INTEGER NOT NULL DEFAULT 0,
+  cycle INTEGER NOT NULL DEFAULT 0,
   UNIQUE (week_key, clan_id)
 );
 CREATE TABLE IF NOT EXISTS activity (
@@ -183,6 +185,11 @@ try {
   if (!clanCols.includes('ambush_cooldown_until')) db.exec('ALTER TABLE clans ADD COLUMN ambush_cooldown_until INTEGER NOT NULL DEFAULT 0');
   if (!clanCols.includes('logo')) db.exec("ALTER TABLE clans ADD COLUMN logo TEXT NOT NULL DEFAULT ''");
   if (!clanCols.includes('logo_changes')) db.exec('ALTER TABLE clans ADD COLUMN logo_changes INTEGER NOT NULL DEFAULT 0');
+  try {
+    const qCols = db.prepare('PRAGMA table_info(clan_quests)').all().map(c => c.name);
+    if (!qCols.includes('claimed_at')) db.exec('ALTER TABLE clan_quests ADD COLUMN claimed_at INTEGER NOT NULL DEFAULT 0');
+    if (!qCols.includes('cycle')) db.exec('ALTER TABLE clan_quests ADD COLUMN cycle INTEGER NOT NULL DEFAULT 0');
+  } catch (e) { console.error('[db] clan_quests migration failed:', e.message); }
 } catch (e) { console.error('[db] clans migration failed:', e.message); }
 
 try {

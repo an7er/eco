@@ -185,7 +185,7 @@ function renderClanCard(d) {
   cv.text(`BONUSES: ROB +${perks.robBonusPct}%  ·  WAR LOOT +${perks.lootBonusPct}%  ·  BANK +${perks.bankSharePct}%`,
     48, 532, 28, C.white, { weight: 0.2, maxWidth: LW - 96 });
   if (quest) {
-    cv.text(`WEEKLY QUEST: ${quest.kind.toUpperCase()} ${quest.progress}/${quest.target}${quest.claimed ? ' COMPLETED' : ''}  ·  REWARD ${Number(quest.reward_xp) || 0} XP + ${fmtMoney(quest.reward_bank)}`,
+    cv.text(`WEEKLY QUEST: ${quest.kind.toUpperCase()} ${quest.progress}/${quest.target}${quest.claimed ? ` COMPLETED · NEXT IN ${fmtShort(quest.next_in_ms)}` : ''}  ·  REWARD ${Number(quest.reward_xp) || 0} XP + ${fmtMoney(quest.reward_bank)}`,
       48, 576, 24, quest.claimed ? C.goldBright : C.muted, { weight: 0.17, maxWidth: LW - 96 });
   }
   cv.text('CLAN QUEST   ·   CLAN AMBUSH   ·   CLAN WARS', LW - 48, 622, 19, C.goldDim, { align: 'right', weight: 0.16 });

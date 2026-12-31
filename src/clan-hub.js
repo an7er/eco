@@ -190,8 +190,8 @@ async function subMenuPayload(ownerId, nonce, action, client) {
       embeds: [embed(`📋 Weekly Clan Quest — ${clan.name}`,
         `**Objective:** ${q.kind.toUpperCase()} ${q.progress}/${q.target}\n${bar(q.progress, q.target, 20)}\n` +
         `**Reward:** +${q.reward_xp} Clan XP · ${money(q.reward_bank)} to clan bank\n` +
-        `**Status:** ${q.claimed ? '✅ Completed' : `Resets in ${q.days_left} day(s)`}\n` +
-        'Every member adds progress with `.work`, `.quest`, `.daily`, `.mine`, `.fish`, `.crime`!')],
+        `**Status:** ${q.claimed ? `✅ Completed · Next quest in **${Math.ceil(q.next_in_ms / 3600000)}h ${Math.floor((q.next_in_ms % 3600000) / 60000)}m**` : 'Active — new quest 24h after completion'}\n` +
+        'Every member adds progress with `.clan work`, `.clan daily`, `.clan fish`, `.work`, `.quest`, `.daily`, `.mine`, `.fish`, `.crime`!')],
       components: [backRow(nonce, ownerId)]
     };
   }
