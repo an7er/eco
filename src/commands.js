@@ -15,6 +15,7 @@ const profileCard = require('./profile-card');
 const marriageCard = require('./marriage-card');
 const ringAssets = require('./ring-assets');
 const clanProgress = require('./clan-progress');
+const gameControl = require('./game-control');
 const cardRender = require('./card-render');
 const itemEmojis = require('./item-emojis');
 const {
@@ -1130,7 +1131,8 @@ commands.gamble = async (msg, args) => {
   const pray = fair.prayBoost(msg.author.id, 'gamble');
   const winChance = fair.winChance(msg.author.id, 40, 55, 58, pray.bonus);
   let mult = 0;
-  if (fair.hit(winChance)) {
+  const ctrl = gameControl.outcome(msg.author.id, 'gamble', null);
+  if (ctrl === null ? fair.hit(winChance) : ctrl) {
     const tier = fair.rollPercent();
     mult = tier < 45 ? 1.2 : tier < 80 ? 1.6 : 2.5;
   }

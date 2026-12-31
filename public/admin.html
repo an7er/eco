@@ -2068,6 +2068,31 @@ function renderEditor(p) {
           <div class="note">Books use <b>Book level</b> (1–16, default 5). Gear is capped at 50 per click. Taking an axe/rod removes the first matching tier. <b>Wedding Rings</b> (including custom rings from the Ring Shop tab) are real inventory rings that players can use with <code>.marry @user</code>. <b>Protection &amp; perks</b> grant/remove Bank Protection or Insurance directly.</div>
         </div>
         <div class="ed-sec">
+          <h3>🎲 Casino win % control <span class="muted">dice · gamble · roulette · slots</span></h3>
+          <div class="row" style="margin-bottom:10px">
+            <button class="btn green xs" id="pgcAllWin">All 100% win</button>
+            <button class="btn red xs" id="pgcAllLose">All 0% win</button>
+            <button class="btn grey xs" id="pgcAllReset">Reset all to normal</button>
+            <span class="muted">100% = always win · 0% = always lose</span>
+          </div>
+          ${[
+            ['dice', '🎲 Dice'], ['gamble', '🃏 Gamble'],
+            ['roulette', '🎡 Roulette'], ['slots', '🎰 Slots']
+          ].map(([key, label]) => {
+            const c = (p.gameControl || {})[key] || { mode: 'normal', winPct: null };
+            return `<div class="row" style="margin-bottom:6px;gap:6px">
+              <span class="tag gold" style="width:110px">${label}</span>
+              <div class="field" style="width:110px"><input id="pgc_${key}" type="number" min="0" max="100" step="1" placeholder="normal" value="${c.mode === 'percent' ? c.winPct : ''}"></div>
+              <button class="btn primary xs" data-pgc-save="${key}">Save</button>
+              <button class="btn green xs" data-pgc-preset="${key}:100">Win</button>
+              <button class="btn red xs" data-pgc-preset="${key}:0">Lose</button>
+              <button class="btn grey xs" data-pgc-preset="${key}:reset">Normal</button>
+              <span class="muted">${c.mode === 'percent' ? `Win ${c.winPct}% / lose ${100 - c.winPct}%` : 'Normal fair odds'}</span>
+            </div>`;
+          }).join('')}
+          <div class="row" style="margin-top:10px"><button class="btn gold sm" id="pgcSaveAll">💾 Save all win %</button></div>
+        </div>
+        <div class="ed-sec">
           <h3>📦 Owned materials</h3>
           <div class="chips">${matChips}</div>
           <h3 style="margin-top:14px">Wedding rings</h3>
@@ -2211,6 +2236,29 @@ function bindEditor(p) {
   $('peResetBtn').onclick = () => { if (confirm('FULL RESET ' + (p.name || p.id) + '? Money, items, passives, stats and Grow House progress will be wiped.')) post('reset', {}, 'Player fully reset'); };
   $('peGiveItem').onclick = () => post('giveitem', { item: $('peItem').value, qty: Number($('peQty').value) || 1, level: Number($('peBookLv').value) || 5 });
   $('peTakeItem').onclick = () => post('takeitem', { item: $('peItem').value, qty: Number($('peQty').value) || 1 });
+  const pgcGames = ['dice', 'gamble', 'roulette', 'slots'];
+  const pgcValues = () => {
+    const values = {};
+    for (const g of pgcGames) {
+      const raw = ($('pgc_' + g).value || '').trim();
+      values[g] = raw === '' ? 'reset' : Number(raw);
+    }
+    return values;
+  };
+  const pgcSet = (payload, okText) => post('setgamecontrol', payload, okText);
+  $('pgcSaveAll').onclick = () => pgcSet({ values: pgcValues() }, 'Casino win % saved');
+  $('pgcAllWin').onclick = () => pgcSet({ values: { dice: 100, gamble: 100, roulette: 100, slots: 100 } }, 'All games set to 100% win');
+  $('pgcAllLose').onclick = () => pgcSet({ values: { dice: 0, gamble: 0, roulette: 0, slots: 0 } }, 'All games set to 0% win');
+  $('pgcAllReset').onclick = () => pgcSet({ values: { dice: 'reset', gamble: 'reset', roulette: 'reset', slots: 'reset' } }, 'All games reset to normal');
+  ed.querySelectorAll('[data-pgc-save]').forEach(b => b.onclick = () => {
+    const g = b.dataset.pgcSave;
+    const raw = ($('pgc_' + g).value || '').trim();
+    pgcSet({ values: { [g]: raw === '' ? 'reset' : Number(raw) } }, `${g} win % saved`);
+  });
+  ed.querySelectorAll('[data-pgc-preset]').forEach(b => b.onclick = () => {
+    const [g, val] = b.dataset.pgcPreset.split(':');
+    pgcSet({ values: { [g]: val === 'reset' ? 'reset' : Number(val) } }, `${g}: ${val === 'reset' ? 'normal' : val + '% win'}`);
+  });
   ed.querySelectorAll('[data-takemat]').forEach(b => b.onclick = () => post('takeitem', { item: 'mat:' + b.dataset.takemat, qty: 1000000000 }));
   ed.querySelectorAll('[data-takeitem]').forEach(b => b.onclick = () => post('takeitem', { item: 'item:' + b.dataset.takeitem, qty: 1000000000 }));
   ed.querySelectorAll('[data-takering]').forEach(b => b.onclick = () => post('takeitem', { item: 'ring:' + b.dataset.takering, qty: 1000000000 }));

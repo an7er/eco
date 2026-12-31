@@ -1284,7 +1284,12 @@ function startPanel(client) {
     // Tolerate "cashgive" / "banktake" style names (part-first ordering).
     const moneyAlias = /^(cash|bank|worth)(give|take|set)$/.exec(action);
     if (moneyAlias) action = moneyAlias[2] + moneyAlias[1];
-    const result = adminOps.applyPlayerAction(userId, action, { ...body, amount: body.amount ?? body.value }, 'panel');
+    let result;
+    try {
+      result = adminOps.applyPlayerAction(userId, action, { ...body, amount: body.amount ?? body.value }, 'panel');
+    } catch (err) {
+      return res.status(400).json({ error: err.message || 'Action failed.' });
+    }
     if (!result.ok) return res.status(400).json({ error: result.error || 'Action failed.' });
     res.json(result);
   });

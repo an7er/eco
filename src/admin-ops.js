@@ -8,6 +8,7 @@ const eco = require('./economy');
 const income = require('./income');
 const gear = require('./gear');
 const ringAssets = require('./ring-assets');
+const gameControl = require('./game-control');
 
 const MATERIALS = Array.from(new Set([...gear.MATERIALS, ...Object.keys(config.materialValue)]));
 const CONSUMABLES = [
@@ -110,6 +111,7 @@ function playerDetail(id) {
     insuranceUntil: u.insuranceUntil || 0,
     bankProtectUntil: (u.cooldowns && u.cooldowns.bankProtectUntil) || 0,
     notify: u.notify ? 1 : 0,
+    gameControl: gameControl.getGameControl(id),
     cooldowns: u.cooldowns || {},
     stats: u.stats || {},
     gear: u.gear || {},
@@ -629,6 +631,11 @@ function applyPlayerAction(userId, action, body = {}, admin = 'panel') {
     case 'removebankprotect':
       result = bankProtectOp(id, 'clear');
       logDetail(''); break;
+    case 'setgamecontrol': {
+      result = { ok: true, gameControl: gameControl.setGameControl(id, body) };
+      logDetail(`games=${(body.games || ['all']).join(',')} mode=${body.mode || 'percent'} winPct=${body.winPct ?? 'reset'}`);
+      break;
+    }
     case 'setnotify': {
       const u = eco.get(id); u.notify = body.value ? 1 : 0; eco.save(u);
       result = { ok: true, message: `Drop notifications ${u.notify ? 'enabled' : 'disabled'}.` }; logDetail(`value=${u.notify}`); break;

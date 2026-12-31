@@ -5,6 +5,7 @@ const eco = require('./economy');
 const gear = require('./gear');
 const drops = require('./drops');
 const fair = require('./fair');
+const gameControl = require('./game-control');
 const { randInt, pick, money, mentionedId, baseEmbed, fmtDuration } = require('./utils');
 
 const commands = {};
@@ -59,7 +60,8 @@ commands.slots = async (msg, args) => {
   const icons = ['🍒', '🍋', '🔔', '⭐', '💎'];
   const pray = fair.prayBoost(msg.author.id, 'slots');
   const winChance = fair.winChance(msg.author.id, 35, 50, 50, pray.bonus);
-  const isWin = fair.hit(winChance);
+  const ctrl = gameControl.outcome(msg.author.id, 'slots', null);
+  const isWin = ctrl === null ? fair.hit(winChance) : ctrl;
   fair.record(msg.author.id, isWin);
   let reels, mult = 0;
   if (isWin) {
@@ -97,19 +99,21 @@ commands.dice = async (msg, args) => {
   const winChance = fair.winChance(msg.author.id, 42, 49, 49, pray.bonus);
   const tieChance = 5;
   let you, bot, result;
-  if (fair.hit(winChance)) {
+  const ctrl = gameControl.outcome(msg.author.id, 'dice', null);
+  const winRoll = ctrl === null ? fair.hit(winChance) : ctrl;
+  if (winRoll) {
     fair.record(msg.author.id, true);
     bot = randInt(1, 5);
     you = randInt(bot + 1, 6);
     const win = Math.floor(bet * 1.9);
     eco.payEssential(msg.author.id, win, 'dice', 'win');
     result = `You win **${money(win)}**!`;
-  } else if (fair.rollPercent() < tieChance) {
+  } else if (ctrl === null && fair.rollPercent() < tieChance) {
     you = bot = randInt(1, 6);
     eco.payEssential(msg.author.id, bet, 'dice', 'push');
     result = `Tie — **${money(bet)}** returned.`;
   } else {
-    fair.record(msg.author.id, false);
+    if (ctrl === null) fair.record(msg.author.id, false);
     you = randInt(1, 5);
     bot = randInt(you + 1, 6);
     result = `You lose **${money(bet)}** to the server treasury.`;
@@ -170,7 +174,7 @@ commands.roulette = async (msg, args) => {
   }
   if (!eco.canCoverBet(bet, isNumber ? 35 : 1.9)) return msg.reply({ content: betLimitMsg(isNumber ? 35 : 1.9) });
   if (!eco.collect(msg.author.id, bet, 'roulette', 'bet')) return msg.reply({ content: 'Not enough cash.' });
-  const spin = randInt(0, 36);
+  const spin = gameControl.rouletteSpin(msg.author.id, choice, isNumber, randInt);
   const color = spin === 0 ? 'green' : (spin >= 1 && spin <= 10 || spin >= 19 && spin <= 28) ? 'red' : 'black';
   let win = 0;
   if (isNumber && Number(choice) === spin) win = Math.floor(bet * 35);

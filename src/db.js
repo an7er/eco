@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS users (
   insuranceUntil INTEGER NOT NULL DEFAULT 0,
   jailUntil INTEGER NOT NULL DEFAULT 0,
   notify INTEGER NOT NULL DEFAULT 0,
-  criminalLevel INTEGER NOT NULL DEFAULT 0
+  criminalLevel INTEGER NOT NULL DEFAULT 0, game_control TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS transactions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -178,6 +178,7 @@ try {
   const userCols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
   if (!userCols.includes('properties')) db.exec('ALTER TABLE users ADD COLUMN properties TEXT');
   if (!userCols.includes('criminalLevel')) db.exec('ALTER TABLE users ADD COLUMN criminalLevel INTEGER NOT NULL DEFAULT 0');
+  if (!userCols.includes('game_control')) db.exec("ALTER TABLE users ADD COLUMN game_control TEXT NOT NULL DEFAULT ''");
 } catch (e) { console.error('[db] properties migration failed:', e.message); }
 
 try {
