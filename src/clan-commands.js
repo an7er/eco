@@ -162,6 +162,12 @@ clanCommands.clan = async (msg, args) => {
               && msg.client.users.cache.get(m.user_id).username) || null }))
         });
         const mentions = members.slice(0, 10).map(m => `<@${m.user_id}>`).join(', ');
+        const token = require('./card-store').putCard(png);
+        const url = token ? (require('./card-store').cardUrl(token) || `http://78.154.103.58:9329/cards/${token}.png`) : null;
+        if (url) {
+          embed.setImage(url);
+          return replies.embed(msg, embed);
+        }
         return msg.reply({
           content: `**${userClan.name} [${userClan.tag}]**${mentions ? ` · ${mentions}` : ''}`,
           files: [new AttachmentBuilder(png, { name: 'clan-card.png' })]

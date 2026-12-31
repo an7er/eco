@@ -7,6 +7,15 @@ const eco = require('./economy');
 const clanProgress = require('./clan-progress');
 const clanCard = require('./clan-card');
 const clanLogo = require('./clan-logo');
+const cardStore = require('./card-store');
+
+// Hosted banner URL so refreshing edits only an embed image URL, never a file
+// attachment (editing attachments causes Discord's broken/duplicate image box).
+function hostedCardUrl(png) {
+  const token = cardStore.putCard(png);
+  if (!token) return null;
+  return cardStore.cardUrl(token) || `http://78.154.103.58:9329/cards/${token}.png`;
+}
 const { money, bar } = require('./utils');
 const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
@@ -114,8 +123,16 @@ async function buildHubPayload(ownerId, nonce, client = null) {
     })
   });
   const mentions = members.slice(0, 10).map(m => `<@${m.user_id}>`).join(', ');
-  // Sent as a direct image attachment (not inside an embed) so Discord gives
-  // it the full inline chat width with no embed padding.
+  const url = hostedCardUrl(png);
+  const e = new EmbedBuilder()
+    .setTitle(`🏛️ ${clan.name} [${clan.tag}] — Clan Banner`)
+    .setColor(0xF5A623)
+    .setDescription(mentions ? `**Active raiders:** ${mentions}` : '');
+  if (url) {
+    // Editing an image URL (not an attachment) keeps exactly one clean banner.
+    e.setImage(url);
+    return { embeds: [e], components: mainComponents(nonce, ownerId, clan) };
+  }
   return {
     content: `**${clan.name} [${clan.tag}]**${mentions ? ` · ${mentions}` : ''}`,
     files: [new AttachmentBuilder(png, { name: 'clan-banner.png' })],
