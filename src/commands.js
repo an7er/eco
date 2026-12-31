@@ -115,7 +115,29 @@ function findItemIndex(list, raw) {
 
 const commands = {};
 
-commands.help = async (msg) => {
+const CLAN_HELP_TEXT =
+  '`.clan` — big clan banner + clickable button menu\n' +
+  '`.clan create <name> [tag]` — create a clan (50,000$)\n' +
+  '`.clan join <tag>` — join a clan with room\n' +
+  '`.clan leave` — leave your clan (or disband if sole member)\n' +
+  '`.clan info` — view the big clan banner\n' +
+  '`.clan edit <name> [tag]` — owner: rename clan / change tag\n' +
+  '`.clan logo [PNG|URL|preset|clear]` — owner: customise clan crest (first free, then 25,000$)\n' +
+  '`.clan work` — clan work payout + Clan XP (hourly)\n' +
+  '`.clan daily` — clan daily payout + Clan XP (24h)\n' +
+  '`.clan quest` — view this week\'s clan quest\n' +
+  '`.clan bank deposit|withdraw <amt>` — shared clan treasury\n' +
+  '`.clan transfer @user` — owner: transfer leadership\n' +
+  '`.clan officer @user` — promote/demote officer\n' +
+  '`.clan kick @user` — remove a member\n' +
+  '`.clan wars [tag|list]` — declare or view clan wars\n' +
+  '`.clan rob <tag>` — officer/owner: raid another clan bank\n' +
+  '`.clan ambush [1|2|3]` — Royal Caravan Ambush raid (2-5 raiders)';
+
+commands.help = async (msg, args = []) => {
+  if (String(args[0] || '').toLowerCase() === 'clan') {
+    return replies.embed(msg, baseEmbed('🏛️ Clan Commands', CLAN_HELP_TEXT, 0xF5A623));
+  }
   const e = baseEmbed('📖 Economy Bot Commands',
     `**Core:** \`.balance\`/\`.bal\` [@user] (text + banner) \`.profile\` [@user] (rendered card) \`.inventory\` \`.properties\` (rendered cards) \`.daily\` \`.work\` \`.donate @user amt\` \`.leaderboard\`/\`.lb\` \`.stats\` \`.history\`\n` +
     `**Earn:** \`.beg\` \`.fish\` \`.mine\` \`.crime\` \`.rob @user\` \`.bankrob @user\` \`.quest\` \`.streak flag|box\` \`.voice\`\n` +
@@ -128,6 +150,7 @@ commands.help = async (msg) => {
     `**Grow House:** \`.grow\` \`.hood\` (basement + 🔄 Refresh button) \`.hideout\` \`.products\` \`.plant name [n]\` \`.plots\` \`.harvest\` \`.stock\` \`.sellstock name|all [qty]\` \`.orders\` \`.serve #\` \`.cosmetics\` \`.buycosmetic id|#\` \`.equipcos id|#\` \`.design\` \`.routes\` \`.dispatch name|#\` \`.deliveries\` \`.crew\` \`.recruit\` \`.train #\` \`.fronts\` \`.buyfront name|#\` \`.upgradefront name|#\` \`.collectfronts\` \`.heat\` \`.notices\` \`.coop\` \`.glb\` \`.slb\` \`.pass\` \`.guide [1-8]\` (full guide)\n` +
     `**Games:** \`.slots amt\` \`.dice amt\` \`.roulette red|black|num amt\` \`.rps @user move amt\` \`.flagquiz\` \`.treasure\` \`.raid\` \`.petbattle @user amt\` \`.minelb\`\n` +
     `**Weekly:** \`.tournament\` · **Auction:** \`.auction kind # price\` \`.auctions\` \`.bid # amount\`\n` +
+    `**Clan:** \`.clan\` (banner + buttons) \`.clan create <name> [tag]\` \`.clan join <tag>\` \`.clan leave\` \`.clan info\` \`.clan edit <name> [tag]\` \`.clan logo [PNG|URL|preset|clear]\` \`.clan work\` \`.clan daily\` \`.clan quest\` \`.clan bank deposit|withdraw <amt>\` \`.clan transfer @user\` \`.clan officer @user\` \`.clan kick @user\` \`.clan wars [tag|list]\` \`.clan rob <tag>\` \`.clan ambush [1|2|3]\` (\`.help clan\` for details)\n` +
     `**Other:** \`.ask question\` \`.notify\` \`.help\``,
     0x5865f2);
   replies.embed(msg, e);
