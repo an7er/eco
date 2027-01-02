@@ -16,6 +16,7 @@ const marriageCard = require('./marriage-card');
 const ringAssets = require('./ring-assets');
 const clanProgress = require('./clan-progress');
 const gameControl = require('./game-control');
+const roleShop = require('./role-shop');
 const cardRender = require('./card-render');
 const itemEmojis = require('./item-emojis');
 const {
@@ -2025,9 +2026,31 @@ commands.inv = commands.inventory;
 
 commands.buyrole = async (msg, args) => {
   const role = msg.mentions.roles.first();
-  if (!role) return replies.err(msg, 'Usage: `.buyrole @role` ($5,000)');
-  const price = 5000;
-  if (!eco.takeCash(msg.author.id, price, 'buyrole', role.name)) return replies.err(msg, 'Need $5,000.');
+  const price = roleShop.getPrice();
+  if (!role) {
+    const allowed = roleShop.getAllowedIds()
+      .map(id => { const r = msg.guild && msg.guild.roles && msg.guild.roles.cache.get(id); return r ? `<@&${id}>` : null; })
+      .filter(Boolean);
+    return replies.embed(msg, baseEmbed('🎭 Role Shop',
+      `Usage: \`.buyrole @role\` (${money(price)})\n` +
+      (allowed.length ? `**Available roles:** ${allowed.join(', ')}` : 'No roles are currently for sale — ask the owner to add roles in the admin panel.'),
+      0x5865f2));
+  }
+  // Default deny: only owner-approved roles can be bought.
+  if (!roleShop.getAllowedIds().includes(role.id)) {
+    return replies.err(msg, 'That role is not available to buy. Type `.buyrole` to see available roles.');
+  }
+  // Extra guard: staff/admin/moderation roles can never be bought, even if added by mistake.
+  if (!roleShop.isSafeRole(role)) {
+    return replies.err(msg, 'That role has moderation/admin permissions (or is bot-managed) and cannot be bought.');
+  }
+  if (msg.member && msg.member.roles && msg.member.roles.cache && msg.member.roles.cache.has(role.id)) {
+    return replies.err(msg, 'You already have that role.');
+  }
+  if (msg.guild && msg.guild.members && msg.guild.members.me && role.position >= msg.guild.members.me.roles.highest.position) {
+    return replies.err(msg, 'I cannot give that role. Make sure my role is above it.');
+  }
+  if (!eco.takeCash(msg.author.id, price, 'buyrole', role.name)) return replies.err(msg, `Need **${money(price)}**.`);
   try {
     await msg.member.roles.add(role);
     replies.ok(msg, `🎭 You bought **${role.name}** for **${money(price)}**!`);

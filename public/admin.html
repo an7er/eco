@@ -546,6 +546,19 @@
               <div id="shopBox" class="muted">Loading…</div>
             </div>
           </div>
+          <div class="card">
+            <div class="card-h"><h2>🎭 Role Shop allowlist</h2><span class="hint">default-deny — only roles you add here can be bought with .buyrole</span></div>
+            <div id="rsBox" class="muted">Loading…</div>
+            <div class="row" style="margin-top:12px;align-items:flex-end">
+              <div class="field" style="flex:1;min-width:200px"><label>Choose a server role</label><select id="rsRoleSelect"><option value="">Loading…</option></select></div>
+              <button class="btn green sm" id="rsAdd">＋ Add role</button>
+              <div class="field" style="width:210px"><label>Or paste a role ID</label><input id="rsAddId" type="text" inputmode="numeric" placeholder="e.g. 123456789012345678"></div>
+              <button class="btn primary sm" id="rsAddById">Add by ID</button>
+              <div class="field" style="width:130px"><label>Price ($)</label><input id="rsPrice" type="number" min="0" value="5000"></div>
+              <button class="btn gold sm" id="rsSavePrice">Save price</button>
+            </div>
+            <div class="note">Staff/admin/moderation roles and bot-managed roles are <b>always blocked</b>, even if added by mistake. With an empty allowlist, <code>.buyrole</code> sells nothing.</div>
+          </div>
         </section>
 
         <!-- ============ ROB ============ -->
@@ -1829,8 +1842,59 @@ async function loadEconomy() {
         } catch (e) { toast(e.message, 'err'); }
       };
     });
+    await loadRolesShop();
   } catch (e) { toast(e.message, 'err'); }
 }
+
+async function loadRolesShop() {
+  try {
+    const d = await api('/api/admin/roles-shop');
+    $('rsPrice').value = d.price;
+    const allowed = new Set(d.ids || []);
+    const rows = (d.ids || []).map(id => {
+      const r = (d.roles || []).find(x => x.id === id);
+      return `<tr>
+        <td>${r ? `<span class="tag ${r.safe ? 'green' : 'gold'}">${esc(r.name)}</span>` : `<span class="muted">Unknown role</span>`}</td>
+        <td class="pid">${esc(id)}</td>
+        <td>${r && !r.safe ? '<span class="badge red">BLOCKED (perms)</span>' : '<span class="badge on">BUYABLE</span>'}</td>
+        <td><button class="btn red xs" data-rs-remove="${esc(id)}">Remove</button></td>
+      </tr>`;
+    }).join('');
+    $('rsBox').innerHTML = table('<th>Role</th><th>ID</th><th>Status</th><th></th>', rows,
+      'No roles allowed — .buyrole is disabled. Add a role below to start selling it.');
+    $('rsBox').querySelectorAll('[data-rs-remove]').forEach(b => b.onclick = async () => {
+      try {
+        await api('/api/admin/roles-shop', { method: 'POST', body: JSON.stringify({ action: 'remove', id: b.dataset.rsRemove }) });
+        toast('Role removed from shop');
+        await loadRolesShop();
+      } catch (e) { toast(e.message, 'err'); }
+    });
+    const opts = (d.roles || []).filter(r => r.safe && !allowed.has(r.id))
+      .map(r => `<option value="${esc(r.id)}">${esc(r.name)} (${esc(r.id)})</option>`).join('');
+    const prev = $('rsRoleSelect').value;
+    $('rsRoleSelect').innerHTML = opts || '<option value="">No safe roles left to add</option>';
+    if ([...$('rsRoleSelect').options].some(o => o.value === prev)) $('rsRoleSelect').value = prev;
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function rolesShopPost(payload, okText) {
+  try {
+    await api('/api/admin/roles-shop', { method: 'POST', body: JSON.stringify(payload) });
+    toast(okText);
+    await loadRolesShop();
+  } catch (e) { toast(e.message, 'err'); }
+}
+$('rsAdd').onclick = () => {
+  const id = $('rsRoleSelect').value;
+  if (!id) return toast('Pick a safe server role first.', 'err');
+  rolesShopPost({ action: 'add', ids: [id] }, 'Role added to shop');
+};
+$('rsAddById').onclick = () => {
+  const id = $('rsAddId').value.trim();
+  if (!id) return toast('Enter a Discord role ID.', 'err');
+  rolesShopPost({ action: 'add', ids: [id] }, 'Role added to shop');
+};
+$('rsSavePrice').onclick = () => rolesShopPost({ action: 'price', price: Number($('rsPrice').value) || 0 }, 'Role shop price saved');
 
 async function saveSettings() {
   try {

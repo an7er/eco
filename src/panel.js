@@ -15,6 +15,7 @@ const cardStore = require('./card-store');
 const ringAssets = require('./ring-assets');
 const clanProgress = require('./clan-progress');
 const clanLogo = require('./clan-logo');
+const roleShop = require('./role-shop');
 
 // Announcement pings are chunked: Discord caps message content at 2000 chars
 // (~85 mentions) and allowed_mentions.users at 100 entries, so large groups
@@ -1178,6 +1179,60 @@ function startPanel(client) {
       return res.json({ ok: true, value: result.value });
     }
     res.status(400).json({ error: 'Unknown economy action.' });
+  });
+
+  // ---------- Role Shop allowlist (default-deny, blocks staff/mod roles) ----------
+  admin.get('/roles-shop', (req, res) => {
+    try {
+      const ids = roleShop.getAllowedIds();
+      const roles = [];
+      for (const guild of (client.guilds && client.guilds.cache ? client.guilds.cache.values() : [])) {
+        if (!guild.roles || !guild.roles.cache) continue;
+        for (const r of guild.roles.cache.values()) {
+          roles.push({
+            id: r.id, name: r.name,
+            allowed: ids.includes(r.id),
+            safe: roleShop.isSafeRole(r),
+            managed: !!r.managed
+          });
+        }
+      }
+      roles.sort((a, b) => Number(b.allowed) - Number(a.allowed) || a.name.localeCompare(b.name));
+      res.json({ ids, price: roleShop.getPrice(), roles });
+    } catch (err) {
+      console.error('[panel] roles-shop failed:', err && err.message ? err.message : err);
+      res.status(500).json({ error: 'Could not load role shop.' });
+    }
+  });
+
+  admin.post('/roles-shop', (req, res) => {
+    try {
+      const body = req.body || {};
+      const action = String(body.action || 'add');
+      let ids = roleShop.getAllowedIds();
+      if (action === 'price') {
+        roleShop.setPrice(body.price);
+      } else if (action === 'replace') {
+        ids = roleShop.setAllowedIds(body.ids || []);
+      } else if (action === 'add') {
+        const add = (Array.isArray(body.ids) ? body.ids : String(body.ids || '').split(/[\s,;]+/))
+          .map(x => String(x || '').replace(/^<@&(\d+)>$/, '$1').trim())
+          .filter(x => /^\d{5,25}$/.test(x));
+        if (!add.length) return res.status(400).json({ error: 'Enter at least one Discord role ID.' });
+        const role = roleShop.findRole(client, add[0]);
+        if (role && !roleShop.isSafeRole(role)) {
+          return res.status(400).json({ error: 'That role has moderation/admin permissions (or is bot-managed) and cannot be added to the shop.' });
+        }
+        ids = roleShop.setAllowedIds([...ids, ...add]);
+      } else if (action === 'remove') {
+        ids = roleShop.setAllowedIds(ids.filter(id => id !== String(body.id || '')));
+      } else {
+        return res.status(400).json({ error: 'Unknown roles-shop action.' });
+      }
+      return res.json({ ok: true, ids, price: roleShop.getPrice() });
+    } catch (err) {
+      return res.status(400).json({ error: err.message || 'Role shop update failed.' });
+    }
   });
 
   admin.get('/catalog', (req, res) => res.json(adminOps.catalog()));
