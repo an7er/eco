@@ -1221,7 +1221,11 @@ function startPanel(client) {
         if (!add.length) return res.status(400).json({ error: 'Enter at least one Discord role ID.' });
         const role = roleShop.findRole(client, add[0]);
         if (role && !roleShop.isSafeRole(role)) {
-          return res.status(400).json({ error: 'That role has moderation/admin permissions (or is bot-managed) and cannot be added to the shop.' });
+          return res.status(400).json({ error: 'That role has moderation/admin permissions, a staff/security name, or is bot-managed and cannot be added to the shop.' });
+        }
+        if (role && role.guild && role.guild.members && role.guild.members.me
+          && role.position >= role.guild.members.me.roles.highest.position) {
+          return res.status(400).json({ error: 'That role is above my highest role, so I cannot assign it.' });
         }
         ids = roleShop.setAllowedIds([...ids, ...add]);
       } else if (action === 'remove') {

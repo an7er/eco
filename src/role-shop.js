@@ -49,8 +49,18 @@ function setPrice(v) {
   return n;
 }
 
+// Role names that indicate staff, ownership, or moderation even when their
+// Discord permission bits happen to be 0.
+const BLOCKED_NAME_WORDS = [
+  'admin', 'staff', 'moderator', 'founder', 'owner', 'council',
+  'muted', 'quarantine', 'restricter', 'unverified', 'verifier',
+  'security', 'prison guard', '@everyone'
+];
+
 function isSafeRole(role) {
   if (!role || role.managed) return false;
+  const name = String(role.name || '').toLowerCase();
+  if (BLOCKED_NAME_WORDS.some(w => name.includes(w))) return false;
   if (!role.permissions) return true;
   const has = role.permissions.has ? p => role.permissions.has(p) : () => false;
   return !DANGEROUS_PERMS.some(has);
@@ -67,6 +77,6 @@ function findRole(client, id) {
 }
 
 module.exports = {
-  IDS_KEY, PRICE_KEY, DEFAULT_PRICE, MAX_ROLES, DANGEROUS_PERMS,
+  IDS_KEY, PRICE_KEY, DEFAULT_PRICE, MAX_ROLES, DANGEROUS_PERMS, BLOCKED_NAME_WORDS,
   getAllowedIds, setAllowedIds, getPrice, setPrice, isSafeRole, findRole
 };
