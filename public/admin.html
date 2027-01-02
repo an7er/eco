@@ -559,6 +559,22 @@
             </div>
             <div class="note">Staff/admin/moderation roles, staff/security-named roles and bot-managed roles are <b>always blocked</b>, even if added by mistake. With an empty allowlist, <code>.buyrole</code> sells nothing.</div>
           </div>
+          <div class="card">
+            <div class="card-h"><h2>💎 Wealth Milestone Role Shop</h2><span class="hint">roles appear for a short buy window when a player crosses the net worth — never auto-equipped</span></div>
+            <div class="row">
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer"><input id="wrEnabled" type="checkbox" checked> Enabled</label>
+              <div class="field" style="width:160px"><label>Buy window (min)</label><input id="wrWindow" type="number" min="0.5" step="0.5" value="2"></div>
+              <div class="field" style="width:170px"><label>Re-offer delay (min)</label><input id="wrReoffer" type="number" min="0" step="1" value="30"></div>
+              <button class="btn green sm" id="wrSaveSettings">Save settings</button>
+              <button class="btn primary sm" id="wrSync">↻ Sync now</button>
+              <button class="btn red sm" id="wrExpireAll">Expire all offers</button>
+            </div>
+            <div class="tablewrap scroll-y" style="margin-top:12px"><table><thead><tr>
+              <th>Tier</th><th>Net worth ($)</th><th>Role name</th><th>Colour</th><th>Price ($)</th><th>Discord role ID</th><th>Actions</th>
+            </tr></thead><tbody id="wrRows"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
+            <h3 style="margin-top:16px">⏳ Limited offers (latest 60)</h3>
+            <div id="wrOffers" class="muted">Loading…</div>
+          </div>
         </section>
 
         <!-- ============ ROB ============ -->
@@ -1843,8 +1859,73 @@ async function loadEconomy() {
       };
     });
     await loadRolesShop();
+    await loadWealthRoles();
   } catch (e) { toast(e.message, 'err'); }
 }
+
+async function loadWealthRoles() {
+  try {
+    const d = await api('/api/admin/wealth-roles');
+    const s = d.settings || {};
+    $('wrEnabled').checked = s.enabled !== false;
+    $('wrWindow').value = Math.round((s.windowMs || 120000) / 60000 * 10) / 10;
+    $('wrReoffer').value = Math.round((s.reofferMs || 1800000) / 60000);
+    const rows = (s.tiers || []).map(t => `<tr>
+      <td class="num">${t.tier}</td>
+      <td class="num"><input id="wrMin_${t.tier}" type="number" min="1000" value="${Number(t.min) || 0}" style="width:120px"></td>
+      <td><input id="wrName_${t.tier}" type="text" maxlength="40" value="${esc(t.name)}" style="width:140px"></td>
+      <td><input id="wrColor_${t.tier}" type="text" maxlength="7" value="${esc(t.color)}" style="width:86px"></td>
+      <td class="num"><input id="wrPrice_${t.tier}" type="number" min="0" value="${Number(t.price) || 0}" style="width:120px"></td>
+      <td class="pid">${esc(t.roleId || '—')}</td>
+      <td style="white-space:nowrap">
+        <button class="btn primary xs" data-wr-create="${t.tier}">${t.roleId ? 'Use role' : 'Create role'}</button>
+        <button class="btn green xs" data-wr-save="${t.tier}">Save</button>
+      </td>
+    </tr>`).join('');
+    $('wrRows').innerHTML = rows;
+    $('wrRows').querySelectorAll('[data-wr-create]').forEach(b => b.onclick = async () => {
+      try {
+        await api('/api/admin/wealth-roles', { method: 'POST', body: JSON.stringify({ action: 'create_role', tier: Number(b.dataset.wrCreate) }) });
+        toast('Wealth role created / linked');
+        await loadWealthRoles();
+      } catch (e) { toast(e.message, 'err'); }
+    });
+    $('wrRows').querySelectorAll('[data-wr-save]').forEach(b => b.onclick = async () => {
+      const t = Number(b.dataset.wrSave);
+      try {
+        await api('/api/admin/wealth-roles', { method: 'POST', body: JSON.stringify({ action: 'tier',
+          tier: t, min: Number($('wrMin_' + t).value),
+          name: $('wrName_' + t).value.trim(), color: $('wrColor_' + t).value.trim(),
+          price: Number($('wrPrice_' + t).value) }) });
+        toast('Tier saved');
+        await loadWealthRoles();
+      } catch (e) { toast(e.message, 'err'); }
+    });
+    const offerRows = (d.offers || []).map(o => `<tr>
+      <td class="muted" style="white-space:nowrap">${fmtTime(o.created_at)}</td>
+      <td>${esc(o.user_id)}</td>
+      <td class="num">Tier ${o.tier}</td>
+      <td class="num">${fmt(o.price)}</td>
+      <td class="muted" style="white-space:nowrap">${o.claimed ? '<span class="badge on">BOUGHT</span>' : (o.expires_at > Date.now() ? '⏳ ' + fmtTime(o.expires_at) : '<span class="badge off">EXPIRED</span>')}</td>
+    </tr>`).join('');
+    $('wrOffers').innerHTML = table('<th>Opened</th><th>Player</th><th>Tier</th><th class="num">Price</th><th>Status</th>',
+      offerRows, 'No wealth role offers yet.');
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function wealthRolesPost(payload, okText) {
+  try {
+    await api('/api/admin/wealth-roles', { method: 'POST', body: JSON.stringify(payload) });
+    toast(okText);
+    await loadWealthRoles();
+  } catch (e) { toast(e.message, 'err'); }
+}
+$('wrSaveSettings').onclick = () => wealthRolesPost({
+  action: 'settings', enabled: $('wrEnabled').checked,
+  windowMs: Number($('wrWindow').value) || 2,
+  reofferMs: Number($('wrReoffer').value) || 0
+}, 'Wealth role settings saved');
+$('wrSync').onclick = () => wealthRolesPost({ action: 'sync_now' }, 'Wealth offers synced');
+$('wrExpireAll').onclick = () => wealthRolesPost({ action: 'expire_all' }, 'All active offers expired');
 
 async function loadRolesShop() {
   try {

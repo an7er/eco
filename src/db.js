@@ -139,6 +139,17 @@ CREATE TABLE IF NOT EXISTS clan_xp_daily (
   xp INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, day)
 );
+CREATE TABLE IF NOT EXISTS wealth_role_offers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  tier INTEGER NOT NULL,
+  role_id TEXT NOT NULL,
+  price INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL DEFAULT 0,
+  claimed INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_wealth_offers_user ON wealth_role_offers(user_id, tier, id DESC);
 CREATE TABLE IF NOT EXISTS clan_ledger (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   clan_id INTEGER NOT NULL,

@@ -16,6 +16,7 @@ const ringAssets = require('./ring-assets');
 const clanProgress = require('./clan-progress');
 const clanLogo = require('./clan-logo');
 const roleShop = require('./role-shop');
+const wealthRoles = require('./wealth-roles');
 
 // Announcement pings are chunked: Discord caps message content at 2000 chars
 // (~85 mentions) and allowed_mentions.users at 100 entries, so large groups
@@ -1236,6 +1237,55 @@ function startPanel(client) {
       return res.json({ ok: true, ids, price: roleShop.getPrice() });
     } catch (err) {
       return res.status(400).json({ error: err.message || 'Role shop update failed.' });
+    }
+  });
+
+  // ---------- Wealth Milestone Role Shop (timed buy offers) ----------
+  admin.get('/wealth-roles', (req, res) => {
+    try {
+      const offers = db.db.prepare('SELECT * FROM wealth_role_offers ORDER BY id DESC LIMIT 60').all();
+      res.json({ settings: wealthRoles.getSettings(), offers });
+    } catch (err) {
+      console.error('[panel] wealth-roles failed:', err && err.message ? err.message : err);
+      res.status(500).json({ error: 'Could not load wealth roles.' });
+    }
+  });
+
+  admin.post('/wealth-roles', async (req, res) => {
+    try {
+      const body = req.body || {};
+      const action = String(body.action || 'settings');
+      let settings = wealthRoles.getSettings();
+      if (action === 'settings') {
+        settings = wealthRoles.saveSettings({
+          enabled: body.enabled !== undefined ? !!body.enabled : undefined,
+          windowMs: body.windowMs !== undefined ? Number(body.windowMs) * 60000 : undefined,
+          reofferMs: body.reofferMs !== undefined ? Number(body.reofferMs) * 60000 : undefined
+        });
+      } else if (action === 'tier') {
+        settings = wealthRoles.saveSettings({ tiers: [body] });
+      } else if (action === 'create_role') {
+        const t = settings.tiers.find(x => x.tier === Number(body.tier));
+        if (!t) return res.status(404).json({ error: 'Tier not found.' });
+        const guild = client.guilds && client.guilds.cache ? client.guilds.cache.values().next().value : null;
+        if (!guild || !guild.roles || !guild.roles.create) return res.status(400).json({ error: 'No guild available to create the role.' });
+        const existing = t.roleId && roleShop.findRole(client, t.roleId);
+        const role = existing || await guild.roles.create({
+          name: t.name, color: t.color, reason: `Wealth milestone ${money(t.min)}`
+        });
+        settings = wealthRoles.saveSettings({ tiers: [{ tier: t.tier, roleId: role.id }] });
+      } else if (action === 'sync_now') {
+        await wealthRoles.tick(client);
+      } else if (action === 'expire_all') {
+        const info = db.db.prepare('UPDATE wealth_role_offers SET expires_at = 0 WHERE claimed = 0').run();
+        db.logAdmin('panel', 'wealth_offers_expire_all', `expired=${info.changes}`);
+      } else {
+        return res.status(400).json({ error: 'Unknown wealth-roles action.' });
+      }
+      const offers = db.db.prepare('SELECT * FROM wealth_role_offers ORDER BY id DESC LIMIT 60').all();
+      return res.json({ ok: true, settings, offers });
+    } catch (err) {
+      return res.status(400).json({ error: err.message || 'Wealth role update failed.' });
     }
   });
 

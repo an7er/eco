@@ -15,6 +15,8 @@ const events = require('./events');
 const runtime = require('./runtime');
 const grow = require('./grow-commands');
 const growRoom = require('./grow-room');
+const wealthRoles = require('./wealth-roles');
+const { money } = require('./utils');
 const clanCommands = require('./clan-commands');
 const marriageCommands = require('./marriage-commands');
 const { startPanel } = require('./panel');
@@ -198,6 +200,24 @@ client.on(Events.InteractionCreate, async (interaction) => {
     return;
   }
   if (!interaction.isButton()) return;
+  if (String(interaction.customId || '').startsWith('wealthbuy:')) {
+    const [, userId, offerId] = String(interaction.customId).split(':');
+    if (interaction.user.id !== userId) {
+      return interaction.reply({ content: 'This milestone offer belongs to someone else.', ephemeral: true }).catch(() => {});
+    }
+    try {
+      const offer = wealthRoles.getOffers(userId).find(o => String(o.id) === String(offerId));
+      if (!offer) return interaction.reply({ content: 'That offer has expired.', ephemeral: true }).catch(() => {});
+      const bought = await wealthRoles.purchaseOffer(userId, offer.role_id, client, interaction.member);
+      if (!bought.ok) return interaction.reply({ content: `❌ ${bought.error}`, ephemeral: true }).catch(() => {});
+      await interaction.reply({ content: `💎 You bought **<@&${offer.role_id}>** for **${money(offer.price)}**!`, ephemeral: true }).catch(() => {});
+      await interaction.message.edit({ components: [] }).catch(() => {});
+    } catch (err) {
+      console.error('Wealth role button failed:', err.message);
+      await interaction.reply({ content: 'Could not buy that role.', ephemeral: true }).catch(() => {});
+    }
+    return;
+  }
   if (interaction.customId.startsWith('shop_')) {
     try { await handleShopButton(interaction); }
     catch (err) {
@@ -265,6 +285,7 @@ client.once(Events.ClientReady, (c) => {
     .then(buf => console.log('[grow-room] renderer ready:', buf.length, 'bytes'))
     .catch(err => console.error('[grow-room] renderer failed:', err && err.message ? err.message : err));
   setInterval(() => events.tick(), 60 * 1000).unref();
+  setInterval(() => wealthRoles.tick(client), 60 * 1000).unref();
   drops.setNotifier(async (embed, type, channelName) => {
     for (const id of db.allUsers()) {
       if (!eco.get(id).notify) continue;

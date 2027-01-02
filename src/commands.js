@@ -17,6 +17,7 @@ const ringAssets = require('./ring-assets');
 const clanProgress = require('./clan-progress');
 const gameControl = require('./game-control');
 const roleShop = require('./role-shop');
+const wealthRoles = require('./wealth-roles');
 const cardRender = require('./card-render');
 const itemEmojis = require('./item-emojis');
 const {
@@ -2031,10 +2032,24 @@ commands.buyrole = async (msg, args) => {
     const allowed = roleShop.getAllowedIds()
       .map(id => { const r = msg.guild && msg.guild.roles && msg.guild.roles.cache.get(id); return r ? `<@&${id}>` : null; })
       .filter(Boolean);
+    const offers = wealthRoles.getOffers(msg.author.id);
+    const offerText = offers.length
+      ? `\n\n**💎 Limited wealth offers:**\n` + offers.map(o =>
+        `<@&${o.role_id}> — **${money(o.price)}** · expires <t:${Math.floor(o.expires_at / 1000)}:R>`).join('\n')
+      : '';
     return replies.embed(msg, baseEmbed('🎭 Role Shop',
       `Usage: \`.buyrole @role\` (${money(price)})\n` +
-      (allowed.length ? `**Available roles:** ${allowed.join(', ')}` : 'No roles are currently for sale — ask the owner to add roles in the admin panel.'),
+      (allowed.length ? `**Available roles:** ${allowed.join(', ')}` : 'No regular roles are currently for sale — ask the owner to add roles in the admin panel.') +
+      offerText,
       0x5865f2));
+  }
+  // Timed wealth-milestone offers are buyable even if not in the static allowlist.
+  const offers = wealthRoles.getOffers(msg.author.id);
+  const offer = offers.find(o => o.role_id === role.id);
+  if (offer) {
+    const bought = await wealthRoles.purchaseOffer(msg.author.id, role.id, msg.client, msg.member);
+    if (!bought.ok) return replies.err(msg, bought.error);
+    return replies.ok(msg, `💎 You bought **${role.name}** for **${money(offer.price)}**! Offer claimed.`);
   }
   // Default deny: only owner-approved roles can be bought.
   if (!roleShop.getAllowedIds().includes(role.id)) {
